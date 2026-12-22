@@ -22,9 +22,9 @@ ANTIGRAVITY_VARIABLES = re.compile(r"^ANTIGRAVITY_")
 GRACE_SECONDS = 5
 CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
 # Antigravity runs these files of a repository without asking, and has no option to leave them out.
-# A listed `.agents` without a file in it is a link, which can lead to them, too.
+# A listed `.agents` without a file in it is a link or another repository, which can lead to them, too.
 ANTIGRAVITY_CONFIGURATION = re.compile(
-    r"(.*?/)?[._]agents?($|/(hooks\.json|mcp(_config)?\.json|plugins\.json)$|/plugins(?=/|$))", re.I | re.S)
+    r"(.*?/)?[._]agents?(/?$|/(hooks|mcp|mcp_config|plugins|agents)\.json$|/(plugins|agents)(?=/|$))", re.I | re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -43,7 +43,7 @@ def repository_configuration(root, pattern=CONFIGURATION):
 
     It does not matter whether the PR changes them or git ignores them, because an unchanged hook can run a changed script.
     """
-    names = git("ls-files", "-z", "--cached", "--others", cwd=root).out.split("\0")
+    names = [name for which in (("--cached", "--others"), ("--cached", "--recurse-submodules")) for name in git("ls-files", "-z", *which, cwd=root).out.split("\0")]
     # Some file systems ignore case, and `.claude` can also be a link.
     return sorted({match.group() for name in names for match in [pattern.match(name)] if match})
 
@@ -127,9 +127,9 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
     finally:
         timer.cancel()
         killer.cancel()
-        if process.poll() is None:
-            signal_group(process, signal.SIGKILL)
-            process.wait()
+        # Also after its end, because something it started could go on editing.
+        signal_group(process, signal.SIGKILL)
+        process.wait()
         errors.seek(0)
         said = errors.read().decode("utf-8", "replace").strip()[-500:]
         errors.close()

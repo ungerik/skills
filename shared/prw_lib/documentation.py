@@ -10,17 +10,17 @@ from .reviewers import _judge_changes, _state, _stream, claude, clean_environmen
 from .util import Problem, git, git_out, read_text, resolve
 
 RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../references/documentation.md")
-COMMANDS = ("git diff", "git log", "git show", "git status", "git ls-files")
+# Not `git diff`, `git log` and `git show`: with `--output=<file>` they write any file, also outside the repository.
+COMMANDS = ("git status", "git ls-files")
+# Whatever diff tool, colors or prefixes the user has set in Git.
+PLAIN_DIFF = ("diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/")
 
 
-def writing_prompt(root, target, harness, stage, level, brief, unfinished=()):
+def writing_prompt(root, start, harness, stage, level, brief, unfinished=()):
     rules = read_text(RULES)
     # The writer must not look for another writer.
     rules = re.sub(r"^## Who writes\n.*?(?=^## )", "", rules, flags=re.M | re.S)
-    start = git_out("merge-base", target, "HEAD", cwd=root)
-    if not start:
-        # Without it, the writer would only see what is not committed yet.
-        raise Problem(f"{target} and this branch have no common commit here. In a shallow clone, run git fetch --unshallow.")
+    change = "the file change.patch in the folder of this task" if harness == "antigravity" else f"git diff {start}"
     commands = (f"Run no commands except {', '.join(f'`{command}`' for command in COMMANDS)}, one at a time, without pipes. Any other command can end your work "
                 "before it is finished. Read, search and edit files with your own tools." if harness == "antigravity" else
                 "Use commands only to read and search. Run no scripts or programs of this repository.")
@@ -30,7 +30,7 @@ def writing_prompt(root, target, harness, stage, level, brief, unfinished=()):
 
 Stage: {stage}
 Level: {level}
-The change: git diff {start} (includes uncommitted changes), plus new files.
+The change: {change} (includes uncommitted changes), plus new files.
 {left}
 What the caller knows about it:
 <brief>
@@ -51,7 +51,7 @@ The rules for the content:
 {rules}"""
 
 
-def antigravity(root, prompt, model, effort=None, timeout_minutes=30):
+def antigravity(root, start, prompt, model, effort=None, timeout_minutes=30):
     """Write with Antigravity's program. It may edit files. All commands except COMMANDS are refused.
 
     Only for a repository that `doctor.writer` found to be without configuration for it.
@@ -77,6 +77,8 @@ def antigravity(root, prompt, model, effort=None, timeout_minutes=30):
         task = os.path.join(folder, "task.md")
         with open(task, "w", encoding="utf-8") as file:
             file.write(prompt)
+        with open(os.path.join(folder, "change.patch"), "w", encoding="utf-8") as file:
+            file.write(git(*PLAIN_DIFF, start, cwd=root).out)
         argv = ["agy", f"--print=Read the file {task} completely. It is your task. Do what it says.", "--add-dir", folder,
                 "--model", model, *(["--effort", effort] if effort else []), "--mode", "accept-edits",
                 # Only for this run. Without a terminal, Antigravity refuses even `git status`, and then ends.
@@ -97,10 +99,10 @@ def antigravity(root, prompt, model, effort=None, timeout_minutes=30):
     return {"ran": not reason, "reason": reason, "changedFiles": changed, "problem": problem, "refused": refused, "result": text if not reason else None}
 
 
-def _start(root, target, item, prompt, timeout_minutes):
+def _start(root, target, start, item, prompt, timeout_minutes):
     common = {"model": item["model"], "effort": item.get("effort"), "timeout_minutes": timeout_minutes}
     if item["harness"] == "antigravity":
-        return antigravity(root, prompt, **common)
+        return antigravity(root, start, prompt, **common)
     if item["harness"] == "codex":
         return codex(root, prompt, edit=True, **common)
     return claude(root, "documentation", target, prompt=prompt, fix=True, **common)
@@ -108,12 +110,14 @@ def _start(root, target, item, prompt, timeout_minutes):
 
 @contextmanager
 def _copy(root, commit):
-    """A temporary worktree of a commit."""
+    """A temporary worktree of a commit. Its hooks never run, because they could be scripts of the commit."""
+    # Through the environment, so that it also counts for Git commands of the writer.
+    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    os.environ.update({f"GIT_CONFIG_KEY_{count}": "core.hooksPath", f"GIT_CONFIG_VALUE_{count}": os.devnull, "GIT_CONFIG_COUNT": str(count + 1)})
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         path = os.path.join(os.path.realpath(folder), "copy")
         try:
-            # Without hooks, because they could be scripts of the commit.
-            git("-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", path, commit, cwd=root)
+            git("worktree", "add", "--detach", path, commit, cwd=root)
             yield path
         finally:
             git("worktree", "remove", "--force", path, cwd=root, check=False)
@@ -126,8 +130,8 @@ def propose(root, commit, *arguments):
         raise Problem(f"The commit {commit} does not exist here.")
     with _copy(root, found) as copy:
         answer = write(copy, *arguments)
-        git("add", "--all", cwd=copy)
-        return {**answer, "commit": found, "proposal": git("diff", "--cached", "--binary", found, cwd=copy).out}
+        git("add", "--all", "--force", cwd=copy)  # also new files that git ignores
+        return {**answer, "commit": found, "proposal": git(*PLAIN_DIFF, "--cached", found, cwd=copy).out}
 
 
 def write(root, target, models, stage, level, brief, timeout_minutes=30):
@@ -136,13 +140,17 @@ def write(root, target, models, stage, level, brief, timeout_minutes=30):
         raise Problem("The brief is empty. Describe the change in it.")
     if not target or not resolve(root, target):
         raise Problem("The target branch is not known. Use --base.")
+    start = git_out("merge-base", target, "HEAD", cwd=root)
+    if not start:
+        # Without it, the writer would only see what is not committed yet.
+        raise Problem(f"{target} and this branch have no common commit here. In a shallow clone, run git fetch --unshallow.")
     before, skipped, changed = _state(root), [], []
     for item in models:
         state = doctor.writer(item, root=root)
         if state != "ready":
             skipped.append({**item, "reason": state})
             continue
-        answer = _start(root, target, item, writing_prompt(root, target, item["harness"], stage, level, brief, changed), timeout_minutes)
+        answer = _start(root, target, start, item, writing_prompt(root, start, item["harness"], stage, level, brief, changed), timeout_minutes)
         changed, problem = _judge_changes(before, _state(root), True)
         if problem or answer["ran"]:
             # After an unexpected commit, nobody else may continue on top of it.

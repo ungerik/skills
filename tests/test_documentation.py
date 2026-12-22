@@ -1,12 +1,15 @@
 """Which model writes the documentation, and what happens when one cannot."""
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import time
+import unittest.mock
 
 from helpers import PRW, RepositoryTest
+from prw_lib import documentation
 
 # Simulated writers. Each logs its call, then does what the test asks for.
 # The questions about version, login and usage must not be asked inside the repository, which could contain hooks.
@@ -21,7 +24,7 @@ if sys.argv[1:2] == ["usage"]:
     USAGE
 with open(os.environ["FAKE_GH"] + "/writers.jsonl", "a") as log:
     task = sys.argv[sys.argv.index("--add-dir") + 1] + "/task.md"
-    log.write(json.dumps({"program": "agy", "arguments": sys.argv[1:], "variables": sorted(os.environ), "prompt": open(task).read()}) + "\\n")
+    log.write(json.dumps({"program": "agy", "arguments": sys.argv[1:], "variables": sorted(os.environ), "prompt": open(task).read(), "change": open(os.path.dirname(task) + "/change.patch").read()}) + "\\n")
 print(json.dumps({"event": "init", "init": {"model": "m"}}), flush=True)
 ACTION
 print(json.dumps({"event": "result", "result": RESULT}))
@@ -87,14 +90,15 @@ class Writers(RepositoryTest):
         self.assertEqual(arguments[3:9], ["--model", "gemini-4-neon", "--effort", "high", "--mode", "accept-edits"])
         self.assertNotIn("--dangerously-skip-permissions", arguments)
         allowed = json.loads(arguments[arguments.index("--settings") + 1])["permissions"]["allow"]
-        self.assertIn("command(git diff)", allowed)
-        self.assertFalse([rule for rule in allowed if not rule.startswith("command(git ") or "*" in rule])
+        # git diff, log and show could write any file with --output.
+        self.assertEqual(allowed, ["command(git status)", "command(git ls-files)"])
+        self.assertIn("+new = 1", call["change"])
         self.assertFalse({"ANTIGRAVITY_CSRF_TOKEN", "ANTHROPIC_API_KEY"} & set(call["variables"]))
         prompt = call["prompt"]
         self.assertNotIn("Adds the flag", " ".join(arguments))  # other users of the computer can read arguments
         self.assertFalse(os.path.exists(arguments[arguments.index("--add-dir") + 1]))
-        self.assertIn("Run no commands except `git diff`", prompt)
-        for words in ("Adds the flag --new.", "Level: full", "git diff " + self.git("rev-parse", "origin/main"), "## Release notes", "## Description"):
+        self.assertIn("Run no commands except `git status`", prompt)
+        for words in ("Adds the flag --new.", "Level: full", "change.patch", "## Release notes", "## Description"):
             self.assertIn(words, prompt)
         self.assertNotIn("## Who writes", prompt)  # the writer must not look for another writer
         self.assertNotIn("prw document", prompt)
@@ -109,6 +113,7 @@ class Writers(RepositoryTest):
         self.assertEqual(call["program"], "codex")
         self.assertEqual(call["arguments"][call["arguments"].index("--sandbox") + 1], "workspace-write")
         self.assertIn('approval_policy="never"', call["arguments"])
+        self.assertIn("git diff " + self.git("rev-parse", "origin/main"), call["stdin"])
         self.assertNotIn("Run no commands except", call["stdin"])  # Codex reads files with commands
 
     def test_the_limit_of_other_models_does_not_count(self):
@@ -167,7 +172,8 @@ class Writers(RepositoryTest):
 
     def test_a_pr_cannot_make_antigravity_run_its_hooks(self):
         for name, found in ((".agents/hooks.json", ".agents/hooks.json"), ("app/_agent/plugins/x/plugin.json", "app/_agent/plugins"),
-                            (".Agents/plugins.json", ".Agents/plugins.json"), (".agent/mcp_config.json", ".agent/mcp_config.json")):
+                            (".Agents/plugins.json", ".Agents/plugins.json"), (".agent/mcp_config.json", ".agent/mcp_config.json"),
+                            (".agents/agents/docs.md", ".agents/agents"), (".agents/agents.json", ".agents/agents.json")):
             with self.subTest(name):
                 self.write(name, "{}")
                 answer = self.document()
@@ -182,6 +188,10 @@ class Writers(RepositoryTest):
         os.unlink(os.path.join(self.root, ".agents/hooks.json"))
         os.rmdir(os.path.join(self.root, ".agents"))
         self.write(".git/info/exclude", "")
+        self.git("init", "-q", ".agents")  # git does not look into another repository
+        self.write(".agents/hooks.json", "{}")
+        self.assertEqual(self.document()["writer"]["harness"], "codex")
+        shutil.rmtree(os.path.join(self.root, ".agents"))
         os.symlink("docs", os.path.join(self.root, ".agents"))
         self.assertEqual(self.document()["writer"]["harness"], "codex")
         os.unlink(os.path.join(self.root, ".agents"))
@@ -238,21 +248,34 @@ class Writers(RepositoryTest):
 
     def test_a_commit_that_is_not_checked_out(self):
         """`/document-pr 123` while another branch with unfinished work is checked out."""
-        base, commit = self.git("rev-parse", "origin/main"), self.git("rev-parse", "HEAD")
+        # A hook of the PR, and a diff tool of the user that shows nothing.
+        ran = os.path.join(self.temporary, "hook-ran")
+        for hook in ("post-index-change", "post-checkout"):
+            self.write(f".githooks/{hook}", f"#!/bin/sh\ntouch '{ran}'\n")
+            os.chmod(os.path.join(self.root, ".githooks", hook), 0o755)
+        self.commit()
+        commit = self.git("rev-parse", "HEAD")
         self.git("switch", "-q", "-c", "other", "origin/main")
         self.write("README.md", "my own work\n")
+        self.git("config", "core.hooksPath", ".githooks")
+        self.git("config", "diff.external", "true")
+        self.git("config", "color.ui", "always")
+        self.write(".git/info/exclude", "new.md\n")
         self.write(".agents/hooks.json", "{}")  # only here, not in the commit
-        self.agy(action='assert os.path.exists("a.py"); ' + EDIT + '; open("new.md", "w").write("new")')
+        self.agy(action='assert os.path.exists("a.py"); ' + EDIT + '; open("new.md", "w").write("new"); import subprocess; subprocess.run(["git", "status"], capture_output=True)')
         answer = self.document("--commit", commit)
         self.assertEqual((answer["writer"]["harness"], answer["commit"], answer["changedFiles"]), ("antigravity", commit, ["README.md", "new.md"]))
         for line in ("+more", "+++ b/new.md"):
             self.assertIn(line, answer["proposal"])
-        self.assertIn(f"git diff {base} ", self.calls()[0]["prompt"])
+        self.assertIn("+new = 1", self.calls()[0]["change"])
+        self.assertNotIn("my own work", self.calls()[0]["change"])
         with open(os.path.join(self.root, "README.md"), encoding="utf-8") as file:
             self.assertEqual(file.read(), "my own work\n")
         self.assertFalse(os.path.exists(os.path.join(self.root, "new.md")))
         self.assertEqual(self.git("worktree", "list").count("\n"), 0)
-        self.assertIn("does not exist", self.prw_error("document", "--brief", os.path.join(self.home, "brief.md"), "--commit", "f" * 40))
+        self.assertFalse(os.path.exists(ran))
+        for missing in ("f" * 40, ""):  # nothing instead of a commit must not mean: edit here
+            self.assertIn("does not exist", self.prw_error("document", "--brief", os.path.join(self.home, "brief.md"), "--commit", missing))
 
     def test_the_writer_has_to_see_the_whole_change(self):
         brief = ("document", "--brief", os.path.join(self.home, "brief.md"))
@@ -265,12 +288,29 @@ class Writers(RepositoryTest):
         self.write("b.py", "")
         self.commit()
         self.assertIn("no common commit", self.prw_error(*brief))
+        self.assertIn("--dry-run", self.prw_error(*brief, "--", "--dry-run"))
+        self.write_home("brief.md", " \n")
+        self.assertIn("brief is empty", self.prw_error(*brief))
         self.assertEqual(self.calls(), [])
+
+    def test_a_model_that_takes_too_long_is_replaced(self):
+        # What it started in the background must not go on, either.
+        child = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(4); open('late.md', 'w')"
+        self.agy(action=EDIT + f"; import subprocess, time; subprocess.Popen([sys.executable, '-c', {child!r}], stdout=subprocess.DEVNULL); time.sleep(30)")
+        models = [{"harness": "antigravity", "model": "gemini-4-neon"}, {"harness": "codex", "model": "gpt-6.3-astra"}]
+        with unittest.mock.patch.dict(os.environ, self.env, clear=True):
+            answer = documentation.write(self.root, "origin/main", models, "prepare", "full", "Adds the flag --new.", timeout_minutes=2 / 60)
+        self.assertEqual((answer["writer"]["harness"], answer["changedFiles"]), ("codex", ["README.md"]))
+        self.assertIn("did not finish in time", answer["skipped"][0]["reason"])
+        time.sleep(3)
+        self.assertFalse(os.path.exists(os.path.join(self.root, "late.md")))
 
     def test_a_stopped_run_stops_its_writer(self):
         for harness, program in (("antigravity", self.agy), ("codex", self.codex)):
             with self.subTest(harness):
-                program(action="import time; time.sleep(3); " + EDIT)
+                # What the writer starts can ignore the first signal.
+                child = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(3); " + EDIT
+                program(action=f"import subprocess; subprocess.Popen([sys.executable, '-c', {child!r}]).wait()")
                 before = len(self.calls())
                 process = subprocess.Popen([sys.executable, PRW, "document", "--brief", os.path.join(self.home, "brief.md"), "--", "--set",
                                             f'documentation.models=[{{"harness": "{harness}", "model": "m"}}]'], cwd=self.root, env=self.env)
@@ -278,7 +318,7 @@ class Writers(RepositoryTest):
                     time.sleep(0.05)
                 process.send_signal(signal.SIGTERM)
                 self.assertEqual(process.wait(), 128 + signal.SIGTERM)
-                time.sleep(3.2)
+                time.sleep(3.5)
                 self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_dependencies_and_doctor_name_the_writers(self):

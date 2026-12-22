@@ -941,7 +941,7 @@ Models differ in how clearly they write. `documentation.models` names who writes
 
 The writer can edit files, but not commit or push. With `--commit <commit>`, `prw document` runs the writer in a temporary copy of that commit and returns its file edits as a proposal without touching the current checkout (used by `document-pr` when another branch is checked out, and by `merge-pr` after the final push). The calling agent checks the writer's text against the code and handles all GitHub actions.
 
-The writer must not run repository configuration, because a PR could bring its own commands or modify scripts run by hooks. Codex and Claude Code ignore repository configuration when present. Antigravity has no option to ignore it, so it is not started in any repository containing hooks, plugins or MCP servers for it (such as `.agents/hooks.json`), even if Git ignores those files.
+The writer must not run repository configuration, because a PR could bring its own commands or modify scripts run by hooks. Codex and Claude Code ignore repository configuration when present. Antigravity has no option to ignore it, so it is not started in any repository containing hooks, plugins, agents or MCP servers for it (such as `.agents/hooks.json`), even if Git ignores those files.
 
 ### Documentation
 

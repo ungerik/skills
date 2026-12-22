@@ -75,6 +75,14 @@ def signal_group(process, sign):
 
 
 def _stop(process):
+    """Stop a program and everything it started, also what ignores the first, polite signal."""
+    try:
+        return _stop_politely(process)
+    finally:
+        signal_group(process, signal.SIGKILL)
+
+
+def _stop_politely(process):
     for sign in (signal.SIGTERM, signal.SIGKILL):
         signal_group(process, sign)
         try:

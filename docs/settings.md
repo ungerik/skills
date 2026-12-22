@@ -132,7 +132,7 @@ the first model that is available and has remaining usage, moving on if a
 program is missing, not logged in, out of usage, fails, times out or gives
 no answer. Antigravity reports remaining usage in advance; Codex and Claude
 Code report it only when they refuse. Antigravity is skipped in any
-repository containing hooks, plugins or MCP servers for it (such as
+repository containing hooks, plugins, agents or MCP servers for it (such as
 `.agents/hooks.json`), even if Git ignores them, because it would run them
 without asking. If none can write, the current model writes. This applies
 in quick mode too (at level `essential`), and the final report names who

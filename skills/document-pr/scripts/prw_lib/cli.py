@@ -302,10 +302,12 @@ def cmd_review(options):
 
 def cmd_document(options):
     parsed, loaded = _context(options)
+    if parsed["mode"] != "run":
+        raise Problem(f"With --{parsed['mode']}, nobody writes documentation.")
     rules = loaded["values"]["documentation"]
     level = "essential" if parsed["options"].get("quick") else rules["level"]
     root, how = loaded["root"] or repo_root(), (loaded["target"], rules["models"], options.stage, level, read_text(options.brief), rules["timeoutMinutes"])
-    return documentation.propose(root, options.commit, *how) if options.commit else documentation.write(root, *how)
+    return documentation.propose(root, options.commit, *how) if options.commit is not None else documentation.write(root, *how)
 
 
 def cmd_install(options):
