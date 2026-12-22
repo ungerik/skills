@@ -1,0 +1,172 @@
+# Pull request settings
+
+Each skill reads the same [JSON schema](../schema/pr-workflow.schema.json).
+All settings are optional. The tables give built-in defaults. Use
+`/prepare-pr --config` to see the value and source of each setting in your
+project. In Codex use `$prepare-pr --config`.
+
+## Precedence and scope
+
+Later sources take priority, in this order.
+
+1. Built-in defaults
+2. `~/.pr-workflow.json` in your home directory
+3. `.pr-workflow.json` at the root of the PR's **target branch**
+4. [Command flags](commands.md) and answers for this run
+
+Objects combine key by key. Arrays replace the previous array. A settings
+file with duplicate or unknown keys fails validation. The optional top-level
+`$schema` string is for editors. The top-level boolean `verbose` defaults to
+`false` and adds detail to progress messages.
+
+The skills warn about proposed settings on the current branch. For your own
+branch before publication or your own PR in the same repository, they can
+reuse two saved answers from it, `project.versionSource` and `project.changelog`.
+Forks get no such exception.
+
+To preview a one-run change, pass a dotted key to `--set`. Values are read
+as JSON when possible, otherwise as text. `--no-fix` wins even if a later
+override tries to enable automatic fixes.
+
+```text
+/prepare-pr --config --set preparePr.draft=true --set reviews.onMissing=ask
+```
+
+To share those defaults, merge these keys into the repository file.
+
+```json
+{
+  "preparePr": { "draft": true },
+  "reviews": { "onMissing": "ask" }
+}
+```
+
+## Project
+
+All keys here belong under `project`.
+
+| Key | Default | Accepted values and effect |
+| --- | --- | --- |
+| `base` | `"auto"` | Nonempty branch name. Automatic selection uses the existing PR's target or the repository default. |
+| `branchPrefix` | `"auto"` | String such as `"team/"`. Automatic selection uses instructions or recent branches. |
+| `assumeRelevant` | `false` | Boolean. Skip asking whether to proceed with apparently obsolete work. |
+| `checks` | `"auto"` | Detect checks, replace them with a list, or combine them with [custom checks](#custom-checks). |
+| `reuseResults` | `true` | Boolean. Reuse matching check results, including known failures. |
+| `coverageMinimum` | `60` | Number from 0 to 100. Offer tests below this percentage of changed code. Zero turns off the minimum. |
+| `coverageTarget` | `75` | Number from 0 to 100. Report gaps below the greater of this value and the minimum. |
+| `ciTimeoutMinutes` | `60` | Number at least 1. Time to wait for CI before reporting back. |
+| `versionSource` | `"auto"` | `auto` looks for `VERSION` and asks if absent. Choose `VERSION`, `tag`, `manifest:<path>` such as `manifest:package.json`, or `none`. |
+| `changelog` | `"auto"` | `auto` looks for `CHANGELOG.md` and asks if absent. Choose a nonempty file path or `none`. |
+| `manifests` | `"auto"` | Discover [known files](../shared/prw_lib/versions.py) repeating the current number, or supply an array of nonempty paths. Use `[]` for no additional files. |
+| `prepareCommand` | `null` | Command or null. Run as the last edit before the release commit. |
+| `tagCommand` | `null` | Command or null. Run the repository's own tag or release script in a temporary clone after verification. |
+
+## Custom checks
+
+A list replaces detection. An object accepts `auto` (boolean) and `steps`
+(array). With a nonempty `steps` array, include `"auto": true` to keep
+detection. Detection looks for Make targets, package scripts, CI commands
+and Go checks. Identical commands in the same folder can collapse into one.
+
+For example, this repository can check its generated copies alongside
+detected checks with the following repository settings.
+
+```json
+{
+  "project": {
+    "checks": {
+      "auto": true,
+      "steps": [
+        {
+          "id": "skill-copies",
+          "kind": "test",
+          "run": ["python3", "tools/build.py", "--check"],
+          "quick": true
+        }
+      ]
+    }
+  }
+}
+```
+
+A command is a nonempty argument array of strings or a nonempty string.
+The check runner splits strings into arguments with shell quoting rules.
+It performs no shell expansion. File patterns start at the repository root.
+`*` and `?` stay within one folder, while `**` crosses folders.
+
+| Check field | Default | Meaning |
+| --- | --- | --- |
+| `id` | Required | Unique nonempty string for use in `after`. |
+| `run` | Required | Command to run. |
+| `kind` | `"custom"` | Default order is `generate`, `format`, `lint`, `typecheck`, `build`, `test`, `custom`. |
+| `after` | `[]` | Array of IDs that must run first. Unknown IDs and cycles are errors. |
+| `cwd` | `"."` | Nonempty working directory relative to the repository, within it. |
+| `check` | `null` | Optional read-only command. If it fails and fixes are allowed, run `run` and check again after success. |
+| `success` | `"exit-zero"` | `empty-output` also requires blank standard output from `check`, or from `run` when there is no `check`. |
+| `inputs` | `"auto"` | All measured files or an array of glob patterns. Recognized dependency and tool configuration files count independently. |
+| `writes` | `[]` | Array of output globs. Unexpected writes are reported and prevent reuse. |
+| `env` | `[]` | Array of variable names matching `^[A-Za-z_][A-Za-z0-9_]*$`. These track dependencies without assigning values. |
+| `external` | `[]` | Array of external dependency names, such as `["postgres"]`. Limits reuse of local results to the same session. |
+| `quick` | `false` | Boolean. Include this check in quick mode. Formatting already qualifies. |
+| `timeoutMinutes` | `15` | Positive number. Applies to each command invocation. |
+
+## Documentation and preparation
+
+| Key | Default | Accepted values and effect |
+| --- | --- | --- |
+| `documentation.level` | `"full"` | `full` includes the documentation audit. `essential` covers notes, title and description. |
+| `preparePr.rebase` | `true` | Boolean. Rebase before checking the branch. |
+| `preparePr.bump` | `"auto"` | Choose by [change type](release-notes.md#choosing-the-number), use `smallest`, or choose `major`, `minor`, `patch` or `micro`. |
+| `preparePr.draft` | `false` | Boolean. Create new PRs as drafts. |
+| `preparePr.watch` | `false` | Boolean. Wait for CI and feedback after publishing. |
+
+## Reviewers
+
+Reviewers send code to their configured providers. The following keys
+belong under `reviews`.
+
+| Key | Default | Accepted values and effect |
+| --- | --- | --- |
+| `autoFix` | `true` | Boolean. Fix verified findings automatically. Turning this off also disables Claude Code's fixes. |
+| `timeLimitMinutes` | `240` | Nonnegative number. Overall review and fix budget. Zero removes the limit. |
+| `onMissing` | `"continue"` | `continue`, `ask` or `stop` if a reviewer is missing. Preparation still asks before publishing if no code review succeeded. |
+| `copilot.request` | `false` | Boolean. Request a review during preparation. Merging requires an explicit `--copilot` request. |
+| `copilot.timeoutMinutes` | `15` | Number at least 1. Wait this long for a requested review. |
+
+Each row below is an object under `reviews`. All six accept `model` and
+`effort` (strings or null, both default to `null` for the agent's defaults),
+`timeoutMinutes` (number at least 1) and `enabled` (boolean except for
+`adversarial`). The table gives the remaining settings and their defaults.
+
+| Object | Enabled | Minutes | Additional keys |
+| --- | --- | --- | --- |
+| `gstackReview` | `true` | 30 | `skill` defaults to `"auto"`. `level` is `standard` (default) or `deep`. `specialists` is an array of nonempty names, default `[]`. |
+| `standards` | `true` | 20 | `skill` defaults to `"auto"`. Checks coding standards. |
+| `spec` | `true` | 20 | `skill` defaults to `"auto"`. Checks against the request or specification when available. |
+| `claudeCodeReview` | `true` | 30 | `level` accepts `low`, `medium` (default), `high`, `xhigh`, `max`. Boolean `fix` defaults to `true`. |
+| `security` | `false` | 30 | `gstackSpecialist` and `claudeSecurityReview` are booleans, both `true`. The schema accepts `skill` (default `"auto"`). The gstack specialist uses `gstackReview.skill`. |
+| `adversarial` | `"risk"` | 10 | `enabled` accepts `risk`, `always`, `never`. `reviewer` accepts `auto` (default), `codex` or `claude`. Automatic selection uses Codex from Claude Code and Claude from Codex or Antigravity. |
+
+A `skill` value is a nonempty name or `auto`. Standards and Spec share Matt
+Pocock's reviewer. The first explicit name in that order wins. See the
+[review rules](../shared/references/reviews.md) for risk triggers and timeouts.
+
+## Merging
+
+All keys below belong under `mergePr`. For applicable keys missing from the
+target's file, the skill asks even if your home settings provide a
+recommendation. A saved `ask` prompts each time unless you give a concrete
+override. Version, tag and release questions depend on whether this PR
+gets a version.
+
+| Key | Default | Accepted values and effect |
+| --- | --- | --- |
+| `method` | `"squash"` | `squash`, `merge`, `rebase`, subject to repository rules. |
+| `versionPerPr` | `true` | Boolean. With `false`, collect notes under Unreleased if a changelog exists and skip the version, tag and release. |
+| `confirmVersion` | `true` | Boolean. Ask before assigning a number. Even when off, first versions, automatic major increases, exact numbers from notes and conflicting sources can require confirmation. |
+| `tag` | `"ask"` | `ask`, `always`, `never` for creating a tag. |
+| `release` | `"ask"` | `ask`, `always`, `never` for publishing a GitHub release. |
+| `deleteBranch` | `"auto"` | `auto` follows GitHub's repository policy. `always` or `never` controls remote branch deletion by the skill. |
+| `targetRace` | `"ask"` | `ask`, `merge` or `stop` when another PR could land between the last check and the merge. |
+
+See [how to run the skills](how-to.md) and the [command reference](commands.md).

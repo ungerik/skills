@@ -1,0 +1,123 @@
+# How to publish, document and merge a GitHub pull request
+
+Start in a clone of the GitHub repository with the [skills installed](../README.md#install).
+Use Git, Python 3.9 or later and an authenticated GitHub CLI. Enter the examples
+in your agent, one command at a time. In Codex replace `/` at the start with
+`$`. Substitute your PR number for `123`.
+
+## Publish a draft or update a PR
+
+1. Open the branch containing your change. Check the planned target, commits,
+   checks and reviewers before sending code to any review provider.
+
+   ```text
+   /prepare-pr --draft --dry-run
+   ```
+
+2. Check which uncommitted files belong to the change. Preparation can commit
+   them, rebase or rename the branch, and fix findings. To publish a new draft
+   and stay for continuous integration (CI) and feedback, run
+
+   ```text
+   /prepare-pr --draft --watch
+   ```
+
+3. Open the returned PR link. Verify the target, latest commit, draft status
+   and any skipped reviews. In a project with release notes, look for the
+   numbered notes file. To publish later edits, run `/prepare-pr` again on
+   the same branch. An existing PR keeps its draft or ready status.
+
+With the default settings, omit `--draft` to open a new PR ready for review.
+If you saved `preparePr.draft=true`, use `/prepare-pr --set preparePr.draft=false`
+to open a ready PR this time.
+
+To decide on fixes yourself, add `--no-fix`. That still allows publication.
+Use `--dry-run` for a preview.
+
+## Update documentation without committing
+
+1. Open the PR branch and preview the work.
+
+   ```text
+   /document-pr 123 --dry-run
+   ```
+
+2. To update the release notes and GitHub title and description only, run
+
+   ```text
+   /document-pr 123 --level essential
+   ```
+
+   Use `--level full` instead to update affected guides, examples and reference
+   material too. Before there is a PR, omit the number to work locally.
+
+3. In a terminal, inspect the edits. Open any new files listed by Git separately.
+
+   ```sh
+   git status --short
+   git diff HEAD
+   ```
+
+   Check GitHub separately. The title and description can change immediately,
+   but describe only pushed work. When ready, run `/prepare-pr` to include
+   the local edits and refresh the description.
+
+If another branch is checked out, the skill can update GitHub and propose
+file edits. Run it in the PR's checkout to get those edits locally.
+
+## Merge and tag without publishing a GitHub release
+
+1. Use a versioned project that allows squash merges and assigns a version
+   to each PR ([`mergePr.versionPerPr`](settings.md#merging) must be `true`).
+   Check the PR number, approval state and proposed version in the preview.
+
+   ```text
+   /merge-pr 123 --method squash --tag always --release never --dry-run
+   ```
+
+   **Stop if the preview shows no proposed version.** With per-PR versions
+   disabled, `--tag always` can merge the PR without creating a tag.
+
+2. Read the review history. Merging can warn about a missing review and
+   proceed. For a full review, run `/prepare-pr` on the PR branch first.
+
+3. **The following command authorizes a merge and a tag.** Run it only when
+   you want both. Answer the version and repository questions. Choose
+   one-run answers to leave the repository defaults alone.
+
+   ```text
+   /merge-pr 123 --method squash --tag always --release never
+   ```
+
+4. Verify that GitHub shows the PR as merged. Match the tag's commit to
+   the merged commit in the report. Check the changed-file list for the
+   version, changelog and any fixes. In a Go workspace, expect [one tag per
+   released module](../shared/references/go-modules.md).
+
+## Resume an interrupted run
+
+Repeat the original command with the same options. For a merge, give the
+PR number even if the branch has been deleted. Check the opening summary
+against GitHub before confirming further work.
+
+| What happened | What to check |
+| --- | --- |
+| Publishing timed out | Look for the existing PR and its number. The retry can finish renaming the notes. If both files differ, compare them before choosing which to keep. |
+| CI timed out | Check the latest pushed commit. A retry can reuse a valid release commit. If the target moved, expect fresh checks and possibly a new version. |
+| GitHub queued the PR | Leave the branch unchanged while the queue runs. |
+| The merge succeeded but tagging stopped | Inspect the reported file differences and target CI. Confirm the result before resuming a blocked release. Leave a tag pointing at another commit in place. |
+
+## Troubleshooting
+
+- **A reviewer is missing.** Run `/prepare-pr --doctor`. Start a fresh session
+  for an installed but unloaded skill. Use `/prepare-pr --install` for missing
+  dependencies. If no code review succeeds, preparation asks how to proceed.
+- **A new setting seems ignored.** Run `/prepare-pr --config` and check its
+  source. Preview a proposed value with [a one-run override](settings.md#precedence-and-scope).
+- **A required check is pending.** Wait for that check on the latest commit.
+  [Force mode](commands.md#merge-pr) cannot bypass it.
+- **The tag is the only version record.** If you decline tagging, choose a
+  file to hold the version or merge without a version for this PR.
+
+See the [command reference](commands.md), [release notes lifecycle](release-notes.md)
+and [additional recovery cases](../shared/references/recovery.md).
