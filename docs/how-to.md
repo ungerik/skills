@@ -67,12 +67,16 @@ file edits. Run it in the PR's checkout to get those edits locally.
 
 ## Merge and tag without publishing a GitHub release
 
-1. Use a versioned project that allows squash merges. Check the PR number,
-   approval state and proposed version in the preview.
+1. Use a versioned project that allows squash merges and assigns a version
+   to each PR ([`mergePr.versionPerPr`](settings.md#merging) must be `true`).
+   Check the PR number, approval state and proposed version in the preview.
 
    ```text
    /merge-pr 123 --method squash --tag always --release never --dry-run
    ```
+
+   **Stop if the preview shows no proposed version.** With per-PR versions
+   disabled, `--tag always` can merge the PR without creating a tag.
 
 2. Read the review history. Merging can warn about a missing review and
    proceed. For a full review, run `/prepare-pr` on the PR branch first.
