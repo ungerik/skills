@@ -22,7 +22,7 @@ def _first_line(result):
 
 def tool(name):
     """not installed, installed but not logged in, or ready."""
-    env = reviewer_tools.clean_environment()[0] if name in ("claude", "codex") else None
+    env = reviewer_tools.clean_environment()[0] if name in PROGRAMS.values() else None
     version = run([name, "--version"], timeout=30, env=env)
     if version.missing:
         return {"state": "not installed", "fix": f"Install it: {INSTALL_HELP.get(name, 'see its documentation')}"}
@@ -50,7 +50,39 @@ def tool(name):
             row.update(state="installed, not logged in", fix="codex login")
         else:
             row["login"] = _first_line(login).replace("Logged in using ", "")
+    elif name == "agy":
+        usage = run(["agy", "usage", "--json"], timeout=60, env=env)
+        if not usage.ok and re.search(r"(?i)sign in|log in", usage.out + usage.err):
+            row.update(state="installed, not logged in", fix="Start agy and sign in.")
+        else:
+            row["limits"] = _limits(usage.out)
     return row
+
+
+def _limits(text):
+    """What is left of Antigravity's usage limits. Empty if it does not say, so that only the real run can tell."""
+    try:
+        groups = json.loads(text)["command"]["data"]["groups"]
+        return [{"id": bucket["id"], "name": f"{group['name']}: {bucket['window']}", "percent": round(bucket["remaining_fraction"] * 100, 1), "resets": bucket.get("reset_time")}
+                for group in groups for bucket in group["buckets"] if "remaining_fraction" in bucket]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def writer(item, row=None):
+    """Whether a model of `documentation.models` can write now: ready, or the reason why not.
+
+    Only Antigravity tells its remaining usage without a request. The others are found out when they refuse to write.
+    """
+    program = PROGRAMS[item["harness"]]
+    row = row or tool(program)
+    if row["state"] != "ready":
+        return f"{program} {row['state']}. {row.get('fix', '')}".strip()
+    family = "gemini-" if item["model"].lower().startswith("gemini") else "3p-"
+    for limit in row.get("limits", ()):
+        if limit["id"].startswith(family) and limit["percent"] <= 0:
+            return f"No usage left ({limit['name']} limit)" + (f" until {limit['resets']}." if limit["resets"] else ".")
+    return "ready"
 
 
 def needed(values, harness):
@@ -89,8 +121,12 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
     need = needed(values, harness)
     found = skills.find(harness, root, chosen_skills(values), loaded) if need["gstackReview"] or need["mattpocockReview"] else {}
     names = ["git", *(["gh"] if github else []), *(name for name in ("claude", "codex") if need[name])]
-    with ThreadPoolExecutor(len(names)) as pool:
-        tools = dict(zip(names, pool.map(tool, names)))
+    models = values["documentation"]["models"]
+    everything = list(dict.fromkeys([*names, *(PROGRAMS[item["harness"]] for item in models)]))
+    with ThreadPoolExecutor(len(everything)) as pool:
+        rows = dict(zip(everything, pool.map(tool, everything)))
+    tools = {name: rows[name] for name in names}
+    writers = [{**item, "state": writer(item, rows[PROGRAMS[item["harness"]]])} for item in models]
     reviewers, reviews = {}, values["reviews"]
 
     def skill_state(key, wanted):
@@ -117,7 +153,7 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
         reviewers["security: Claude Code"] = tool_state("claude", reviews["security"]["claudeSecurityReview"])
     code = ("gstackReview", "standards", "spec", "claudeCodeReview", "adversarial")
     missing = {name: state for name, state in reviewers.items() if state not in ("ready", "turned off")}
-    return {"tools": tools, "skills": found, "reviewers": reviewers, "missing": missing,
+    return {"tools": tools, "skills": found, "reviewers": reviewers, "missing": missing, "documentationWriters": writers,
             "adversarialReviewer": need["adversarialReviewer"], "anyCodeReview": any(reviewers[name] == "ready" for name in code),
             "onMissing": reviews["onMissing"], "stop": [name for name in ("git", "gh") if name in tools and tools[name]["state"] != "ready"]}
 
@@ -149,6 +185,12 @@ def text(harness, overrides=(), base=None, loaded=None):
     lines += ["", f"Reviewers in {harness}"]
     for name, state in checked["reviewers"].items():
         row(name, state, problem=state not in ("ready", "turned off"))
+    lines += ["", "Writers of documentation, the first that works"]
+    writers = checked["documentationWriters"]
+    nobody = bool(writers) and all(item["state"] != "ready" for item in writers)
+    for item in writers:
+        row(item["model"], item["state"], f"in {item['harness']}", problem=nobody)
+    row("current model", "ready", "if no other can write")
     lines += ["", "Skills of others"]
     for item in checked["skills"].values():
         skill = item["skill"]

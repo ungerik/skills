@@ -15,7 +15,7 @@
       ],
       "effects": [
         ["rebase, rename and commit to your branch, and edit files to fix findings"],
-        ["run the project's checks, and send the code to the reviewers' AI providers"],
+        ["run the project's checks, and send the code to the AI providers of the reviewers", "and of the models that write the documentation"],
         ["push the branch, create or update the PR, answer Copilot comments"],
         ["save your answers in .pr-workflow.json"]
       ],
@@ -38,6 +38,7 @@
       ],
       "effects": [
         ["edit documentation and the release notes file, and leave them uncommitted"],
+        ["send the change to the AI providers of the models that write the documentation"],
         ["update the title and description of an existing PR on GitHub"],
         ["save your answers in .pr-workflow.json"]
       ],
@@ -60,6 +61,7 @@
       "effects": [
         ["rebase and push the PR's branch, fix failures, and answer Copilot comments"],
         ["run the project's checks, and have its own larger changes reviewed, which sends", "code to the reviewers' AI providers"],
+        ["let other models correct documentation, which sends the change to their providers"],
         ["commit the version number and the changelog entry"],
         ["merge the PR, and delete its branch on GitHub"],
         ["push tags and publish a GitHub release, if you agree or your settings say so"],

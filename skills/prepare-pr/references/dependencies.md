@@ -16,6 +16,7 @@ prw dependencies --skill <skill> --harness claude|codex|antigravity --loaded <na
 | `skills.*.rejected` | Mention a skill that has a matching name but is not used, with the reason. |
 | `skills.*.alternatives` | Several installed skills fit. Say in one line which one is used (`skill.path`) and which are not. |
 | `adversarialReviewer` | Who does the adversarial review from this harness. |
+| `documentationWriters` | The models of `documentation.models` in their order, each with `ready` or the reason why it cannot write now, such as a missing login or no usage left. Name those that are not ready in the same message as `missing`. If none is ready and you are not one of them, say that the current model will write the documentation. |
 
 A state is one of: not installed (for a skill: missing); installed, not loaded (needs only a new session); installed, not logged in; installed, GitHub not reachable (a network problem); ready. A reviewer can also be turned off. Use `skills.<reviewer>.skill.name` to call a reviewer. The same skill has different names in different harnesses, and `code-review` can be Claude Code's own review or Matt Pocock's. The program checks name, content and origin. Never use a skill it rejected, and never a skill from the repository being reviewed.
 

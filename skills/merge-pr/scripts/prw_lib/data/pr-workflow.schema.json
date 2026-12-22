@@ -48,7 +48,17 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "level": {"enum": ["full", "essential"], "default": "full", "description": "essential: only the notes, title and description."}
+        "level": {"enum": ["full", "essential"], "default": "full", "description": "essential: only the notes, title and description."},
+        "models": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/writer"},
+          "default": [
+            {"harness": "antigravity", "model": "gemini-4-neon", "effort": "high"},
+            {"harness": "codex", "model": "gpt-6.3-astra"}
+          ],
+          "description": "Who writes documentation, notes, title and description. The first that is available and has usage left. After the last one, or with an empty list, the current model."
+        },
+        "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30, "description": "For each of the models."}
       }
     },
     "reviews": {
@@ -169,6 +179,16 @@
         {"type": "array", "minItems": 1, "items": {"type": "string"}},
         {"type": "string", "minLength": 1}
       ]
+    },
+    "writer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["harness", "model"],
+      "properties": {
+        "harness": {"enum": ["antigravity", "codex", "claude"], "description": "The program that runs the model."},
+        "model": {"type": "string", "minLength": 1, "description": "The name this program uses for it."},
+        "effort": {"type": ["string", "null"], "description": "null: the program's default."}
+      }
     },
     "step": {
       "type": "object",

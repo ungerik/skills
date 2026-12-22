@@ -151,7 +151,8 @@ Examples:
 
 A normal run can:
   - rebase, rename and commit to your branch, and edit files to fix findings
-  - run the project's checks, and send the code to the reviewers' AI providers
+  - run the project's checks, and send the code to the AI providers of the reviewers
+    and of the models that write the documentation
   - push the branch, create or update the PR, answer Copilot comments
   - save your answers in .pr-workflow.json
 It never merges, tags, releases or changes the version number.
@@ -186,6 +187,7 @@ Examples:
 
 A normal run can:
   - edit documentation and the release notes file, and leave them uncommitted
+  - send the change to the AI providers of the models that write the documentation
   - update the title and description of an existing PR on GitHub
   - save your answers in .pr-workflow.json
 It never commits, pushes, creates or merges PRs, tags or releases.
@@ -230,6 +232,7 @@ A normal run can:
   - rebase and push the PR's branch, fix failures, and answer Copilot comments
   - run the project's checks, and have its own larger changes reviewed, which sends
     code to the reviewers' AI providers
+  - let other models correct documentation, which sends the change to their providers
   - commit the version number and the changelog entry
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so
@@ -285,6 +288,8 @@ A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed val
 | `project.prepareCommand` | `null` | Used by `merge-pr`: runs after the new version is written, as the last edit before the release commit. |
 | `project.tagCommand` | `null` | Used by `merge-pr`: the repository's own tag or release script, instead of the built-in steps. |
 | `documentation.level` | `"full"` | `"full"`, or `"essential"` for only the notes, title and description. |
+| `documentation.models` | Gemini 4 Neon in Antigravity, then Astra 6.3 in Codex | Who writes, see [Who writes](#who-writes). A list of `harness` (`"antigravity"`, `"codex"` or `"claude"`), `model` and optionally `effort`. An empty list means the current model. |
+| `documentation.timeoutMinutes` | `30` | Time for each of these models. |
 
 ### Review settings
 
@@ -429,6 +434,7 @@ These are normal chat messages while working. They are not written to files, PRs
 | Matt Pocock's `code-review` skill | `reviews.standards`, `reviews.spec` | As above. |
 | Claude Code, installed and logged in | `/code-review` and `/security-review` from **every** harness, and the adversarial review from Codex and Antigravity | As above. |
 | Codex CLI, installed and logged in | the adversarial review from Claude Code | As above. |
+| The programs in `documentation.models`, by default Antigravity's `agy` and Codex | writing the documentation | The next model in the list writes, at last the current one. |
 | Access to GitHub Copilot code review | only if `reviews.copilot.request` is on | As above. |
 | The project's own commands | checks, `prepareCommand`, `tagCommand` | The step fails and is reported. |
 
@@ -924,6 +930,16 @@ Called directly, it describes in the PR only what is already pushed. If its own 
 **Input from the parent:** target branch, commit, stage (`audit`, `prepare` or `release`), level, PR number if known, original request, linked issues, check and review results, bump or version, date, and the existing title and description.
 
 **Result to the parent:** files changed or proposed changes, title, description, notes, suggested bump with reason, open documentation gaps, questions, and which commit it describes. The parent checks the result before using it.
+
+### Who writes
+
+Models differ in how clearly they write. `documentation.models` therefore names who writes documentation, release notes, title and description, whatever harness runs the skill:
+
+1. If the current model is in the list, it writes.
+2. Otherwise the first model of the list that is available and has usage left. The program `prw document` starts it, and goes on to the next one if a program is missing, not logged in, has no usage left, fails, times out or gives no answer. Antigravity tells its remaining usage in advance. Codex and Claude Code only tell when they refuse to work.
+3. If none of them can write, the current model does, and the report says so.
+
+The writer can edit files, but not commit or push. The calling agent checks its text against the code, and does everything on GitHub. The writer must not run configuration of the repository, because a PR could bring its own commands: Codex and Claude Code ignore it. Antigravity has no option for that, so it is not started in a repository with hooks, plugins or MCP servers for it (`.agents/hooks.json` and the like).
 
 ### Documentation
 
@@ -1501,6 +1517,10 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | --- | --- |
 | A command-line flag is renamed. | All documents, examples and references that contain the old name are corrected, also outside the diff. |
 | `document-pr` is called directly on a branch with a PR. | Files are edited but not committed. Title and description are updated for the pushed state. |
+| Antigravity has no usage left. | Codex writes. The report names both, and the reason. |
+| Neither Antigravity nor Codex can write. | The current model writes, and the report says so. |
+| The skill runs in Codex with Astra 6.3. | It writes itself and starts no other model. |
+| The PR adds `.agents/hooks.json`. | Antigravity is not started. The next model writes. |
 | `document-pr` is not installed separately. | `prepare-pr` and `merge-pr` work as described. |
 | Someone wrote their own text in the description and checked boxes. | All of it is kept after an update. |
 | A PR solves half of an issue. | "Related to #45", not "Closes #45". |

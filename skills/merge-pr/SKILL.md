@@ -40,7 +40,7 @@ Fetch. The PR is the given one, else the only open one of the current branch (`p
 | Draft | Ask whether to mark it ready. |
 | Based on another open PR | The parent must be merged first, as its own decision: [references/stacked.md](references/stacked.md). |
 | Uncommitted changes in the folder where it works | Ask whether they belong to the PR. Otherwise propose a temporary worktree, or stop. Never commit, stash or discard them silently. |
-| No notes file | First check `prw release find --pr <number> --base <target>` and [references/recovery.md](references/recovery.md). Only if no release was prepared and the project needs notes, write and show this PR's numbered notes from the diff. |
+| No notes file | First check `prw release find --pr <number> --base <target>` and [references/recovery.md](references/recovery.md). Only if no release was prepared and the project needs notes, write and show this PR's numbered notes from the diff, as described in "Who writes" in [references/documentation.md](references/documentation.md). |
 | `reviews.anySign` is false | Warn, see below. |
 | The PR would merge by itself | See "Merging by itself" in [references/situation.md](references/situation.md). |
 | Something from an earlier run | See [references/recovery.md](references/recovery.md), and start with the summary. |
@@ -98,7 +98,7 @@ Leave out `--own-pr` unless the PR is the user's and in this repository. The pro
 
 Make one separate commit of exactly these files. The title is the PR's title with the version, such as `v1.3.0: Serve Markdown documents`, unless the repository's history shows another style. Check it with `prw release check --pr 123 [--manifest <file> …]`: files in `unexpected` can come only from `prepareCommand`.
 
-Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Update title and description with the version.
+Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Update title and description with the version. If more than facts such as the version, commits or check results must change, "Who writes" in [references/documentation.md](references/documentation.md) counts, stage `release`.
 
 **Name every file this run changed.** List them after each push, and at the latest before the merge, because afterwards the comparison is no longer possible:
 

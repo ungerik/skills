@@ -45,7 +45,8 @@ Examples:
 
 A normal run can:
   - rebase, rename and commit to your branch, and edit files to fix findings
-  - run the project's checks, and send the code to the reviewers' AI providers
+  - run the project's checks, and send the code to the AI providers of the reviewers
+    and of the models that write the documentation
   - push the branch, create or update the PR, answer Copilot comments
   - save your answers in .pr-workflow.json
 It never merges, tags, releases or changes the version number.

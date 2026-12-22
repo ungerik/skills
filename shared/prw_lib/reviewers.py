@@ -1,4 +1,4 @@
-"""Start Claude Code or Codex as an independent reviewer, and judge whether the review really happened."""
+"""Start Claude Code or Codex as an independent reviewer or writer, and judge whether the work really happened."""
 import json
 import os
 import re
@@ -18,6 +18,7 @@ FORBIDDEN_TOOLS = ["Bash(git commit *)", "Bash(git push *)", "Bash(gh *)"]
 CLAUDE_VARIABLES = re.compile(r"^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS)|CLAUDE_CODE_OAUTH_TOKEN|CLAUDECODE"
                               r"|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|ENTRYPOINT|MESSAGING_TOKEN|MESSAGING_SOCKET|EXECPATH|TASK_LIST_ID)|CLAUDE_EFFORT|CLAUDE_PID)$")
 CODEX_VARIABLES = re.compile(r"^(OPENAI_(API_KEY|BASE_URL|ORGANIZATION|PROJECT)|CODEX_(API_KEY|ACCESS_TOKEN|THREAD_ID|SESSION_ID|SANDBOX.*))$")
+ANTIGRAVITY_VARIABLES = re.compile(r"^ANTIGRAVITY_")
 GRACE_SECONDS = 5
 CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
@@ -28,19 +29,19 @@ def clean_environment():
     """The environment without login, address and proxy of the calling harness, and the names that were removed."""
     # A proxy on this machine belongs to the harness's sandbox. A proxy elsewhere belongs to the user's network.
     removed = sorted(name for name, value in os.environ.items()
-                     if CLAUDE_VARIABLES.match(name) or CODEX_VARIABLES.match(name)
+                     if CLAUDE_VARIABLES.match(name) or CODEX_VARIABLES.match(name) or ANTIGRAVITY_VARIABLES.match(name)
                      or (PROXIES.match(name) and LOCAL.match(value)))
     return {name: value for name, value in os.environ.items() if name not in removed}, removed
 
 
-def repository_configuration(root):
-    """Files and folders of the repository that could make a started reviewer run commands: hooks, plugins, MCP servers and the like.
+def repository_configuration(root, pattern=CONFIGURATION):
+    """Files and folders of the repository that could make a started program run commands: hooks, plugins, MCP servers and the like.
 
     It does not matter whether the PR changes them, because an unchanged hook can run a changed script.
     """
     names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=root).out.split("\0")
     # Some file systems ignore case, and `.claude` can also be a link.
-    return sorted({match.group() for name in names for match in [CONFIGURATION.match(name)] if match})
+    return sorted({match.group() for name in names for match in [pattern.match(name)] if match})
 
 
 def official_check(message, kind):
@@ -136,19 +137,19 @@ def _state(root):
 
 
 def _judge_changes(before, after, may_edit):
-    """A reviewer may never commit, and only /code-review --fix may edit."""
+    """A started program may never commit. Only /code-review --fix and a writer of documentation may edit."""
     changed = records.changed(before["files"], after["files"])
     moved = (before["head"], before["branch"]) != (after["head"], after["branch"])
     problem = None
     if moved:
-        problem = "The reviewer changed the commit or branch. Its result must not be used. Show the change and ask."
+        problem = "The started program changed the commit or branch. Its result must not be used. Show the change and ask."
     elif changed and not may_edit:
         problem = "Files changed during a read-only review. Its result must not be used. Show the change and ask."
     return changed, problem
 
 
 def claude(root, kind, target, level="medium", fix=False, prompt=None, model=None, effort=None, timeout_minutes=30):
-    """Claude Code's own /code-review or /security-review, or an adversarial review by Claude."""
+    """Claude Code's own /code-review or /security-review, or another task described by `prompt`, such as an adversarial review."""
     if level == "ultra":
         raise Problem("The cloud review ultra is never started by these skills.")
     replaced = replaces_official_review(root) if kind == "code-review" else []
@@ -196,7 +197,7 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
         elif str(last["result"]).startswith(("Shell command failed", "Unknown command", "Unknown skill")):
             # The command itself failed before any review, but the run counts as successful.
             reason = f"Claude Code could not start the review: {last['result'][:500]}"
-    answer = {"reviewer": f"Claude Code {kind}", "ran": not reason, "reason": reason, "command": text if kind != "adversarial" else "adversarial review",
+    answer = {"reviewer": f"Claude Code {kind}", "ran": not reason, "reason": reason, "command": text if prompt is None else f"{kind} with its own prompt",
               "model": (seen["first"] or {}).get("model"), "removedVariables": removed, "changedFiles": changed, "problem": problem,
               "usable": not reason and not problem, "result": (last or {}).get("result") if not reason else None}
     denied = [f"{item.get('tool_name')}: {json.dumps(item.get('tool_input'))[:160]}" for item in (last or {}).get("permission_denials") or []]
@@ -207,16 +208,17 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
     return answer
 
 
-def codex(root, prompt, model=None, effort=None, timeout_minutes=10):
-    """An adversarial review by Codex in a read-only sandbox."""
+def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False):
+    """An adversarial review by Codex in a read-only sandbox. With `edit`, a task that may write files, but not into .git."""
     env, removed = clean_environment()
     untrusted = repository_configuration(root)
     before = _state(root)
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         output, errors = os.path.join(folder, "answer.md"), os.path.join(folder, "log")
-        argv = ["codex", "exec", "--sandbox", "read-only", "--ephemeral", "--color", "never", "-C", root, "-o", output,
+        argv = ["codex", "exec", "--sandbox", "workspace-write" if edit else "read-only", "--ephemeral", "--color", "never", "-C", root, "-o", output,
                 # Codex starts MCP servers that a trusted repository names.
                 *(["-c", f'projects={{{json.dumps(root)}={{trust_level="untrusted"}}}}'] if untrusted else []),
+                *(["-c", 'approval_policy="never"'] if edit else []),
                 *(["-m", model] if model else []), *(["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []), "-"]
         reason, code = None, None
         try:
@@ -236,7 +238,7 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10):
         reason = f"Codex failed (exit code {code}): {log.strip()[-500:]}"
     elif not reason and not text:
         reason = "Codex gave no answer."
-    changed, problem = _judge_changes(before, _state(root), False)
+    changed, problem = _judge_changes(before, _state(root), edit)
     return {"reviewer": "Codex adversarial review", "ran": not reason, "reason": reason, "removedVariables": removed, "changedFiles": changed,
             "problem": problem, "usable": not reason and not problem, "result": text if not reason else None,
             **({"ignoredConfiguration": untrusted} if untrusted else {})}
