@@ -1,0 +1,17 @@
+query($owner:String!,$repo:String!,$number:Int!){
+  viewer{login}
+  repository(owner:$owner,name:$repo){
+    isPrivate isFork deleteBranchOnMerge squashMergeAllowed mergeCommitAllowed rebaseMergeAllowed squashMergeCommitTitle squashMergeCommitMessage mergeCommitTitle mergeCommitMessage viewerPermission defaultBranchRef{name}
+    pullRequest(number:$number){
+      id number url title body state isDraft merged mergedAt mergeCommit{oid} baseRefName baseRefOid headRefName headRefOid isCrossRepository maintainerCanModify viewerCanUpdate author{login __typename}
+      headRepository{nameWithOwner} mergeable mergeStateStatus reviewDecision isInMergeQueue mergeQueueEntry{position state}
+      autoMergeRequest{enabledAt mergeMethod enabledBy{login}}
+      closingIssuesReferences(first:20){nodes{number title state url}}
+      files(first:100){totalCount nodes{path}}
+      reviewRequests(first:50){nodes{requestedReviewer{__typename ... on User{login} ... on Bot{login} ... on Team{slug} ... on Mannequin{login}}}}
+      reviews(last:100){totalCount nodes{id state body submittedAt url author{login __typename} commit{oid} isCopilotCodeReview}}
+      reviewThreads(first:100){totalCount nodes{id isResolved isOutdated path line viewerCanResolve viewerCanReply comments(first:50){totalCount nodes{id body url createdAt author{login __typename} pullRequestReview{id isCopilotCodeReview}}}}}
+      commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ... on CheckRun{name status conclusion detailsUrl isRequired(pullRequestNumber:$number) checkSuite{workflowRun{workflow{name}}}} ... on StatusContext{context state targetUrl isRequired(pullRequestNumber:$number)}}}}}}}
+    }
+  }
+}

@@ -1,5 +1,108 @@
 # Erik’s Agent Skills
 
-This is Erik’s collection of reusable skills for AI coding agents.
+This is Erik’s collection of reusable skills for AI coding agents. They work in Claude Code, Codex and Antigravity.
 
-The first two skills, `prepare-pr` and `merge-pr`, are in the [planning stage](PLAN.md).
+| Skill | What it does |
+| --- | --- |
+| [`prepare-pr`](skills/prepare-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never merges. |
+| [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other two skills include these steps, and it also works alone. |
+| [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want. At the end, it names every file it changed. |
+
+They support GitHub only. [PLAN.md](PLAN.md) describes the complete behavior and the reasons for it.
+
+## Install
+
+You need Git, Python 3.9 or newer, and the [GitHub CLI](https://cli.github.com) `gh`, logged in with `gh auth login`.
+
+Clone this repository, then copy the skills into the folder your agent reads:
+
+```sh
+git clone https://github.com/ungerik/skills
+cd skills
+mkdir -p ~/.claude/skills
+cp -R skills/prepare-pr skills/document-pr skills/merge-pr ~/.claude/skills/
+```
+
+| Agent | For all your projects | For one repository |
+| --- | --- | --- |
+| Claude Code | `~/.claude/skills` | `.claude/skills` |
+| Codex | `~/.agents/skills` | `.agents/skills` |
+| Antigravity | `~/.gemini/config/skills` | `.agents/skills` |
+
+To update, pull this repository, delete the three copied folders and copy them again.
+
+Then start a new agent session in one of your repositories and run the wizard:
+
+```text
+/prepare-pr --install
+```
+
+It shows which tools, logins and review skills are missing, offers to install them, and helps you choose settings. It changes nothing without asking. `/prepare-pr --doctor` only looks, and changes nothing.
+
+`prepare-pr` can use these reviewers. Missing ones are reported and skipped, but if no code review succeeds, it asks before publishing.
+
+- [gstack](https://github.com/garrytan/gstack)'s `review`
+- [Matt Pocock's](https://github.com/mattpocock/skills) `code-review`
+- Claude Code's own `/code-review`
+- a second look by Codex or Claude Code that tries to break risky changes
+- optionally, security reviews and GitHub Copilot
+
+**Reviewers send your code to their AI providers.** `--doctor` shows which ones are in use, and each can be turned off in the settings.
+
+## Use
+
+In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prepare-pr`.
+
+```text
+/prepare-pr                       test, review, fix and publish the current branch
+/prepare-pr --quick               publish as soon as possible, with only the essential checks
+/document-pr                      update documentation and release notes only
+/merge-pr 123                     version, merge and check PR #123, then ask about tag and release
+/merge-pr 123 --tag always --release never
+```
+
+These flags work with all three skills:
+
+| Flag | Effect |
+| --- | --- |
+| `--help` | Print all flags with their defaults, and what a normal run can change. |
+| `--dry-run` | Show what a real run would do. Changes nothing. |
+| `--config` | Show every setting, its value and where it comes from. |
+| `--doctor` | Check tools, logins, skills, settings and access. |
+| `--install` | Start the installation wizard. |
+| `--verbose` | Explain progress in more detail. |
+| `--set <setting>=<value>` | Set any setting for this run. |
+
+## Settings
+
+The skills work without a settings file. To change defaults, put a `.pr-workflow.json` in the repository, or in your home folder for all your projects. The repository's file wins over the one in your home folder, and flags win over both. For example:
+
+```json
+{
+  "verbose": true,
+  "project": { "coverageMinimum": 60, "coverageTarget": 75 },
+  "mergePr": { "method": "squash", "tag": "ask", "release": "ask" }
+}
+```
+
+[`schema/pr-workflow.schema.json`](schema/pr-workflow.schema.json) lists all settings with their defaults.
+
+A PR cannot give itself permissions: the repository's file is always read from the PR's target branch. If the PR's branch changes the file, the skills tell you prominently that these changes are not in effect yet.
+
+## Develop
+
+| Folder | Content |
+| --- | --- |
+| `skills/` | The finished skills. In each, only `SKILL.md` is written by hand. |
+| `shared/` | Source of everything the skills share: instructions, flags and their help texts, and a small Python helper program that only reads from GitHub. |
+| `schema/` | The settings and their defaults. |
+| `tools/`, `tests/` | The build script and the tests. |
+
+Every skill folder has its own copy of the shared files, so that it also works when copied alone. After a change in `shared/` or `schema/`, create the copies again and run the tests:
+
+```sh
+tools/build.py            # with --check, it only reports outdated copies
+tests/run.py              # or, for example, tests/run.py tests/test_checks.py
+```
+
+Both need only Python and Git. The tests for Go projects also need Go.

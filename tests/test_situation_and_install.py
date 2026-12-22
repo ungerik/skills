@@ -1,0 +1,249 @@
+import json
+import os
+import unittest
+
+from helpers import ROOT, RepositoryTest
+
+GSTACK = "---\nname: {}\ndescription: Review (gstack)\n---\n# Pre-Landing PR Review\n"
+MATT = "---\nname: code-review\n---\nTwo-axis review:\n- **Standards**: x\n- **Spec**: y\n"
+
+
+class Situation(RepositoryTest):
+    def test_state_of_the_branch(self):
+        self.publish_main({"a.txt": "1\n", "b.txt": "1\n"})
+        self.write("a.txt", "mine\n")
+        self.commit("mine")
+        self.git("switch", "-q", "main")
+        self.write("a.txt", "theirs\n")
+        self.commit("theirs")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "feature")
+        self.write("stray file.txt", "x")
+        before = self.state()
+        answer = self.prw("situation")
+        self.assertEqual((answer["branch"], answer["ahead"], answer["behind"], answer["conflicts"]["files"]), ("feature", 1, 1, ["a.txt"]))
+        self.assertEqual(answer["uncommitted"], [{"state": "??", "path": "stray file.txt"}])
+        self.assertEqual((answer["onDefaultBranch"], answer["remote"], answer["unfinished"]), (False, {"known": True, "commit": None}, None))
+        after = self.state()
+        self.assertEqual({name for name in after if not name.startswith("work/.git/objects")}, {name for name in before if not name.startswith("work/.git/objects")})
+        self.git("rebase", "main", check=False)
+        self.assertEqual(self.prw("situation")["unfinished"], "rebase")
+
+    def test_secrets_are_located_but_never_shown(self):
+        self.publish_main({"a.txt": "1\n"})
+        invented = "ghp_" + "a1B2" * 10
+        self.write("config.py", f"x = 1\ntoken = '{invented}'\n")
+        self.commit()
+        self.write(".env", "A=1")
+        self.write(".env.example", "A=")
+        result = self.run_prw("situation")
+        self.assertNotIn(invented, result.stdout)
+        found = [(item["file"], item.get("line")) for item in json.loads(result.stdout)["possibleSecrets"]]
+        self.assertEqual(found, [(".env", None), ("config.py", 2)])
+        # The user's own diff tool must not hide them.
+        self.git("config", "diff.external", "true")
+        self.assertEqual(len(self.prw("situation")["possibleSecrets"]), 2)
+
+    def test_a_removed_secret_file_is_found_whatever_its_name(self):
+        self.publish_main({"a.txt": "1\n"})
+        names = ["schl\u00fcssel/server.p12", 'a "b"/server.p12', "plain.p12"]
+        for name in names:
+            self.write(name, "x")
+        first = self.commit("add")[:7]
+        self.git("rm", "-q", *names)
+        self.commit("remove")
+        found = self.prw("situation")["possibleSecrets"]
+        self.assertEqual({(item["file"], item["commit"][:7]) for item in found}, {(name, first) for name in names})
+
+    def test_a_secret_removed_by_a_later_commit_is_still_published(self):
+        self.publish_main({"a.txt": "1\n"})
+        invented = "ghp_" + "a1B2" * 10
+        self.write("config.py", f"token = '{invented}'\n")
+        self.write(".env", "A=1")
+        first = self.commit("add")[:7]
+        self.git("rm", "-q", ".env", "config.py")
+        self.commit("remove")
+        result = self.run_prw("situation")
+        self.assertNotIn(invented, result.stdout)
+        found = {(item["file"], item["commit"][:7]) for item in json.loads(result.stdout)["possibleSecrets"]}
+        self.assertEqual(found, {(".env", first), ("config.py", first)})
+
+    def test_a_renamed_file_does_not_publish_its_old_lines(self):
+        self.publish_main({"old.py": "token = 'ghp_" + "a1B2" * 10 + "'\n" + "x = 1\n" * 9})
+        self.git("mv", "old.py", "new.py")
+        self.commit("rename")
+        self.assertEqual(self.prw("situation")["possibleSecrets"], [])
+        self.write("new.py", self.read("new.py") + "key = 'ghp_" + "c3D4" * 10 + "'\n")
+        added = self.commit("add")[:7]
+        self.git("revert", "--no-edit", "HEAD")
+        self.assertEqual([(item["file"], item["commit"][:7]) for item in self.prw("situation")["possibleSecrets"]], [("new.py", added)])
+
+    def test_an_unreadable_remote_is_not_reported_as_unchanged(self):
+        self.publish_main({"a.txt": "1\n"})
+        snapshot = self.prw("writers", "snapshot")["snapshot"]
+        self.addCleanup(os.unlink, snapshot)
+        self.git("remote", "set-url", "origin", os.path.join(self.temporary, "gone.git"))
+        answer = self.prw("writers", "compare", "--since", snapshot)
+        self.assertFalse(answer["unchanged"])
+        self.assertIn("could not be read", answer["changes"][0])
+
+    def test_without_a_remote_nobody_else_can_push(self):
+        self.publish_main({"a.txt": "1\n"})
+        self.git("remote", "remove", "origin")
+        snapshot = self.prw("writers", "snapshot", "--base", "main")["snapshot"]
+        self.addCleanup(os.unlink, snapshot)
+        self.assertTrue(self.prw("writers", "compare", "--since", snapshot)["unchanged"])
+
+    def test_other_writers(self):
+        self.publish_main({"a.txt": "1\n"})
+        self.git("push", "-q", "-u", "origin", "feature")
+        snapshot = self.prw("writers", "snapshot")["snapshot"]
+        self.addCleanup(os.unlink, snapshot)
+        self.assertTrue(self.prw("writers", "compare", "--since", snapshot)["unchanged"])
+        self.write("mine.txt", "x")
+        self.assertTrue(self.prw("writers", "compare", "--since", snapshot, "--mine", "mine.txt")["unchanged"])
+        self.write("theirs.txt", "x")
+        self.assertEqual(self.prw("writers", "compare", "--since", snapshot, "--mine", "mine.txt")["files"], ["theirs.txt"])
+        # A teammate pushes to the same branch.
+        other = os.path.join(self.temporary, "other")
+        self.git("clone", "-q", "-b", "feature", os.path.join(self.temporary, "remote.git"), other, cwd=self.temporary)
+        self.git("commit", "-q", "--allow-empty", "-m", "theirs", cwd=other)
+        self.git("push", "-q", cwd=other)
+        self.assertIn("on GitHub", self.prw("writers", "compare", "--since", snapshot)["changes"][0])
+
+    def test_a_second_worktree_is_noticed(self):
+        self.publish_main({"a.txt": "1\n"})
+        self.git("worktree", "add", "-q", "--force", os.path.join(self.temporary, "second"), "feature")
+        self.assertEqual(self.prw("situation")["otherWorktrees"], [os.path.join(self.temporary, "second")])
+
+
+class Skills(RepositoryTest):
+    def checkout(self, folder, remote, name, text):
+        """A skill inside a Git checkout with this remote."""
+        self.write_home(os.path.join(folder, name, "SKILL.md"), text)
+        path = os.path.join(self.home, folder)
+        self.git("init", "-q", path)
+        self.git("remote", "add", "origin", remote, cwd=path)
+        return os.path.join(path, name)
+
+    def link(self, target, name):
+        path = os.path.join(self.home, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.symlink(target, path)
+
+    def find(self, harness, *arguments):
+        return self.prw("dependencies", "--harness", harness, "--no-github", *arguments)
+
+    def test_names_differ_between_harnesses(self):
+        gstack = self.checkout("gstack", "https://github.com/garrytan/gstack.git", "codex/gstack-review", GSTACK.format("review"))
+        self.link(gstack, ".codex/skills/gstack-review")
+        matt = self.checkout("matt", "https://github.com/mattpocock/skills", "code-review", MATT)
+        self.link(matt, ".gemini/config/skills/code-review")
+        self.assertEqual(self.find("codex")["skills"]["gstackReview"]["skill"]["name"], "review")
+        self.assertEqual(self.find("codex", "--loaded", "review,other")["skills"]["gstackReview"]["state"], "ready")
+        self.assertEqual(self.find("codex", "--loaded", "other")["skills"]["gstackReview"]["state"], "installed, not loaded")
+        self.assertEqual(self.find("antigravity")["skills"]["mattpocockReview"]["skill"]["name"], "code-review")
+
+    def test_plugin(self):
+        self.write_home(".claude/plugins/cache/official/mattpocock-skills/1.9.0/skills/engineering/code-review/SKILL.md", MATT)
+        self.write_home(".claude/plugins/cache/official/mattpocock-skills/1.10.0/skills/engineering/code-review/SKILL.md", MATT)
+        skill = self.find("claude")["skills"]["mattpocockReview"]["skill"]
+        self.assertEqual(skill["name"], "mattpocock-skills:code-review")
+        self.assertIn("1.10.0", skill["path"])
+
+    def test_other_skills_with_the_same_name_are_not_used(self):
+        self.write(".agents/skills/review/SKILL.md", GSTACK.format("review"))
+        self.write_home(".agents/skills/code-review/SKILL.md", "---\nname: code-review\n---\nMy own review.\n")
+        self.write_home(".agents/skills/gstack-review/SKILL.md", GSTACK.format("gstack-review"))
+        found = self.find("codex")["skills"]
+        self.assertEqual((found["gstackReview"]["state"], found["mattpocockReview"]["state"]), ("missing", "missing"))
+        reasons = " ".join(item["why"] for item in found["gstackReview"]["rejected"] + found["mattpocockReview"]["rejected"])
+        for words in ("repository being reviewed", "Found another skill with this name", "origin is unknown"):
+            self.assertIn(words, reasons)
+        # The user can confirm files of unknown origin once in the settings.
+        self.write_home(".pr-workflow.json", '{"reviews": {"gstackReview": {"skill": "gstack-review"}}}')
+        self.assertEqual(self.find("codex")["skills"]["gstackReview"]["state"], "ready")
+
+    def test_only_what_is_used_is_checked(self):
+        self.program("claude", "#!/bin/sh\n[ \"$1\" = auth ] && exit 1\necho 2.0\n")
+        self.program("codex", "#!/bin/sh\n[ \"$1\" = login ] && exit 1\necho 1.0\n")
+        answer = self.find("claude")
+        self.assertEqual(answer["tools"]["codex"]["state"], "installed, not logged in")
+        self.assertEqual(answer["tools"]["codex"]["fix"], "codex login")
+        self.assertFalse(answer["anyCodeReview"])
+        off = ["--set", "reviews.adversarial.enabled=never", "--set", "reviews.claudeCodeReview.enabled=false"]
+        self.assertEqual(set(self.prw("dependencies", "--harness", "claude", "--no-github", "--", *off)["tools"]), {"git"})
+
+    def test_lightweight_modes_skip_unused_reviewers(self):
+        self.write_home(".pr-workflow.json", '{"reviews":{"security":{"enabled":true},"adversarial":{"enabled":"always"}}}')
+        for result in (self.find("codex", "--skill", "document-pr"), self.find("claude", "--", "--quick")):
+            self.assertEqual(set(result["tools"]), {"git"})
+            self.assertEqual((result["missing"], result["skills"]), ({}, {}))
+        security = self.find("claude", "--", "--quick", "--security")
+        self.assertEqual(set(security["tools"]), {"git", "claude"})
+        self.assertIn("security: gstack", security["missing"])
+
+    def test_doctor_changes_nothing(self):
+        self.publish_main({"a.txt": "1"})
+        self.program("codex", "#!/bin/sh\n[ \"$1\" = login ] && exit 1\necho 1.0\n")
+        self.program("claude", '#!/bin/sh\n[ "$1" = auth ] && echo \'{"loggedIn": true, "authMethod": "claude.ai", "email": "me@example.com"}\'\nexit 0\n')
+        self.fake_gh([["--version", "gh 2\n"], ["auth status", "ok"], ["repo view", {"nameWithOwner": "o/r", "viewerPermission": "READ", "visibility": "PRIVATE"}]])
+        before = self.state()
+        text = self.run_prw("doctor", "--harness", "claude").stdout
+        self.assertEqual(self.state(), before)
+        self.assertRegex(text, r"codex +installed, not logged in.*\n +Fix: codex login")
+        self.assertIn("no permission to push", text)
+        self.assertIn("login: claude.ai", text)
+        self.assertNotIn("me@example.com", text)
+
+
+class Install(RepositoryTest):
+    def copy(self, *more):
+        return ("install", "copy", "--name", "prepare-pr", "--folder", os.path.join(self.home, ".claude/skills"), *more)
+
+    def test_copy_works_alone_and_twice(self):
+        self.assertTrue(self.prw(*self.copy())["changed"])
+        self.assertFalse(self.prw(*self.copy())["changed"])
+        import subprocess, sys
+        program = os.path.join(self.home, ".claude/skills/prepare-pr/scripts/prw.py")
+        result = subprocess.run([sys.executable, program, "usage", "--skill", "prepare-pr"], env=self.env, cwd=self.home, capture_output=True, text=True)
+        with open(os.path.join(ROOT, "skills/prepare-pr/usage.txt"), encoding="utf-8") as file:
+            self.assertEqual(result.stdout, file.read())
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(program), "prw_lib/__pycache__")))
+        states = {row["target"]: row["state"] for row in self.prw("install", "status")["ownSkills"]}
+        self.assertEqual(states[os.path.join(self.home, ".claude/skills/prepare-pr")], "installed")
+        self.assertEqual(states[os.path.join(self.home, ".claude/skills/merge-pr")], "not installed")
+
+    def test_nothing_else_is_overwritten(self):
+        self.write_home(".claude/skills/prepare-pr/SKILL.md", "---\nname: prepare-pr\n---\nSomebody else's.\n")
+        for more in ((), ("--replace",)):
+            self.assertIn("something else", self.prw_error(*self.copy(*more)))
+        with open(os.path.join(self.home, ".claude/skills/prepare-pr/SKILL.md"), encoding="utf-8") as file:
+            self.assertIn("Somebody else's", file.read())
+
+    def test_another_version_only_after_agreement(self):
+        self.prw(*self.copy())
+        path = os.path.join(self.home, ".claude/skills/prepare-pr/SKILL.md")
+        with open(path, "a", encoding="utf-8") as file:
+            file.write("\nmy change\n")
+        self.assertIn("another version", self.prw_error(*self.copy()))
+        self.assertTrue(self.prw(*self.copy("--replace"))["changed"])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude/skills"))), ["prepare-pr"])
+
+    def test_exact_commands_for_missing_skills(self):
+        missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}
+        commands = missing["gstackReview"]["commands"]
+        self.assertEqual(commands[0][:2], ["git", "clone"])
+        self.assertEqual(commands[1][1:], ["--host", "codex", "--prefix"])
+        self.assertEqual(missing["mattpocockReview"]["commands"][1], ["codex", "plugin", "add", "mattpocock-skills@mattpocock"])
+
+    def test_an_existing_gstack_keeps_its_names_and_selection(self):
+        checkout = os.path.join(self.home, "gstack")
+        self.git("init", "-q", checkout)
+        self.git("remote", "add", "origin", "https://github.com/garrytan/gstack.git", cwd=checkout)
+        missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}
+        self.assertEqual(missing["gstackReview"]["commands"], [[os.path.join(checkout, "setup"), "--host", "codex", "--add-include", "review"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,445 @@
+"""Command line of the helper program. Prints JSON, except where a text for the user is asked for.
+
+Everything after `--` are the arguments of the skill call, so that its flags count as settings.
+"""
+import argparse
+import json
+import os
+import sys
+import tempfile
+
+from . import checks, coverage, doctor, flags, github, golang, install, notes, records, release, reviewers, settings, situation, skills, versions
+from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, write_atomic
+
+SKILLS = ("prepare-pr", "document-pr", "merge-pr")
+
+
+def _context(options):
+    """Settings of this run, with the flags of the skill call applied."""
+    parsed = flags.parse(options.skill, options.arguments)
+    loaded = settings.for_repository(options.base, parsed["overrides"], options.own_pr)
+    return parsed, loaded
+
+
+def _harness(options):
+    name = options.harness or doctor.detect_harness()
+    if not name:
+        raise Problem("Say which harness runs this skill: --harness claude, codex or antigravity.")
+    return name
+
+
+def _loaded(options):
+    return options.loaded.split(",") if options.loaded is not None else None
+
+
+def _source(options, root, target, loaded):
+    source = versions.effective_source(root, target, loaded["values"]["project"]["versionSource"])
+    changelog = notes.effective_changelog(root, target, loaded["values"]["project"]["changelog"])
+    return source, changelog
+
+
+def _need(value, question):
+    if value is None:
+        raise Problem(question, ask=True)
+    return value
+
+
+def cmd_help(options):
+    return flags.usage(options.skill)
+
+
+def cmd_args(options):
+    parsed = flags.parse(options.skill, options.arguments)
+    if parsed["mode"] != "help":
+        settings._override_tree(parsed["overrides"])  # report a wrong value now, not in the middle of the run
+    if parsed["mode"] in ("run", "dry-run") and (parsed["pr"] or {}).get("repository"):
+        # All later commands use only the number, which exists in this repository, too.
+        here = github.repository(repo_root())
+        if here.lower() != parsed["pr"]["repository"].lower():
+            raise Problem(f"This PR belongs to {parsed['pr']['repository']}, but this folder is {here}. Run the skill in a clone of that repository.")
+    return parsed
+
+
+def cmd_settings(options):
+    parsed, loaded = _context(options)
+    root, target = loaded["root"], loaded["target"]
+    if options.action == "questions":
+        versioned = loaded["values"]["mergePr"]["versionPerPr"] and (
+            not root or versions.effective_source(root, target, loaded["values"]["project"]["versionSource"]) != "none")
+        return {"questions": settings.merge_questions(loaded, parsed["overrides"], not options.no_race, versioned)}
+    source, changelog = _source(options, root, target, loaded) if root else (None, None)
+    questions = []
+    if root and source is None:
+        questions.append("There is no VERSION file. Where should versions come from?")
+    if root and changelog is None:
+        questions.append("There is no CHANGELOG.md. Where should release notes go?")
+    return {key: value for key, value in loaded.items() if key != "repository"} | {
+        "options": parsed["options"], "pr": parsed["pr"], "versionSource": source, "changelog": changelog, "missing": questions}
+
+
+def cmd_config(options):
+    parsed, loaded = _context(options)
+    extra, root = [], loaded["root"]
+    if root:
+        steps, _, _ = checks.collect(root, loaded["values"]["project"]["checks"], (), loaded["target"])
+        extra += ["", "Checks"]
+        extra += [f"  {step['id'].ljust(24)}{step['kind'].ljust(11)}{json.dumps(hide_secrets(step['run']))}  {step['source']}" for step in steps] or ["  none found"]
+    harness = options.harness or doctor.detect_harness()
+    if harness:
+        extra += ["", f"Reviewer skills in {harness}"]
+        for item in skills.find(harness, root, doctor.chosen_skills(loaded["values"])).values():
+            extra.append(f"  {item['title'].ljust(35)}{item['skill']['name'] if item['skill'] else item['state']}")
+    return settings.config_text(loaded, extra)
+
+
+def cmd_save(options):
+    if options.to == "home":
+        path, name = settings.home_path(), "~/" + settings.FILE
+    else:
+        path, name = inside(repo_root(), settings.FILE), settings.FILE
+    return settings.save(path, settings.parse_assignments(options.assignments), name)
+
+
+def cmd_dependencies(options):
+    parsed, loaded = _context(options)
+    return doctor.dependencies(_harness(options), loaded["values"], loaded["root"], _loaded(options), not options.no_github, parsed)
+
+
+def cmd_doctor(options):
+    parsed = flags.parse(options.skill, options.arguments)
+    return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options))[0]
+
+
+def cmd_situation(options):
+    _, loaded = _context(options)
+    root = loaded["root"] or repo_root()
+    return situation.read(root, loaded["target"], options.pr)
+
+
+def cmd_writers(options):
+    root = repo_root()
+    if options.action == "snapshot":
+        handle, path = tempfile.mkstemp(prefix="prw-writers-", suffix=".json")
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            json.dump(situation.snapshot(root), file)
+        return {"snapshot": path}
+    if not options.since:
+        raise Problem("compare needs --since <snapshot file>.")
+    return situation.compare(root, situation.load_snapshot(options.since), options.mine)
+
+
+def _steps(options):
+    parsed, loaded = _context(options)
+    root = loaded["root"] or repo_root()
+    extra = []
+    if options.steps:
+        try:
+            extra = json.loads(sys.stdin.read() if options.steps == "-" else read_text(options.steps))
+        except ValueError as error:
+            raise Problem(f"--steps is not valid JSON: {error}")
+        rules = settings.schema()
+        errors = settings.validate(extra, {"type": "array", "items": {"$ref": "#/$defs/step"}}, rules, "steps")
+        if errors:
+            raise Problem("; ".join(f"{path} {message}" for path, message in errors))
+    steps, hints, merged = checks.collect(root, loaded["values"]["project"]["checks"], extra, loaded["target"])
+    retest = bool(parsed["options"].get("retest")) or not loaded["values"]["project"]["reuseResults"]
+    return root, steps, hints, merged, retest, parsed, loaded["fixesAllowed"]
+
+
+def cmd_checks(options):
+    root, steps, hints, merged, retest, parsed, fixes = _steps(options)
+    if options.action == "plan":
+        return {"steps": checks.plan(root, steps, retest, bool(parsed["options"].get("quick"))), "sameSteps": merged, "alsoInCI": hints}
+    aliases = {item["id"]: item["sameAs"] for item in merged}
+    wanted = aliases.get(options.step, options.step)
+    step = next((step for step in steps if step["id"] == wanted), None)
+    if not step:
+        raise Problem(f"There is no step {options.step!r}. Known: {', '.join(step['id'] for step in steps) or 'none'}.")
+    if options.action == "note":
+        if not options.result:
+            raise Problem("note needs --result passed or failed.")
+        return checks.note(root, step, options.result, options.observed_by, options.commit, options.platform)
+    return checks.run_step(root, step, options.skill, retest, options.check_only or not fixes, options.confirmed, options.force)
+
+
+def cmd_coverage(options):
+    _, loaded = _context(options)
+    project = loaded["values"]["project"]
+    return coverage.measure(loaded["root"], loaded["target"], options.profile, project["coverageMinimum"], project["coverageTarget"])
+
+
+def cmd_version(options):
+    parsed, loaded = _context(options)
+    root, target = loaded["root"] or repo_root(), loaded["target"]
+    source, changelog = _source(options, root, target, loaded)
+    source = _need(source, "There is no VERSION file. Ask where versions should come from, and save the answer.")
+    if source == "none":
+        return {"source": "none", "next": None, "why": "This repository has no versions."}
+    if not loaded["values"]["mergePr"]["versionPerPr"]:
+        return {"source": source, "next": None, "why": "mergePr.versionPerPr is off: notes are collected under Unreleased."}
+    titles = list(options.title)
+    if options.github:
+        titles += github.merged_titles(root, without=options.pr)
+    configured = loaded["values"]["preparePr"]["bump"]
+    found = notes.find(root, options.pr, target)
+    stored = found.get("notes") or {}
+    # Flags win, then the notes file, then the setting, then the type of change.
+    bump, exact = parsed["options"].get("bump"), parsed["options"].get("version")
+    from_notes = not bump and not exact and not options.change
+    if from_notes:
+        bump, exact = stored.get("bump"), stored.get("version")
+    if not bump and not exact and configured not in ("auto", "smallest"):
+        bump = configured
+    result = versions.suggest(root, target, source, changelog, titles, options.change, bump, exact, configured == "smallest",
+                              tagged=loaded["values"]["mergePr"]["tag"] != "never")
+    result["source"] = source
+    result["manifests"] = versions.manifests(root, target, result["current"], loaded["values"]["project"]["manifests"], source) if result["current"] else []
+    # The notes file belongs to the PR, so its author cannot decide alone on an exact number.
+    result["confirm"] = result["confirm"] or bool(from_notes and exact) or loaded["values"]["mergePr"]["confirmVersion"]
+    if versions.is_shallow(root):
+        result["questions"].append("This is a shallow clone, so tags can be missing. Run git fetch --unshallow --tags.")
+    return result
+
+
+def cmd_notes(options):
+    _, loaded = _context(options)
+    root = loaded["root"] or repo_root()
+    found = notes.find(root, options.pr, loaded["target"])
+    if options.action == "read":
+        return found
+    name = options.file or found["file"] or found["expected"]
+    if name in found["inherited"] or name not in (found["expected"], found["file"]):
+        raise Problem(f"{name} does not belong to this PR.")
+    path = inside(root, name)
+    text = notes.set_header(path, options.bump, options.reason, options.exact)
+    if not os.path.isfile(path):
+        raise Problem(f"{os.path.basename(path)} does not exist. Write the notes first.")
+    write_atomic(path, text)
+    return {"file": os.path.basename(path), **notes.parse(text)}
+
+
+def cmd_release(options):
+    _, loaded = _context(options)
+    root, target = loaded["root"] or repo_root(), loaded["target"]
+    source, changelog = _source(options, root, target, loaded)
+    if options.action == "find":
+        return {"prepared": release.find_prepared(root, target, options.pr, options.commit or "HEAD", source, changelog)}
+    if options.action == "text":
+        _need(options.version, "text needs --version.")
+        text = notes.section(show_file(root, options.commit or target, changelog), options.version) if changelog not in (None, "none") else None
+        if not text:
+            raise Problem(f"The changelog contains no section for {options.version}.")
+        return text
+    source = _need(source, "There is no VERSION file. Ask where versions should come from, and save the answer.")
+    changelog = _need(changelog, "There is no CHANGELOG.md. Ask where release notes should go, and save the answer.")
+    if options.action == "prepare":
+        version = options.version
+        if version and not options.manifest:
+            current = versions.survey(root, target, source, changelog)["current"]
+            manifests = versions.manifests(root, target, current.text, loaded["values"]["project"]["manifests"], source) if current else []
+        else:
+            manifests = options.manifest
+        command = loaded["values"]["project"]["prepareCommand"]
+        trust = checks.mark_trust(root, checks.normalize({"id": "prepareCommand", "run": command}, "settings"), target) if command else None
+        answer = release.prepare(root, options.pr, source, changelog, version, options.date, manifests if version else (), target=target)
+        if trust:
+            answer["prepareCommand"] = {key: hide_secrets(trust[key]) for key in ("run", "trusted", "trustReason")}
+        return answer
+    if options.action == "check":
+        allowed = [name for name in (versions.source_file(source), changelog if changelog != "none" else None, *options.manifest) if name]
+        return release.check_commit(root, options.commit or "HEAD", options.pr, allowed)
+    if options.action == "changes":
+        return release.changes(root, target, _need(options.since, "changes needs --since <commit of the PR before this run>."), options.commit or "HEAD")
+    titles = github.merged_titles(root, without=options.pr) if options.github else []
+    _need(options.commit, "verify needs --commit <merged> and --tested <commit>.")
+    _need(options.tested, "verify needs --commit <merged> and --tested <commit>.")
+    mirrors = options.manifest or loaded["values"]["project"]["manifests"]
+    return release.verify(root, options.commit, options.tested, options.pr, options.version, changelog, [*titles, *options.title],
+                          source, () if mirrors == "auto" else mirrors)
+
+
+def cmd_go(options):
+    root = repo_root()
+    if options.action == "modules":
+        return {"modules": golang.modules(root)}
+    return golang.tags(root, _need(options.version, "tags needs --version."), options.include)
+
+
+def cmd_github(options):
+    root = repo_root()
+    if options.action == "find":
+        return github.find_number(root)
+    if options.action == "protection":
+        return github.protection(root, _need(options.branch, "protection needs --branch."), options.repo)
+    return github.read_pr(root, _need(options.pr, "pr needs --pr."), options.repo)
+
+
+def cmd_review(options):
+    _, loaded = _context(options)
+    root, reviews = loaded["root"] or repo_root(), loaded["values"]["reviews"]
+    target = loaded["target"]
+    if not target or not resolve(root, target):
+        raise Problem("The target branch is not known. Use --base.")
+    if options.patch and options.kind != "adversarial":
+        raise Problem("--patch is only supported for the adversarial review.")
+    if options.kind == "adversarial":
+        patch = read_text(options.patch) if options.patch else None
+        if (options.skill == "merge-pr" or options.patch) and not (patch or "").strip():
+            raise Problem("Give --patch with only the changes made during the merge.")
+        rules = reviews["adversarial"]
+        reviewer = options.reviewer or doctor.needed(loaded["values"], _harness(options))["adversarialReviewer"]
+        if reviewer not in ("codex", "claude"):
+            raise Problem("Say who reviews: --reviewer codex or claude.")
+        request = read_text(options.request) if options.request else None
+        prompt = reviewers.adversarial_prompt(target, request, options.risk, patch)
+        common = {"model": rules["model"], "effort": rules["effort"], "timeout_minutes": rules["timeoutMinutes"]}
+        return reviewers.codex(root, prompt, **common) if reviewer == "codex" else reviewers.claude(root, "adversarial", target, prompt=prompt, **common)
+    rules = reviews["claudeCodeReview" if options.kind == "code-review" else "security"]
+    fix = options.kind == "code-review" and loaded["claudeCodeReviewFixes"] and not options.read_only
+    return reviewers.claude(root, options.kind, target, level=rules.get("level", "medium"), fix=fix, model=rules["model"],
+                            effort=rules["effort"], timeout_minutes=rules["timeoutMinutes"])
+
+
+def cmd_install(options):
+    if options.action == "copy":
+        return install.copy(options.name, options.folder, options.replace)
+    _, loaded = _context(options)
+    found = doctor.harnesses()
+    present = [name for name, item in found.items() if item["state"] != "not installed"]
+    return {"harnesses": found, "missingSkills": {name: install.missing(name, loaded["values"], loaded["root"]) for name in present},
+            "ownSkills": install.status(loaded["root"])}
+
+
+def cmd_target(options):
+    root = repo_root()
+    ref = target_ref(root, options.base)
+    return {"target": ref, "commit": resolve(root, ref) if ref else None}
+
+
+def cmd_record(options):
+    root = repo_root()
+    return {"file": records.git_path(root, records.RECORD), "records": records.read(root)}
+
+
+def _parser():
+    parser = argparse.ArgumentParser(prog="prw.py", description="Exact, repeatable parts of prepare-pr, document-pr and merge-pr. Never writes to GitHub.",
+                                     epilog="Everything after -- are the arguments of the skill call.")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+
+    def add(name, function, help_text, actions=None):
+        command = commands.add_parser(name, help=help_text, description=help_text)
+        if actions:
+            command.add_argument("action", choices=actions)
+        command.add_argument("--skill", choices=SKILLS, default="prepare-pr", help="the skill that runs")
+        command.add_argument("--base", help="target branch, such as the target of the existing PR")
+        command.add_argument("--own-pr", action="store_true", help="the PR is in this repository and by the user")
+        command.set_defaults(function=function)
+        return command
+
+    def harness(command):
+        command.add_argument("--harness", choices=skills.HARNESSES)
+        command.add_argument("--loaded", help="comma-separated names of the skills loaded in this session")
+
+    add("usage", cmd_help, "print what --help prints")
+    add("args", cmd_args, "read and check the arguments of a skill call")
+    command = add("settings", cmd_settings, "effective settings, or the merge settings to ask about", ("show", "questions"))
+    command.add_argument("--no-race", action="store_true", help="GitHub protects the target, so targetRace does not matter")
+    harness(add("config", cmd_config, "the text of --config"))
+    command = add("save", cmd_save, "save settings, and nothing else")
+    command.add_argument("--to", choices=("repository", "home"), default="repository")
+    command.add_argument("assignments", nargs="+", metavar="setting=value")
+    command = add("dependencies", cmd_dependencies, "check only what this run uses")
+    command.add_argument("--no-github", action="store_true")
+    harness(command)
+    harness(add("doctor", cmd_doctor, "the text of --doctor"))
+    add("target", cmd_target, "the fetched target branch")
+    command = add("situation", cmd_situation, "branch, target, conflicts, changes, notes and possible secrets")
+    command.add_argument("--pr", type=int)
+    command = add("writers", cmd_writers, "notice changes by others", ("snapshot", "compare"))
+    command.add_argument("--since", help="file printed by snapshot")
+    command.add_argument("--mine", action="append", default=[], help="a file the skill changed itself")
+    command = add("checks", cmd_checks, "plan or run checks, or note a result seen elsewhere", ("plan", "run", "note"))
+    command.add_argument("step", nargs="?")
+    command.add_argument("--steps", help="JSON file (or - for standard input) with steps named by instructions")
+    command.add_argument("--check-only", action="store_true", help="never let a step write files")
+    command.add_argument("--confirmed", action="store_true", help="the user has confirmed a command that the PR adds or changes")
+    command.add_argument("--force", action="store_true", help="run it even if the result is known")
+    command.add_argument("--result", choices=("passed", "failed"))
+    command.add_argument("--observed-by", choices=("agent", "ci"), default="agent")
+    command.add_argument("--commit")
+    command.add_argument("--platform", help="operating system of the CI run")
+    command = add("coverage", cmd_coverage, "coverage of the changed lines from a Go profile or LCOV file")
+    command.add_argument("--profile", action="append", required=True)
+    command = add("version", cmd_version, "the next version and everything that needs a question")
+    command.add_argument("--change", choices=versions.CHANGES)
+    command.add_argument("--pr", type=int)
+    command.add_argument("--title", action="append", default=[], help="title of a merged PR")
+    command.add_argument("--github", action="store_true", help="also read the titles of merged PRs")
+    command = add("notes", cmd_notes, "read the notes file, or set its invisible line", ("read", "mark"))
+    command.add_argument("--pr", type=int)
+    command.add_argument("--file")
+    command.add_argument("--bump", choices=versions.STEPS)
+    command.add_argument("--reason")
+    command.add_argument("--exact", help="exact version instead of a step")
+    command = add("release", cmd_release, "prepare, find, check and verify the release commit, list all changed files, or print the notes", ("prepare", "find", "check", "changes", "verify", "text"))
+    command.add_argument("--pr", type=int)
+    command.add_argument("--version")
+    command.add_argument("--date")
+    command.add_argument("--manifest", action="append", default=[])
+    command.add_argument("--commit")
+    command.add_argument("--tested")
+    command.add_argument("--since", help="commit of the PR before this run, for changes")
+    command.add_argument("--title", action="append", default=[])
+    command.add_argument("--github", action="store_true")
+    command = add("go", cmd_go, "Go modules and their tags", ("modules", "tags"))
+    command.add_argument("--version")
+    command.add_argument("--include", action="append", default=[], help="folder of a module confirmed as released")
+    command = add("github", cmd_github, "read a PR or the protection of a branch", ("find", "pr", "protection"))
+    command.add_argument("--pr", type=int)
+    command.add_argument("--branch")
+    command.add_argument("--repo", help="owner/name, if it is not this repository")
+    command = add("review", cmd_review, "run Claude Code or Codex as reviewer", ("code-review", "security-review", "adversarial"))
+    command.add_argument("--read-only", action="store_true", help="without --fix, even if fixes are on")
+    command.add_argument("--reviewer", choices=("codex", "claude"))
+    command.add_argument("--request", help="file with the original request")
+    command.add_argument("--patch", help="file containing just the fixes or conflict resolutions to review")
+    command.add_argument("--risk", action="append", default=[])
+    harness(command)
+    command = add("install", cmd_install, "facts for the wizard, or copy one skill", ("status", "copy"))
+    command.add_argument("--name")
+    command.add_argument("--folder")
+    command.add_argument("--replace", action="store_true", help="the user agreed to replace another version")
+    add("record", cmd_record, "show the stored check results")
+    return parser
+
+
+def main(argv):
+    own, arguments = argv, []
+    if "--" in argv:
+        position = argv.index("--")
+        own, arguments = argv[:position], argv[position + 1:]
+    options = _parser().parse_args(own)
+    if options.command == "review":
+        options.kind = options.action
+    options.arguments = arguments
+    try:
+        if options.command in ("release",) and options.pr is None and options.action != "text":
+            raise Problem(f"release {options.action} needs --pr.")
+        if options.command == "install" and options.action == "copy" and not (options.name and options.folder):
+            raise Problem("install copy needs --name and --folder.")
+        try:
+            answer = options.function(options)
+        except OSError as error:
+            raise Problem(f"{error.strerror or error}: {error.filename}" if error.filename else str(error))
+        except UnicodeError as error:
+            raise Problem(f"A file is not valid UTF-8: {error}")
+    except Problem as problem:
+        json.dump({"error": str(problem), **problem.details}, sys.stdout, indent=2, ensure_ascii=False)
+        print()
+        return 1
+    if isinstance(answer, str):
+        sys.stdout.write(answer)
+    else:
+        json.dump(answer, sys.stdout, indent=2, ensure_ascii=False)
+        print()
+    return 0

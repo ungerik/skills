@@ -1,0 +1,161 @@
+"""Command-line flags of the three skills, and the text that --help prints."""
+import re
+
+from .util import Problem, did_you_mean, load_data
+
+MODES = ("help", "install", "doctor", "config", "dry-run")
+
+
+def _words(value):
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    return str(value)
+
+
+def flags_of(skill, commands=None):
+    commands = commands or load_data("commands.json")
+    if skill not in commands["skills"]:
+        raise Problem(f"Unknown skill {skill}." + did_you_mean(skill, commands["skills"]))
+    own = [flag for flag in commands["flags"] if skill in flag.get("skills", [])]
+    return own, [flag for flag in commands["flags"] if flag.get("common")]
+
+
+def usage(skill, commands=None):
+    """The complete text of --help. Built-in defaults only, no settings are read."""
+    commands = commands or load_data("commands.json")
+    own, common = flags_of(skill, commands)
+    text = commands["skills"][skill]
+    column = 33
+
+    def entry(label, lines):
+        first = f"  {label}".ljust(column) + lines[0]
+        return [first] + [" " * column + line for line in lines[1:]]
+
+    def flag_lines(flag):
+        label = "--[no-]" + flag["name"] if flag.get("negatable") else "--" + flag["name"]
+        if "value" in flag:
+            label += " " + flag["value"]
+        default = _words(flag.get("default"))
+        return entry(label, [line.replace("{default}", default) for line in flag["help"]])
+
+    lines = [*text["summary"], "", "Usage:", "  " + text["usage"], ""]
+    if text["pr"]:
+        lines += [*entry("<number>|<url>", text["pr"]), ""]
+    lines.append("Flags:")
+    for flag in own:
+        lines += flag_lines(flag)
+    lines += ["", "Flags of all three skills:"]
+    for flag in common:
+        lines += flag_lines(flag)
+    lines += ["", "Defaults are the built-in ones. Your settings can change them: see --config.", *text.get("notes", [])]
+    lines += ["", "Examples:", *("  " + example for example in text["examples"])]
+    lines += ["", "A normal run can:"]
+    for effect in text["effects"]:
+        lines += ["  - " + effect[0], *("    " + line for line in effect[1:])]
+    lines += text["limits"]
+    return "\n".join(lines) + "\n"
+
+
+def parse_pr(text):
+    """A PR as {"number", "repository"}, or None. The repository is set only for a URL."""
+    match = re.fullmatch(r"#?([1-9][0-9]*)", text)
+    if match:
+        return {"number": int(match.group(1)), "repository": None}
+    match = re.fullmatch(r"https?://github\.com/([\w.-]+/[\w.-]+)/pull/([1-9][0-9]*)(?:[/?#].*)?", text)
+    if match:
+        return {"number": int(match.group(2)), "repository": match.group(1)}
+    return None
+
+
+def _convert(flag, text):
+    if flag["type"] == "integer":
+        if not re.fullmatch(r"[0-9]+", text):
+            raise Problem(f"--{flag['name']} needs a whole number, not {text!r}.")
+        return int(text)
+    if flag["type"] == "enum" and text not in flag["values"]:
+        raise Problem(f"--{flag['name']} can be {', '.join(flag['values'])}, not {text!r}."
+                      + did_you_mean(text, flag["values"]))
+    if not text:
+        raise Problem(f"--{flag['name']} needs a value.")
+    return text
+
+
+def _settings_for(flag, value):
+    for path, rule in flag.get("sets", {}).items():
+        if rule == "$value":
+            yield path, value
+        else:
+            key = str(value).lower() if isinstance(value, bool) else str(value)
+            yield path, rule[key] if key in rule else rule["*"]
+
+
+def parse(skill, arguments):
+    """Read the arguments of a skill call. --help wins over everything, valid or not."""
+    own, common = flags_of(skill)
+    result = {"skill": skill, "mode": "run", "pr": None, "options": {}, "overrides": [], "given": []}
+    if "--help" in arguments:
+        result["mode"] = "help"
+        return result
+
+    known = {}
+    for flag in own + common:
+        known["--" + flag["name"]] = (flag, True)
+        if flag.get("negatable"):
+            known["--no-" + flag["name"]] = (flag, False)
+
+    modes, index = [], 0
+    while index < len(arguments):
+        argument = arguments[index]
+        index += 1
+        if not argument.startswith("--"):
+            pr = parse_pr(argument)
+            if not pr:
+                raise Problem(f"Unexpected argument {argument!r}. " + (
+                    "Expected a PR number, a PR URL or a flag." if skill != "prepare-pr" else "Expected a flag."))
+            if skill == "prepare-pr":
+                raise Problem("prepare-pr works on the current branch and takes no PR number.")
+            if result["pr"]:
+                raise Problem("Give only one PR.")
+            result["pr"] = pr
+            continue
+
+        name, separator, value = argument.partition("=")
+        if name not in known:
+            raise Problem(f"{skill} has no flag {name}." + did_you_mean(name, known))
+        flag, positive = known[name]
+        if flag["type"] == "boolean":
+            if separator:
+                raise Problem(f"{name} takes no value.")
+            value = positive
+        else:
+            if not separator:
+                if index >= len(arguments) or arguments[index].startswith("--"):
+                    raise Problem(f"{name} needs a value: {name} {flag['value']}")
+                value, index = arguments[index], index + 1
+            if flag["type"] != "setting":
+                value = _convert(flag, value)
+
+        if flag["name"] in result["given"] and not flag.get("repeat"):
+            raise Problem(f"--{flag['name']} is given twice.")
+        for other in flag.get("conflicts", []):
+            if other in result["given"]:
+                raise Problem(f"--{flag['name']} and --{other} cannot be used together.")
+        result["given"].append(flag["name"])
+
+        if flag["name"] in MODES:
+            modes.append(flag["name"])
+        elif flag["type"] == "setting":
+            path, separator, raw = value.partition("=")
+            if not separator or not path:
+                raise Problem("--set needs <setting>=<value>, such as --set reviews.autoFix=false.")
+            result["overrides"].append({"path": path, "raw": raw, "flag": "--set"})
+        elif flag.get("sets"):
+            for path, setting in _settings_for(flag, value):
+                result["overrides"].append({"path": path, "value": setting, "flag": name})
+        else:
+            result["options"][flag["name"]] = value
+    if len(modes) > 1:
+        raise Problem("Use only one of " + ", ".join("--" + mode for mode in modes) + ".")
+    if modes:
+        result["mode"] = modes[0]
+    return result
