@@ -27,8 +27,12 @@ in your agent, one command at a time. In Codex replace `/` at the start with
    numbered notes file. To publish later edits, run `/prepare-pr` again on
    the same branch. An existing PR keeps its draft or ready status.
 
-For a new PR ready for review, omit `--draft`. To decide on fixes yourself,
-add `--no-fix`. That still allows publication. Use `--dry-run` for a preview.
+With the default settings, omit `--draft` to open a new PR ready for review.
+If you saved `preparePr.draft=true`, use `/prepare-pr --set preparePr.draft=false`
+to open a ready PR this time.
+
+To decide on fixes yourself, add `--no-fix`. That still allows publication.
+Use `--dry-run` for a preview.
 
 ## Update documentation without committing
 
