@@ -50,6 +50,7 @@ A normal run can:
   - rebase and push the PR's branch, fix failures, and answer Copilot comments
   - run the project's checks, and have its own larger changes reviewed, which sends
     code to the reviewers' AI providers
+  - let other models correct documentation, which sends the change to their providers
   - commit the version number and the changelog entry
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so

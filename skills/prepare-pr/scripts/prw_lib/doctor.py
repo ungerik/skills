@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 from . import reviewers as reviewer_tools, settings, skills
@@ -11,7 +12,7 @@ from .util import Problem, git_out, hide_secrets, run
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
 INSTALL_HELP = {
     "git": "https://git-scm.com/downloads", "gh": "https://cli.github.com", "claude": "https://code.claude.com/docs/en/setup",
-    "codex": "https://developers.openai.com/codex/cli",
+    "codex": "https://developers.openai.com/codex/cli", "agy": "https://antigravity.google/docs/getting-started/?tab=cli",
 }
 
 
@@ -22,19 +23,25 @@ def _first_line(result):
 
 def tool(name):
     """not installed, installed but not logged in, or ready."""
-    env = reviewer_tools.clean_environment()[0] if name in ("claude", "codex") else None
-    version = run([name, "--version"], timeout=30, env=env)
+    # In an empty folder, because a repository can contain configuration that makes some of these programs run commands.
+    with tempfile.TemporaryDirectory(prefix="prw-") as folder:
+        return _tool(name, folder)
+
+
+def _tool(name, folder):
+    env = reviewer_tools.clean_environment()[0] if name in PROGRAMS.values() else None
+    version = run([name, "--version"], cwd=folder, timeout=30, env=env)
     if version.missing:
         return {"state": "not installed", "fix": f"Install it: {INSTALL_HELP.get(name, 'see its documentation')}"}
     row = {"state": "ready", "version": _first_line(version)}
     if name == "gh":
-        login = run(["gh", "auth", "status", "--active"], timeout=60)
+        login = run(["gh", "auth", "status", "--active"], cwd=folder, timeout=60)
         if not login.ok:
             network = re.search(r"(?i)error connecting|dial tcp|no such host|timeout", login.out + login.err)
             row.update(state="installed, GitHub not reachable" if network else "installed, not logged in",
                        fix="Check the network, a VPN or its DNS server." if network else "gh auth login")
     elif name == "claude":
-        login = run(["claude", "auth", "status"], timeout=60, env=env)
+        login = run(["claude", "auth", "status"], cwd=folder, timeout=60, env=env)
         try:
             data = json.loads(login.out)
         except ValueError:
@@ -45,12 +52,48 @@ def tool(name):
         else:
             row["login"] = " via ".join(str(data[key]) for key in ("authMethod", "apiProvider") if data.get(key)) or "unknown kind"
     elif name == "codex":
-        login = run(["codex", "login", "status"], timeout=60, env=env)
+        login = run(["codex", "login", "status"], cwd=folder, timeout=60, env=env)
         if not login.ok:
             row.update(state="installed, not logged in", fix="codex login")
         else:
             row["login"] = _first_line(login).replace("Logged in using ", "")
+    elif name == "agy":
+        usage = run(["agy", "usage", "--json"], cwd=folder, timeout=60, env=env)
+        if not usage.ok and re.search(r"(?i)sign in|log in", usage.out + usage.err):
+            row.update(state="installed, not logged in", fix="Start agy and sign in.")
+        else:
+            row["limits"] = _limits(usage.out)
     return row
+
+
+def _limits(text):
+    """What is left of Antigravity's usage limits. Empty if it does not say, so that only the real run can tell."""
+    try:
+        groups = json.loads(text)["command"]["data"]["groups"]
+        return [{"id": str(bucket["id"]), "name": f"{group['name']}: {bucket['window']}", "percent": round(bucket["remaining_fraction"] * 100, 1),
+                 "usedUp": bucket["remaining_fraction"] <= 0, "resets": bucket.get("reset_time")}
+                for group in groups for bucket in group["buckets"] if "remaining_fraction" in bucket]
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def writer(item, row=None, root=None):
+    """Whether a model of `documentation.models` can write now: ready, or the reason why not.
+
+    Only Antigravity tells its remaining usage without a request. The others are found out when they refuse to write.
+    """
+    program = PROGRAMS[item["harness"]]
+    row = row or tool(program)
+    if row["state"] != "ready":
+        return f"{program} {row['state']}. {row.get('fix', '')}".strip()
+    found = reviewer_tools.repository_configuration(root, reviewer_tools.ANTIGRAVITY_CONFIGURATION) if root and program == "agy" else []
+    if found:
+        return f"Antigravity would run configuration of this repository without asking: {', '.join(found)}."
+    family = "gemini-" if item["model"].lower().startswith("gemini") else "3p-"
+    for limit in row.get("limits", ()):
+        if limit["id"].startswith(family) and limit["usedUp"]:
+            return f"No usage left ({limit['name']} limit)" + (f" until {limit['resets']}." if limit["resets"] else ".")
+    return "ready"
 
 
 def needed(values, harness):
@@ -89,8 +132,12 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
     need = needed(values, harness)
     found = skills.find(harness, root, chosen_skills(values), loaded) if need["gstackReview"] or need["mattpocockReview"] else {}
     names = ["git", *(["gh"] if github else []), *(name for name in ("claude", "codex") if need[name])]
-    with ThreadPoolExecutor(len(names)) as pool:
-        tools = dict(zip(names, pool.map(tool, names)))
+    models = values["documentation"]["models"]
+    everything = list(dict.fromkeys([*names, *(PROGRAMS[item["harness"]] for item in models)]))
+    with ThreadPoolExecutor(len(everything)) as pool:
+        rows = dict(zip(everything, pool.map(tool, everything)))
+    tools = {name: rows[name] for name in names}
+    writers = [{**item, "state": writer(item, rows[PROGRAMS[item["harness"]]], root)} for item in models]
     reviewers, reviews = {}, values["reviews"]
 
     def skill_state(key, wanted):
@@ -117,7 +164,7 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
         reviewers["security: Claude Code"] = tool_state("claude", reviews["security"]["claudeSecurityReview"])
     code = ("gstackReview", "standards", "spec", "claudeCodeReview", "adversarial")
     missing = {name: state for name, state in reviewers.items() if state not in ("ready", "turned off")}
-    return {"tools": tools, "skills": found, "reviewers": reviewers, "missing": missing,
+    return {"tools": tools, "skills": found, "reviewers": reviewers, "missing": missing, "documentationWriters": writers,
             "adversarialReviewer": need["adversarialReviewer"], "anyCodeReview": any(reviewers[name] == "ready" for name in code),
             "onMissing": reviews["onMissing"], "stop": [name for name in ("git", "gh") if name in tools and tools[name]["state"] != "ready"]}
 
@@ -149,6 +196,12 @@ def text(harness, overrides=(), base=None, loaded=None):
     lines += ["", f"Reviewers in {harness}"]
     for name, state in checked["reviewers"].items():
         row(name, state, problem=state not in ("ready", "turned off"))
+    lines += ["", "Writers of documentation, the first that works"]
+    writers = checked["documentationWriters"]
+    nobody = bool(writers) and all(item["state"] != "ready" for item in writers)
+    for item in writers:
+        row(item["model"], item["state"], f"in {item['harness']}", problem=nobody)
+    row("current model", "ready", "if no other can write")
     lines += ["", "Skills of others"]
     for item in checked["skills"].values():
         skill = item["skill"]
@@ -184,7 +237,8 @@ def text(harness, overrides=(), base=None, loaded=None):
 def harnesses():
     """Which harnesses are present on this machine."""
     def look(program):
-        version = run([program, "--version"], timeout=15, env=reviewer_tools.clean_environment()[0])
+        with tempfile.TemporaryDirectory(prefix="prw-") as folder:  # not in the repository, as in `tool`
+            version = run([program, "--version"], cwd=folder, timeout=15, env=reviewer_tools.clean_environment()[0])
         return {"program": program, "state": "not installed" if version.missing else "installed", "version": _first_line(version)}
 
     with ThreadPoolExecutor(len(PROGRAMS)) as pool:

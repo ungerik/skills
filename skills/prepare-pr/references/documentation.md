@@ -8,6 +8,33 @@ These rules are the whole of `document-pr`. `prepare-pr` and `merge-pr` contain 
 
 In the stage `audit`, only report. Edit nothing. `--no-fix` and `reviews.autoFix: false` are about findings of reviews: the audit's findings are then listed, not fixed. In the stages `prepare` and `release`, release notes, title, description and the documentation of this change are still written.
 
+## Who writes
+
+`documentation.models` lists the models that write documentation, the visible part of release notes, and the PR title and description, in order of preference. This applies in quick mode too (at level `essential`), and to later text corrections. The `audit` stage only reports, so it needs no other model; pass its findings in the brief for `prepare`.
+
+1. **`documentation.models` is empty, or you are already one of the listed models:** write everything yourself, even if another model comes earlier in the list. Effort does not matter. Match yourself only if you know for certain which model you are (for example from your instructions); otherwise continue with step 2.
+2. **Otherwise, do not write yourself.** Write a brief into a temporary file outside the repository: what changed and why, the original request, linked issues, audit findings, check and review results, the type of change, the name and existing text of the release notes file, and the existing title and description (noting what people wrote). Then run:
+
+   ```sh
+   prw document --skill <skill> --stage prepare|release --base <target> --brief <file> -- <flags of the call>
+   ```
+
+   Each model can take up to `documentation.timeoutMinutes`, tried in order. If your harness limits command duration, run it in the background with a timeout above the combined maximum. Do not edit files while it runs.
+
+   Add `--commit <commit>` when the PR's branch is not checked out here, or when files must not change because the final commit is already pushed. The writer then runs in a temporary copy of that commit, leaving your checkout untouched, and returns its file changes in `proposal`.
+3. **Only if `written` is false and `problem` is empty,** no listed model could write. Write with the current model.
+
+| Field | What to do |
+| --- | --- |
+| `written`, `writer`, `result` | The writer's answer, with title, description, gaps and questions. **Check it like a finding:** read `git diff` of `changedFiles`, verify facts against the code, and undo any non-documentation edits. Send wrong or unclear text back with a new brief explaining what is wrong instead of rewriting it yourself. |
+| `refused` | Commands or tools the writer was not allowed to use. Check whether anything is missing as a result. |
+| `proposal` | Only with `--commit`: file changes as a patch. Never apply it to another branch. Show it, or list what it fixes as a documentation gap. |
+| `skipped` | Models that could not write, with reasons. **Name them in the report to the user** alongside the model that wrote. |
+| `changedFiles` when `written` is false and `problem` is empty | Files left unfinished by a stopped model. Check and complete them. |
+| `problem` | The writer committed or switched branches. Show the change and ask. |
+
+The caller always handles the rest: `prw notes`, renaming the notes file, inserting the version, PR number, commit and check results into finished text, committing, and updating GitHub. Never mention which model wrote them in commits, titles, descriptions, tags or releases.
+
 ## Documentation
 
 With the level `essential`, write only the release notes, title and description, and list documentation that the change makes clearly wrong. With the level `full`:

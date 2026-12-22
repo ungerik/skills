@@ -72,7 +72,7 @@ Compare the name with the change before the first push. Replace a placeholder or
 
 1. Run the checks and look at coverage: [references/checks.md](references/checks.md).
 2. Run the review and fix loop: [references/reviews.md](references/reviews.md). If no code review succeeded, ask before publishing.
-3. Bring documentation, notes, title and description to the final state, and store the version step in the notes file: [references/documentation.md](references/documentation.md), stage `prepare`.
+3. Bring documentation, notes, title and description to the final state, and store the version step in the notes file: [references/documentation.md](references/documentation.md), stage `prepare`. Its section "Who writes" decides whether you write or another model does.
 4. If documentation changed, run only checks that concern documentation. The code reviews do not start again.
 5. Look at the complete diff once more: unrelated files, leftover debugging, accidental changes. Commit. Then read `possibleSecrets` of `prw situation` again. It also covers every single commit, because a push publishes them all ([references/situation.md](references/situation.md)).
 
@@ -91,7 +91,7 @@ In T3 Code, link the PR after every push.
 
 ## 6. Finish
 
-Check once more whether the PR would merge by itself. Report the PR's link, latest commit, what was checked and reviewed, what was skipped and why, open points, the suggested version step, and `branchWarning` again if there was one. Delete temporary files of this run.
+Check once more whether the PR would merge by itself. Report the PR's link, latest commit, what was checked and reviewed, what was skipped and why, who wrote the documentation and which preferred models could not, open points, the suggested version step, and `branchWarning` again if there was one. Delete temporary files of this run.
 
 Without `preparePr.watch`, stop here and do not wait for CI. With it, continue until CI has finished and all feedback that arrived has been handled:
 

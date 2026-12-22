@@ -20,9 +20,9 @@ Choose one mode per call. Without a mode the skill performs the work.
 | Mode | Result |
 | --- | --- |
 | `--help` | Print the bundled usage text and stop. Takes precedence over every other argument, even invalid ones. |
-| `--doctor` | Report tools, logins, reviewer availability, settings and GitHub access. |
+| `--doctor` | Report tools, logins, reviewer and [documentation writer](settings.md#documentation-and-preparation) availability, settings and GitHub access. |
 | `--config` | Show effective settings, sources, detected checks and reviewer skills. |
-| `--dry-run` | Fetch and inspect the change. Preview writes, checks, reviewers and questions. Leave the working tree, check records and GitHub unchanged. Run no project commands or reviewers. |
+| `--dry-run` | Fetch and inspect the change. Preview writes, checks, reviewers, [documentation writers](settings.md#documentation-and-preparation) and questions. Leave the working tree, check records and GitHub unchanged. Run no project commands, reviewers or documentation writers. |
 | `--install` | Start the interactive wizard. Confirm installations, settings and copies before applying them. |
 
 All three skills accept `--verbose` for more progress detail (off by default)
@@ -59,6 +59,10 @@ release notes, title and description. `--level essential` limits edits to
 the last three and reports obviously outdated documentation. Neither level
 commits, pushes, opens a PR or runs reviewers. A final numbered changelog
 entry requires the user to give both the version and the date explicitly.
+All three skills use the first available model in
+[`documentation.models`](settings.md#documentation-and-preparation) to write
+these texts (sending the change to its AI provider) and fall back to the
+current model.
 
 ## prepare-pr and merge-pr
 
@@ -80,8 +84,10 @@ manual conflict resolutions and CI fixes.
 | `--coverage-target PERCENT` | 75 | List gaps below this percentage. Both coverage flags take integers from 0 to 100. The effective target is at least the minimum. |
 | `--assume-relevant` | Off | Report evidence that the work is obsolete and skip the question about continuing it. |
 
-**Reviewers send code to their AI providers.** Check [review settings](settings.md#reviewers)
-before publishing. Both skills can reply to and resolve Copilot-only threads.
+**Reviewers and [documentation writers](settings.md#documentation-and-preparation)
+send code to their AI providers.** Check [review](settings.md#reviewers) and
+[documentation](settings.md#documentation-and-preparation) settings before
+publishing. Both skills can reply to and resolve Copilot-only threads.
 They draft replies for discussions involving other people and ask before posting.
 
 ## merge-pr

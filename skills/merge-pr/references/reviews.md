@@ -70,7 +70,7 @@ Reviewers never commit, push, comment on GitHub or change versions. For a subage
 1. **Commit** the current state and run the fast checks. All reviewers look at this commit.
 2. **Review in parallel** with all read-only reviewers. The documentation audit ([documentation.md](documentation.md), stage `audit`) runs along. Nobody edits meanwhile.
 3. **Collect.** Merge findings with the same cause. Check each against the code: can it really happen? Discard wrong ones with a reason.
-4. **Fix.** One writer fixes all verified findings within the scope of the change and adds regression tests. List findings outside the scope, do not fix them.
+4. **Fix.** One writer fixes all verified findings within the scope of the change and adds regression tests. List findings outside the scope, do not fix them. Documentation findings wait for the `prepare` stage, where `documentation.models` decides who writes ([documentation.md](documentation.md)).
 5. **Claude Code's `/code-review --fix`** runs next, alone, because it edits. Check each of its edits like a finding: keep, correct or undo. Commit. With fixes turned off, it runs without `--fix` in step 2 with the others.
 6. **Check** with the affected tests.
 7. **Review the fixes.** One fresh reviewer looks at everything that changed since the last reviewed commit, including its effect on the rest. If the fixes touch a new risk, the adversarial review looks at them too. The complete set of reviewers does not run again.

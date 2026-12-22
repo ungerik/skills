@@ -1,13 +1,12 @@
 import json
 import os
-import signal
 import subprocess
 import time
 import unittest
 
 from helpers import RepositoryTest
 
-from prw_lib.util import signal_group
+from prw_lib.util import end_group
 
 HEAD, OLD = "a" * 40, "b" * 40
 
@@ -318,7 +317,7 @@ class Reviewers(RepositoryTest):
         process = subprocess.Popen(["true"], start_new_session=True)
         while not subprocess.run(["ps", "-o", "stat=", "-p", str(process.pid)], capture_output=True, text=True).stdout.startswith("Z"):
             pass
-        signal_group(process, signal.SIGTERM)  # on macOS, os.killpg raises PermissionError here
+        end_group(process)  # on macOS, os.killpg raises PermissionError here
         self.assertEqual(process.wait(), 0)
 
     def test_a_reviewer_that_changes_something_is_not_used(self):

@@ -1,25 +1,31 @@
-"""Start Claude Code or Codex as an independent reviewer, and judge whether the review really happened."""
+"""Start Claude Code or Codex as an independent reviewer or writer, and judge whether the work really happened."""
 import json
 import os
 import re
-import signal
 import subprocess
 import tempfile
 import threading
 
 from . import records
 from .skills import replaces_official_review
-from .util import Problem, _stop, default_branch, git, git_out, resolve, signal_group
+from .util import Problem, _stop, default_branch, end_group, git, git_out, resolve, start
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
-FORBIDDEN_TOOLS = ["Bash(git commit *)", "Bash(git push *)", "Bash(gh *)"]
+# With `--output=<file>`, git diff, log and show write any file, also outside the repository.
+FORBIDDEN_TOOLS = ["Bash(git commit *)", "Bash(git push *)", "Bash(gh *)", "Bash(git *--output*)"]
 # Set by a calling harness for itself. The started program uses its own login and provider.
 CLAUDE_VARIABLES = re.compile(r"^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS)|CLAUDE_CODE_OAUTH_TOKEN|CLAUDECODE"
                               r"|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|ENTRYPOINT|MESSAGING_TOKEN|MESSAGING_SOCKET|EXECPATH|TASK_LIST_ID)|CLAUDE_EFFORT|CLAUDE_PID)$")
 CODEX_VARIABLES = re.compile(r"^(OPENAI_(API_KEY|BASE_URL|ORGANIZATION|PROJECT)|CODEX_(API_KEY|ACCESS_TOKEN|THREAD_ID|SESSION_ID|SANDBOX.*))$")
+ANTIGRAVITY_VARIABLES = re.compile(r"^ANTIGRAVITY_")
 GRACE_SECONDS = 5
 CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
+# Antigravity runs these files of a repository without asking, and has no option to leave them out.
+# `.gemini/config.json` can set environment variables, and name another folder with such files.
+# A `.agents` or `.gemini` that is a link can lead to them, too.
+ANTIGRAVITY_CONFIGURATION = re.compile(
+    r"(.*?/)?([._]agents?($|/(hooks|mcp|mcp_config|plugins|agents)\.json$|/(plugins|agents)(?=/|$))|\.gemini($|/config\.json$))", re.I | re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -28,19 +34,24 @@ def clean_environment():
     """The environment without login, address and proxy of the calling harness, and the names that were removed."""
     # A proxy on this machine belongs to the harness's sandbox. A proxy elsewhere belongs to the user's network.
     removed = sorted(name for name, value in os.environ.items()
-                     if CLAUDE_VARIABLES.match(name) or CODEX_VARIABLES.match(name)
+                     if CLAUDE_VARIABLES.match(name) or CODEX_VARIABLES.match(name) or ANTIGRAVITY_VARIABLES.match(name)
                      or (PROXIES.match(name) and LOCAL.match(value)))
     return {name: value for name, value in os.environ.items() if name not in removed}, removed
 
 
-def repository_configuration(root):
-    """Files and folders of the repository that could make a started reviewer run commands: hooks, plugins, MCP servers and the like.
+def repository_configuration(root, pattern=CONFIGURATION):
+    """Files and folders of the repository that could make a started program run commands: hooks, plugins, MCP servers and the like.
 
-    It does not matter whether the PR changes them, because an unchanged hook can run a changed script.
+    It does not matter whether the PR changes them or git ignores them, because an unchanged hook can run a changed script.
     """
-    names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=root).out.split("\0")
+    names = []
+    # Not with git, which does not look into other repositories inside this one.
+    for folder, folders, files in os.walk(root):
+        folders[:] = [name for name in folders if name != ".git"]
+        links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
+        names += [os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/") for name in files + links]
     # Some file systems ignore case, and `.claude` can also be a link.
-    return sorted({match.group() for name in names for match in [CONFIGURATION.match(name)] if match})
+    return sorted({match.group() for name in names for match in [pattern.match(name)] if match})
 
 
 def official_check(message, kind):
@@ -83,19 +94,19 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
     """Run a program that prints one JSON message per line. `on_message` can return a reason to stop it."""
     errors = tempfile.TemporaryFile()  # reading errors from a file keeps a talkative program from blocking
     try:
-        process = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True, stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=errors)
+        process = start(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE, stderr=errors)
     except OSError as error:
         return None, f"{argv[0]} cannot start: {error}", ""
     expired, reason = threading.Event(), None
 
     def expire():
         expired.set()
-        signal_group(process, signal.SIGTERM)
+        end_group(process)
 
-    # The loop below waits for output, so a program that ignores SIGTERM has to be stopped from here.
+    # The loop below waits for output, so a program that ignores the first signal has to be stopped from here.
     timer = threading.Timer(timeout, expire)
-    killer = threading.Timer(timeout + GRACE_SECONDS, signal_group, (process, signal.SIGKILL))
+    killer = threading.Timer(timeout + GRACE_SECONDS, end_group, (process, True))
     timer.start()
     killer.start()
     try:
@@ -111,20 +122,20 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
                 continue
             reason = on_message(message) if isinstance(message, dict) else None
             if reason:
-                signal_group(process, signal.SIGTERM)
+                end_group(process)
                 break
         process.stdout.close()
         try:
             code = process.wait(timeout=10)
         except subprocess.TimeoutExpired:
-            signal_group(process, signal.SIGKILL)
+            end_group(process, force=True)
             code = process.wait()
     finally:
         timer.cancel()
         killer.cancel()
-        if process.poll() is None:
-            signal_group(process, signal.SIGKILL)
-            process.wait()
+        # Also after its end, because something it started could go on editing.
+        end_group(process, force=True)
+        process.wait()
         errors.seek(0)
         said = errors.read().decode("utf-8", "replace").strip()[-500:]
         errors.close()
@@ -136,19 +147,19 @@ def _state(root):
 
 
 def _judge_changes(before, after, may_edit):
-    """A reviewer may never commit, and only /code-review --fix may edit."""
+    """A started program may never commit. Only /code-review --fix and a writer of documentation may edit."""
     changed = records.changed(before["files"], after["files"])
     moved = (before["head"], before["branch"]) != (after["head"], after["branch"])
     problem = None
     if moved:
-        problem = "The reviewer changed the commit or branch. Its result must not be used. Show the change and ask."
+        problem = "The started program changed the commit or branch. Its result must not be used. Show the change and ask."
     elif changed and not may_edit:
         problem = "Files changed during a read-only review. Its result must not be used. Show the change and ask."
     return changed, problem
 
 
 def claude(root, kind, target, level="medium", fix=False, prompt=None, model=None, effort=None, timeout_minutes=30):
-    """Claude Code's own /code-review or /security-review, or an adversarial review by Claude."""
+    """Claude Code's own /code-review or /security-review, or another task described by `prompt`, such as an adversarial review."""
     if level == "ultra":
         raise Problem("The cloud review ultra is never started by these skills.")
     replaced = replaces_official_review(root) if kind == "code-review" else []
@@ -196,7 +207,7 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
         elif str(last["result"]).startswith(("Shell command failed", "Unknown command", "Unknown skill")):
             # The command itself failed before any review, but the run counts as successful.
             reason = f"Claude Code could not start the review: {last['result'][:500]}"
-    answer = {"reviewer": f"Claude Code {kind}", "ran": not reason, "reason": reason, "command": text if kind != "adversarial" else "adversarial review",
+    answer = {"reviewer": f"Claude Code {kind}", "ran": not reason, "reason": reason, "command": text if prompt is None else f"{kind} with its own prompt",
               "model": (seen["first"] or {}).get("model"), "removedVariables": removed, "changedFiles": changed, "problem": problem,
               "usable": not reason and not problem, "result": (last or {}).get("result") if not reason else None}
     denied = [f"{item.get('tool_name')}: {json.dumps(item.get('tool_input'))[:160]}" for item in (last or {}).get("permission_denials") or []]
@@ -207,26 +218,32 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
     return answer
 
 
-def codex(root, prompt, model=None, effort=None, timeout_minutes=10):
-    """An adversarial review by Codex in a read-only sandbox."""
+def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False):
+    """An adversarial review by Codex in a read-only sandbox. With `edit`, a task that may write files, but not into .git."""
     env, removed = clean_environment()
     untrusted = repository_configuration(root)
     before = _state(root)
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         output, errors = os.path.join(folder, "answer.md"), os.path.join(folder, "log")
-        argv = ["codex", "exec", "--sandbox", "read-only", "--ephemeral", "--color", "never", "-C", root, "-o", output,
+        argv = ["codex", "exec", "--sandbox", "workspace-write" if edit else "read-only", "--ephemeral", "--color", "never", "-C", root, "-o", output,
                 # Codex starts MCP servers that a trusted repository names.
                 *(["-c", f'projects={{{json.dumps(root)}={{trust_level="untrusted"}}}}'] if untrusted else []),
+                *(["-c", 'approval_policy="never"'] if edit else []),
                 *(["-m", model] if model else []), *(["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []), "-"]
         reason, code = None, None
         try:
             with open(errors, "wb") as log:
-                process = subprocess.Popen(argv, cwd=root, env=env, start_new_session=True, stdin=subprocess.PIPE, stdout=log, stderr=log)
+                process = start(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=log, stderr=log)
                 try:
                     process.communicate(prompt.encode(), timeout=timeout_minutes * 60)
                 except subprocess.TimeoutExpired:
                     _stop(process)
                     reason = "It did not finish in time."
+                except BaseException:
+                    _stop(process)
+                    raise
+                # Also after its end, because something it started could go on editing.
+                end_group(process, force=True)
                 code = process.returncode
         except OSError as error:
             reason = f"codex cannot start: {error}"
@@ -236,7 +253,7 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10):
         reason = f"Codex failed (exit code {code}): {log.strip()[-500:]}"
     elif not reason and not text:
         reason = "Codex gave no answer."
-    changed, problem = _judge_changes(before, _state(root), False)
+    changed, problem = _judge_changes(before, _state(root), edit)
     return {"reviewer": "Codex adversarial review", "ran": not reason, "reason": reason, "removedVariables": removed, "changedFiles": changed,
             "problem": problem, "usable": not reason and not problem, "result": text if not reason else None,
             **({"ignoredConfiguration": untrusted} if untrusted else {})}

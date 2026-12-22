@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 
-from . import checks, coverage, doctor, flags, github, golang, install, notes, records, release, reviewers, settings, situation, skills, versions
+from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, settings, situation, skills, versions
 from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, write_atomic
 
 SKILLS = ("prepare-pr", "document-pr", "merge-pr")
@@ -300,6 +300,16 @@ def cmd_review(options):
                             effort=rules["effort"], timeout_minutes=rules["timeoutMinutes"])
 
 
+def cmd_document(options):
+    parsed, loaded = _context(options)
+    if parsed["mode"] != "run":
+        raise Problem(f"With --{parsed['mode']}, nobody writes documentation.")
+    rules = loaded["values"]["documentation"]
+    level = "essential" if parsed["options"].get("quick") else rules["level"]
+    root, how = loaded["root"] or repo_root(), (loaded["target"], rules["models"], options.stage, level, read_text(options.brief), rules["timeoutMinutes"])
+    return documentation.propose(root, options.commit, *how) if options.commit is not None else documentation.write(root, *how)
+
+
 def cmd_install(options):
     if options.action == "copy":
         return install.copy(options.name, options.folder, options.replace)
@@ -405,6 +415,10 @@ def _parser():
     command.add_argument("--patch", help="file containing just the fixes or conflict resolutions to review")
     command.add_argument("--risk", action="append", default=[])
     harness(command)
+    command = add("document", cmd_document, "let the first working model of documentation.models write the documentation")
+    command.add_argument("--stage", choices=("prepare", "release"), default="prepare")
+    command.add_argument("--brief", required=True, help="file that describes the change for the writer")
+    command.add_argument("--commit", help="document this commit in a temporary copy, and return the changes instead of editing files here")
     command = add("install", cmd_install, "facts for the wizard, or copy one skill", ("status", "copy"))
     command.add_argument("--name")
     command.add_argument("--folder")

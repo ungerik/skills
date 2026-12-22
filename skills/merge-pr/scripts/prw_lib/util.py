@@ -8,6 +8,7 @@ import signal
 import subprocess
 import tempfile
 
+WINDOWS = os.name == "nt"
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
@@ -47,8 +48,8 @@ class Result:
 def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     """Run a command without a shell. A timeout stops only the process group started here."""
     try:
-        process = subprocess.Popen(
-            argv, cwd=cwd, env=env, start_new_session=True,
+        process = start(
+            argv, cwd=cwd, env=env,
             stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except (FileNotFoundError, NotADirectoryError, PermissionError, OSError) as error:
@@ -63,20 +64,43 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     except BaseException:
         _stop(process)
         raise
+    if WINDOWS and not timed_out:
+        process.job.release()
     return Result(process.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), timed_out)
 
 
-def signal_group(process, sign):
-    """Signal a program and everything it started. macOS refuses this if the program has just ended by itself."""
+def start(argv, **options):
+    """Start a program so that `end_group` reaches everything it starts."""
+    process = subprocess.Popen(argv, start_new_session=True, **options)
+    if WINDOWS:
+        from .windows import Job
+        process.job = Job(process)
+    return process
+
+
+def end_group(process, force=False):
+    """End a program and everything it started. Without `force`, they can still clean up, or ignore it. Windows only knows force."""
+    if WINDOWS:
+        process.job.end()
+        process.kill()  # if it could not be put into the job
+        return
     try:
-        os.killpg(process.pid, sign)
+        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
-        pass
+        pass  # macOS refuses this if the program has just ended by itself
 
 
 def _stop(process):
-    for sign in (signal.SIGTERM, signal.SIGKILL):
-        signal_group(process, sign)
+    """Stop a program and everything it started, also what ignores the first, polite signal."""
+    try:
+        return _stop_politely(process)
+    finally:
+        end_group(process, force=True)
+
+
+def _stop_politely(process):
+    for force in (False, True):
+        end_group(process, force)
         try:
             return process.communicate(timeout=5)
         except subprocess.TimeoutExpired:
@@ -141,10 +165,12 @@ def target_ref(root, base=None):
     name = base if base and base != "auto" else default_branch(root)
     if not name:
         return None
-    if name.startswith("origin/") and resolve(root, name):
-        return name
-    for ref in (f"origin/{name}", name):
-        if resolve(root, ref):
+    for ref in (name if name.startswith("origin/") else f"origin/{name}", name):
+        found = resolve(root, ref)
+        if found and ref.startswith("origin/") and found != resolve(root, f"refs/remotes/{ref}"):
+            # Git prefers it. A PR whose branch has this name could otherwise choose the settings.
+            raise Problem(f"A local branch or tag is named {ref}, like the fetched target branch. Rename it.")
+        if found:
             return ref
     if base and base != "auto":
         raise Problem(f"The target branch {name} does not exist. Fetch it, or name another one.")

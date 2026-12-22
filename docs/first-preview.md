@@ -2,7 +2,8 @@
 
 You’ll see what `prepare-pr` would publish from your current branch and
 how to tell which settings came from your command. You can finish without
-creating a PR, changing files or sending your change to reviewers.
+creating a PR, changing files or sending your change to reviewers or
+documentation writers.
 
 ## What you’ll need
 
@@ -24,8 +25,10 @@ Codex, start with `$prepare-pr` in place of `/prepare-pr`.
 
 Look for your repository under **GitHub** and the target branch under
 **Settings**. If the report says `installed, not logged in` for `gh`, run
-`gh auth login` in a terminal and repeat the check. If a reviewer is missing,
-you can still preview what would run.
+`gh auth login` in a terminal and repeat the check. **Writers of
+documentation, the first that works** shows which
+[configured writers](settings.md#documentation-and-preparation) are ready.
+If a reviewer is missing, you can still preview what would run.
 
 ## 2. Try two settings for one call
 
@@ -52,14 +55,15 @@ call, so you’ll repeat them in the preview.
 
 The skill fetches Git data and shows the planned work. Check the target
 branch and any conflicts first. Then look for the proposed commits,
-checks, reviewers and writes to GitHub. You should see a draft planned
+checks, reviewers, [documentation writers](settings.md#documentation-and-preparation)
+and writes to GitHub. You should see a draft planned
 for your branch. If the skills can't determine the version source or
 changelog, the preview lists the questions a real run would ask.
 
 ## What you built
 
-You have a plan for a draft PR, including the checks and review providers
-it would use. No PR was opened. When you want to publish, follow
+You have a plan for a draft PR, including the checks, review providers
+and documentation writers it would use. No PR was opened. When you want to publish, follow
 [how to publish a draft](how-to.md#publish-a-draft-or-update-a-pr).
 See the [command reference](commands.md) for other flags and
 [settings](settings.md) to make a choice persistent.

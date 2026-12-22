@@ -57,7 +57,15 @@ It shows which tools, logins and review skills are missing, offers to install th
 - a second look by Codex or Claude Code that tries to break risky changes
 - optionally, security reviews and GitHub Copilot
 
-**Reviewers send your code to their AI providers.** `--doctor` shows which ones are in use, and each can be turned off in the settings.
+Documentation, release notes, and the PR's title and description are written by the first available model with remaining usage:
+
+1. Gemini 4 Neon in Antigravity (`agy`)
+2. Astra 6.3 in Codex
+3. the model running the skill
+
+If the skill is already running on one of the first two, that model writes directly. Change the list with `documentation.models`; see [Settings](#settings).
+
+**Reviewers and documentation writers send your code to their AI providers.** `--doctor` shows which ones are active, and each can be turned off in the settings.
 
 ## Use
 
@@ -94,6 +102,21 @@ The skills work without a settings file. To change defaults, put a `.pr-workflow
   "mergePr": { "method": "squash", "tag": "ask", "release": "ask" }
 }
 ```
+
+To choose who writes documentation, list models in order of preference. Each entry names a `harness` (`antigravity`, `codex`, or `claude`), a `model` name used by that program (such as those `agy models` prints), and an optional `effort`. This is the default:
+
+```json
+{
+  "documentation": {
+    "models": [
+      { "harness": "antigravity", "model": "gemini-4-neon", "effort": "high" },
+      { "harness": "codex", "model": "gpt-6.3-astra" }
+    ]
+  }
+}
+```
+
+An empty list makes the model running the skill always write. See [all documentation settings](docs/settings.md#documentation-and-preparation).
 
 [`schema/pr-workflow.schema.json`](schema/pr-workflow.schema.json) lists all settings with their defaults.
 
