@@ -2,12 +2,12 @@
 
 Design for review · No implementation yet
 
-- **`create-pr`** takes the work on your branch, brings it up to date, reviews and tests it, and publishes it as a pull request with release notes. It never picks a version number.
+- **`prepare-pr`** takes the work on your branch, brings it up to date, reviews and tests it, and publishes it as a pull request with release notes. It never picks a version number.
 - **`merge-pr`** takes an existing pull request, brings it up to date, gives it the actual version number, waits for CI, merges it, and tags and releases it if you want.
 
 **How to read this plan.** The goals, rules and defaults come from earlier decisions. Choices that are still yours to confirm are marked *Proposed*. Unmarked steps fill in how a decided rule is carried out.
 
-**Contents:** [Principles](#principles) · [Dependency check](#dependency-check) · [Settings](#settings) · [create-pr](#create-pr-step-by-step) · [Reviews and tests](#reviews-and-tests) · [merge-pr](#merge-pr-step-by-step) · [Go submodule tags](#go-submodule-tags) · [Stacked pull requests](#stacked-pull-requests) · [Recovery](#recovery) · [Packaging](#packaging) · [Acceptance scenarios](#acceptance-scenarios)
+**Contents:** [Principles](#principles) · [Dependency check](#dependency-check) · [Settings](#settings) · [prepare-pr](#prepare-pr-step-by-step) · [Reviews and tests](#reviews-and-tests) · [merge-pr](#merge-pr-step-by-step) · [Go submodule tags](#go-submodule-tags) · [Stacked pull requests](#stacked-pull-requests) · [Recovery](#recovery) · [Packaging](#packaging) · [Acceptance scenarios](#acceptance-scenarios)
 
 ## Principles
 
@@ -30,13 +30,13 @@ Only what this run will use is checked. `merge-pr` runs no reviews, so it needs 
 | Needed | Used by | Needed when |
 | --- | --- | --- |
 | `git`, and `gh` logged in with access to the repository | both | always |
-| `gstack-review` | `create-pr` | always |
-| `gstack-document-release`, in a version that has the restricted "ship-owned" mode | `create-pr` | always |
-| Matt Pocock's `code-review` | `create-pr` | always |
-| Claude Code's built-in `/code-review` | `create-pr` | running in Claude Code |
-| gstack's security checklist | `create-pr` | `--security` |
-| Claude Code's built-in `/security-review` | `create-pr` | `--security` in Claude Code |
-| `codex` or `claude` command, installed and logged in | `create-pr` | the adversarial review runs |
+| `gstack-review` | `prepare-pr` | always |
+| `gstack-document-release`, in a version that has the restricted "ship-owned" mode | `prepare-pr` | always |
+| Matt Pocock's `code-review` | `prepare-pr` | always |
+| Claude Code's built-in `/code-review` | `prepare-pr` | running in Claude Code |
+| gstack's security checklist | `prepare-pr` | `--security` |
+| Claude Code's built-in `/security-review` | `prepare-pr` | `--security` in Claude Code |
+| `codex` or `claude` command, installed and logged in | `prepare-pr` | the adversarial review runs |
 | The project's own test, preparation and tag commands | both | the project uses them |
 
 ### How it is checked
@@ -90,23 +90,23 @@ Objects are merged key by key, and an explicit `false` is kept. Lists are replac
 | `project.base` | `"auto"` | Target branch. Auto: the existing PR's target, else the default branch. |
 | `project.branchPrefix` | `"auto"` | Auto: taken from user rules or your recent branches, such as `ungerik/`. |
 | `project.checks` | `"auto"` | Test and lint commands. Auto: from repository instructions, then CI files, then the language default. |
-| `project.coverageMinimum` | `60` | Test coverage of the changed code in percent. Below this limit, `create-pr` offers to write more tests. `0` turns the limit off. |
+| `project.coverageMinimum` | `60` | Test coverage of the changed code in percent. Below this limit, `prepare-pr` offers to write more tests. `0` turns the limit off. |
 | `project.coverageTarget` | `75` | Below this, the PR lists what is not covered. If the minimum is higher, the minimum counts as the target too. |
 | `project.versionSource` | `"auto"` | Auto: `VERSION`, then a manifest, then the latest tag. `"tag"`: only tags, no `VERSION` file. `"none"`: unversioned. |
 | `project.manifests` | `"auto"` | Other files that contain the version, such as `package.json`. |
 | `project.prepareCommand` | `null` | Runs after the version is written, as the last edit before the release commit. |
 | `project.tagCommand` | `null` | The repository's own tag or release script, used instead of the built-in steps. |
 | `project.ciTimeoutMinutes` | `60` | How long to wait for CI before reporting back. |
-| `createPr.rebase` | `true` | Rebase onto the target first. |
-| `createPr.autoFix` | `true` | Fix verified findings without asking. |
-| `createPr.retest` | `false` | Ignore earlier test results. |
-| `createPr.security` | `false` | Add the security reviews. |
-| `createPr.adversarialModel` | `"auto"` | Reviewer for risky changes. |
-| `createPr.bump` | `"auto"` | Auto: the smallest step, see [version numbers](#version-numbers). |
-| `createPr.draft` | `false` | Open new PRs as drafts. |
-| `createPr.watch` | `false` | Stay and handle CI and feedback after publishing. |
+| `preparePr.rebase` | `true` | Rebase onto the target first. |
+| `preparePr.autoFix` | `true` | Fix verified findings without asking. |
+| `preparePr.retest` | `false` | Ignore earlier test results. |
+| `preparePr.security` | `false` | Add the security reviews. |
+| `preparePr.adversarialModel` | `"auto"` | Reviewer for risky changes. |
+| `preparePr.bump` | `"auto"` | Auto: the smallest step, see [version numbers](#version-numbers). |
+| `preparePr.draft` | `false` | Open new PRs as drafts. |
+| `preparePr.watch` | `false` | Stay and handle CI and feedback after publishing. |
 | `mergePr.method` | `"squash"` | `squash`, `merge` or `rebase`. |
-| `mergePr.versionPerPr` | `true` | One version per PR. `create-pr` reads this too. |
+| `mergePr.versionPerPr` | `true` | One version per PR. `prepare-pr` reads this too. |
 | `mergePr.confirmVersion` | `true` | Confirm the actual number before using it. |
 | `mergePr.tag` | `"ask"` | `ask`, `always` or `never`. |
 | `mergePr.release` | `"ask"` | `ask`, `always` or `never`. |
@@ -130,9 +130,9 @@ For go-fs, the repository file could be:
 *Proposed:*
 
 ```text
-/create-pr --install
-/create-pr --base main --bump minor --security
-/create-pr --version v2.0.0 --no-rebase --retest --watch
+/prepare-pr --install
+/prepare-pr --base main --bump minor --security
+/prepare-pr --version v2.0.0 --no-rebase --retest --watch
 /merge-pr 123
 /merge-pr 123 --method squash --tag always --release ask
 ```
@@ -140,14 +140,14 @@ For go-fs, the repository file could be:
 | Skill | Flags |
 | --- | --- |
 | both | `--install`, `--bump <step>`, `--version <number>`, `--set <setting>=<value>` for any setting in the table |
-| `create-pr` | `--base`, `--[no-]rebase`, `--[no-]fix`, `--retest`, `--security`, `--adversarial <model>`, `--coverage-min <percent>`, `--coverage-target <percent>`, `--draft`, `--watch` |
+| `prepare-pr` | `--base`, `--[no-]rebase`, `--[no-]fix`, `--retest`, `--security`, `--adversarial <model>`, `--coverage-min <percent>`, `--coverage-target <percent>`, `--draft`, `--watch` |
 | `merge-pr` | PR number or URL (default: the PR of the current branch), `--method`, `--tag`, `--release`, `--delete-branch` |
 
 `--bump` and `--version` together are an error.
 
 ### When the skills ask about settings
 
-- **`create-pr`** uses defaults silently. It asks only when the target, the ownership of changes, the intent or the safe action is unclear.
+- **`prepare-pr`** uses defaults silently. It asks only when the target, the ownership of changes, the intent or the safe action is unclear.
 - **`merge-pr`** looks at every `mergePr` setting in the repository file. For each one missing there, it asks, **even if your home file has a value**. It shows the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*.
   - A saved `ask` asks on every run. Any other saved value ends the question.
   - Only the settings you chose to save are written, and they are committed on the PR branch before the final CI run.
@@ -160,7 +160,7 @@ Either skill's `--install` starts a wizard. It runs the dependency check, detect
 
 *Proposed:* on a feature branch the wizard offers to commit the result. On the default branch it leaves the files uncommitted. Ordinary runs never install anything.
 
-## create-pr, step by step
+## prepare-pr, step by step
 
 ### 1. Look at the situation
 
@@ -182,7 +182,7 @@ Run the dependency check, fetch, and read the settings. Find out:
 
 ### 2. Rebase onto the target
 
-This comes before any review or test, so they run on what will actually be merged. `--no-rebase` or `createPr.rebase: false` skips it.
+This comes before any review or test, so they run on what will actually be merged. `--no-rebase` or `preparePr.rebase: false` skips it.
 
 Clear conflicts are resolved and the result is checked by comparing the change before and after (`git range-diff`). If either side's intention could be lost, the skill asks.
 
@@ -257,7 +257,7 @@ With `--watch`, stay until CI has finished. *Proposed:* fix failures caused by t
 | Below the minimum | Show what is not covered and offer a choice: **write more tests** (recommended), publish anyway with the gap named in the PR, or stop. |
 | Cannot be measured, or only documentation changed | Say so in the PR. |
 
-After writing tests, `create-pr` measures again. If coverage is still below the minimum, it explains why and offers the same choice. New tests must check real behavior, not just execute lines to raise the number.
+After writing tests, `prepare-pr` measures again. If coverage is still below the minimum, it explains why and offers the same choice. New tests must check real behavior, not just execute lines to raise the number.
 
 ### Which reviews run
 
@@ -320,7 +320,7 @@ Run the dependency check and fetch. Read the PR's target, latest commit, checks,
 | No notes file | Write notes from the diff and show them to you. |
 | No sign of a review | Warn, see below. |
 
-**`merge-pr` never reviews code itself.** It looks for signs of a review: approvals or reviews on GitHub, and the list of reviews that `create-pr` writes into the PR description. If there are none, it warns you clearly, together with its questions and again in the final report:
+**`merge-pr` never reviews code itself.** It looks for signs of a review: approvals or reviews on GitHub, and the list of reviews that `prepare-pr` writes into the PR description. If there are none, it warns you clearly, together with its questions and again in the final report:
 
 > ⚠️ No review has run on PR #123.
 
@@ -345,7 +345,7 @@ Contradictions are cleared up here. If you want a release but no tag, use an exi
 
 - If the target moved, look at how the new commits interact with this change, **even when Git reports no conflict**.
 - Rebase. Resolve clear conflicts, and ask when two intentions compete.
-- Rerun affected tests under the same reuse rules as `create-pr`.
+- Rerun affected tests under the same reuse rules as `prepare-pr`.
 - Investigate failed CI. Fix failures caused by the PR. Rerun a job once if the failure is clearly infrastructure, and report it as such.
 - Fix verified review comments. Open discussions by others stay open until they are settled. Replies are posted only after you agree.
 
@@ -380,7 +380,7 @@ Ask when `VERSION`, tags and changelog disagree, when the number is already take
 Special cases:
 
 - **No version anywhere:** `merge-pr` asks once and saves the answer as `project.versionSource` in the repository file:
-  - **Stay unversioned** (`"none"`): no version, tag or release, now or later. The notes move into the PR description, and the notes file is deleted. From then on, `create-pr` writes the notes there directly.
+  - **Stay unversioned** (`"none"`): no version, tag or release, now or later. The notes move into the PR description, and the notes file is deleted. From then on, `prepare-pr` writes the notes there directly.
   - **Version with tags only** (`"tag"`): start at `v0.1.0`, or a number you choose, without a `VERSION` file.
   - **Version with a `VERSION` file** (`"auto"`): create the file with the first number.
 - **Tags but no `VERSION` file:** this is a normal setup. Count from the latest tag and do not create the file. If you decline the tag, warn that the next PR will get the same number.
@@ -492,7 +492,7 @@ Running the same command again is always the way to continue. *Proposed: what ea
 
 ```text
 skills/
-  create-pr/
+  prepare-pr/
     SKILL.md        steps and decisions
     references/     settings, reviews, dependency check, notes format
     scripts/        helper program
@@ -523,7 +523,7 @@ Each case is tested in a throwaway repository with a simulated host. Both the re
 | A PR from a fork sets tag and release to `always`. | Ignored. The target branch's settings and your answers count. |
 | Uncommitted, unrelated changes are present. | A question. Nothing is committed, stashed or lost. |
 | The rebase changes only commit IDs. Later, a fix changes one package. | Results are reused first. Then only the affected checks run. `--retest` runs all. |
-| The repository sets the coverage minimum to 80%, and the change reaches 70%. | `create-pr` shows the gaps and offers to write more tests. With `--coverage-min 65` it continues without asking. |
+| The repository sets the coverage minimum to 80%, and the change reaches 70%. | `prepare-pr` shows the gaps and offers to write more tests. With `--coverage-min 65` it continues without asking. |
 | Two reviewers report the same bug. | One fix and one regression test. |
 | A review tool tries to commit, push or change the version. | It is called in a mode that prevents this. An unexpected change is detected and the run stops. |
 | Creating the PR times out, but GitHub created it. | It is found, the rename is finished, and no second PR appears. |
