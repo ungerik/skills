@@ -8,7 +8,7 @@
 prw checks plan --skill <skill> --base <target> [--steps <file>] -- <flags of the call>
 ```
 
-The program detects steps from `Makefile`, `package.json`, CI workflows and the usual commands of the language, and adds the steps of `project.checks`. Read the user's instructions and the **target branch's** copies of `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `CONTRIBUTING.md`. Pass trusted commands in a JSON list with a temporary file or `--steps -`. Ask before adding any command introduced or changed by the PR, including indirect commands in scripts or included files that the helper cannot resolve.
+The program detects steps from `Makefile`, `package.json`, CI workflows and the usual commands of the language. If `project.checks` lists steps, they replace the detected ones, or are added to them with `"auto": true`. Read the user's instructions and the **target branch's** copies of `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `CONTRIBUTING.md`. Pass trusted commands in a JSON list with a temporary file or `--steps -`. Ask before adding any command introduced or changed by the PR, including indirect commands in scripts or included files that the helper cannot resolve.
 
 ```json
 [{"id": "race", "kind": "test", "run": ["go", "test", "-race", "./..."], "external": ["postgres"]}]
@@ -31,7 +31,7 @@ Follow the order of the plan. Steps with `writes` run alone. Steps that only rea
 | `passed`, with `ran` false | Reused. In verbose mode, say why (`reason`). |
 | `failed` | A failed check. See below. |
 | `tool-failure` | The command is missing, cannot start or took too long. This says nothing about the code. Report it as "not run". |
-| `needs-confirmation` | The PR adds or changes this command, or a file that can define what it runs, such as a script or `package.json`. In a Makefile, any change outside the rule of an unrelated target counts, because `make` reads the whole file first. Show the command, the `reason` and the change of that file, and ask. Then repeat with `--confirmed`. |
+| `needs-confirmation` | The PR adds or changes this command, or a file that can define what it runs, such as a script or `package.json`. In a Makefile, any change outside the rule of an unrelated target counts, because `make` reads the whole file first. The program also asks about a script that Git does not track, and about commands from instructions if the PR changes a file such as `AGENTS.md`. Show the command, the `reason` and the change of that file, and ask. Then repeat with `--confirmed`. |
 | `skipped` | It writes files and has no command that only checks. |
 
 - `changedOutsideWrites` is not empty: report these files and do not commit them without asking.

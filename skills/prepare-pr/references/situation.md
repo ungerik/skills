@@ -60,7 +60,7 @@ There are no locks, so watch for others on the same branch.
 
   After your own edits, commits and pushes, take a new snapshot and delete the old file.
 
-If `unchanged` is false, stop writing, show what changed, and ask whether to continue with the new state or wait. Never overwrite, revert or stash changes of others.
+If `changes` says that the latest commit on GitHub could not be read, try again first. If `unchanged` is false, stop writing, show what changed, and ask whether to continue with the new state or wait. Never overwrite, revert or stash changes of others.
 
 **Cleaning up:** remove only what this run created: its temporary worktrees, clones and files, and processes it started, by their recorded process ID. Never stop a process by name or port.
 

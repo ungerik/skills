@@ -26,7 +26,7 @@ prw version --change breaking|feature|fix|internal [--pr <number>] [--github] --
 The program reads the target branch, all tags, the changelog and, with `--github`, the titles of merged PRs, because a number can be taken although its tag is missing. Flags win, then `--change` with `preparePr.bump`. Without `--change`, the step stored in the notes file counts. It handles formats with and without `v`, four numbers, versions below 1.0 and pre-releases.
 
 - `questions` is not empty: ask them. Sources disagree, or there is no version yet.
-- `confirm` is true: confirm the number. It is always true for a `major` step and for an exact number from the notes file, even with `mergePr.confirmVersion: false`.
+- `confirm` is true: confirm the number. It is true for a `major` step, for an exact number from the notes file and for the first version, even with `mergePr.confirmVersion: false`. An exact number that the user gives with `--version` is then not confirmed again, even if it is a `major` step, unless it is the first version or `questions` is not empty. The next pre-release number is not confirmed either.
 - `next` is the number as the version file writes it. **`tag` is the name for tags, the GitHub release and `prw go tags`.** They can differ: `1.2.4` in `package.json`, and `v1.2.4` as the tag.
 - **Older release lines:** the number is counted from the highest one of the whole repository. For a fix on a branch such as `release-1.x`, the user gives the exact number (`--version v1.9.4`). It only has to be higher than the branch's own and free. `latest` is then false, so create the GitHub release with `--latest=false`.
 - `manifests` lists further files that repeat the version. `prw release prepare` changes them.

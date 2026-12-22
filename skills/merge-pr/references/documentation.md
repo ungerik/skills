@@ -87,7 +87,7 @@ Use the repository's template if there is one (`pull_request_template.md` in the
 3. **Before and after:** evidence that it works. For visible changes, screenshots. Otherwise output, or a test that failed before and passes now. Never invent evidence. Do not upload pictures with private data.
 4. **Where to look:** a reading order for larger changes, and the places where a second opinion matters most.
 5. **Risk:** what else the change can affect, whether it can simply be undone, and what cannot be undone, such as a migration or a published format.
-6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, failures that existed before. If at least one code review succeeded (a security review alone does not count), add the invisible line `<!-- pr-workflow:reviewed <commit> -->` with the reviewed commit. Without it, `merge-pr` warns that no review has run.
+6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, failures that existed before. If at least one code review succeeded (a security review alone does not count), add the invisible line `<!-- pr-workflow:reviewed <commit> -->` with the reviewed commit. Without it, and without a review on GitHub, `merge-pr` warns that no review has run.
 7. **Documentation gaps** that remain.
 8. **Issues:** "Closes #45" only if the PR solves the issue completely. Otherwise "Related to #45" and what is missing.
 

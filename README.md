@@ -102,7 +102,7 @@ Every skill folder has its own copy of the shared files, so that it also works w
 
 ```sh
 tools/build.py            # with --check, it only reports outdated copies
-tests/run.py              # or, for example, tests/run.py Checks
+tests/run.py              # or, for example, tests/run.py tests/test_checks.py
 ```
 
 Both need only Python and Git. The tests for Go projects also need Go.
