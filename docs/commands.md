@@ -54,7 +54,9 @@ Try these calls independently. Each ends before publication.
 Quick mode skips the full documentation audit, coverage and additional
 reviewers unless requested for this call. Copilot handling still applies.
 Scheduling flags alone add no reviewers. Quick mode ignores saved depth and rejects
-explicit deep or all reviews. Named review flags take precedence over `--set` in
+explicit deep or all reviews. To request just one extra checklist, use
+`/prepare-pr --quick --set 'reviews.gstackReview.specialists=["performance"]'`.
+Named review flags take precedence over `--set` in
 either order. See [review settings](settings.md#reviewers).
 Run ordinary `/prepare-pr` on the same branch to complete the remaining work.
 
@@ -82,7 +84,7 @@ manual conflict resolutions and CI fixes.
 | `--version NUMBER` | Calculated | Request an exact version, such as `v1.4.2`. Preparation records the request in the notes. Merging checks availability and assigns the number. |
 | `--fix`, `--no-fix` | On | Allow or withhold automatic fixes for verified findings. With fixes off, checks use their read-only form. Documentation, publishing and merge actions still apply. |
 | `--retest` | Off | Ignore recorded check results. |
-| `--security` | Off | Enable the configured security reviews. |
+| `--security` | Off | Enable the configured security reviews. For merge fixes, Claude’s whole-branch review is reported as unavailable. The gstack specialist can review the patch. |
 | `--adversarial REVIEWER` | Risky changes only | Request a review looking for failure cases. Choose `auto`, `codex` or `claude`. |
 | `--copilot` | Off | Request a GitHub Copilot review. Existing feedback gets handled even without this flag. |
 | `--review-time MINUTES` | 240 | Whole minutes for review, fixes and rechecks, excluding waits for people or CI. Zero removes the overall limit. |

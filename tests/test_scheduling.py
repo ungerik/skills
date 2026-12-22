@@ -51,6 +51,21 @@ class Selection(unittest.TestCase):
         self.assertEqual(set(jobs), {"focused", "standards", "security", "security-review"})
         self.assertIsNone(writer)
 
+    def test_quick_keeps_only_explicit_specialists(self):
+        request = ["--quick", "--set", 'reviews.gstackReview.specialists=["performance"]']
+        self.assertEqual(set(selection(*request)[1]), {"focused", "performance"})
+        self.assertEqual(set(selection(*request, "--set", "reviews.gstackReview.enabled=true")[1]),
+                         {"focused", "gstackReview", "performance"})
+        self.assertEqual(set(selection(*request, "--set", "reviews.gstackReview.enabled=false")[1]), {"focused"})
+
+    def test_recheck_does_not_repeat_an_initial_request(self):
+        for skill in ("prepare-pr", "merge-pr"):
+            args = ["--adversarial", "codex", "--security"]
+            self.assertIn("adversarial", selection(*args, skill=skill)[1])
+            self.assertEqual(list(selection(*args, skill=skill, recheck=True)[1]), ["recheck"])
+            self.assertEqual(list(selection(*args, skill=skill, recheck=True, risk=True)[1]),
+                             ["recheck", "adversarial"])
+
     def test_specialists_and_security_overlap(self):
         args = ["--set", 'reviews.gstackReview.specialists=["api-contract","security"]',
                 "--set", 'reviews.gstackReview.excludeSpecialists=["design","security"]']
@@ -140,6 +155,41 @@ class Queue(unittest.TestCase):
 
 
 class InstalledScheduler(RepositoryTest):
+    def test_unavailable_dependencies_match_the_jobs_in_this_round(self):
+        self.publish_main({"file": "initial"})
+        self.program("claude", "#!/bin/sh\nexit 1\n")
+        flags = ["--security"]
+        deps = self.prw("dependencies", "--harness", "codex", "--no-github", "--", *flags)
+        failures = [arg for label in deps["missing"] for arg in ("--failed", label)]
+        self.assertIn("claudeCodeReview", failures)
+        self.assertIn("adversarial", failures)
+        for extra in ([], ["--no-fix"]):
+            queue = self.prw("schedule", "--harness", "codex", "--no-spec", *failures, "--", *flags, *extra)
+            self.assertEqual(queue["start"], ["audit"])
+            self.assertIsNone(queue["claudeFix"])
+            self.assertEqual(set(queue["incomplete"]), {"gstackReview", "standards", "code-review", "security-review", "security"})
+        self.assertIn("Unknown review jobs", self.prw_error("schedule", "--harness", "codex", "--failed", "typo"))
+
+    def test_merge_security_reports_an_adapter_that_cannot_limit_its_scope(self):
+        self.publish_main({"file": "initial"})
+        result = self.prw("schedule", "--skill", "merge-pr", "--harness", "codex", "--", "--security")
+        self.assertIn("security-review", result["missing"])
+        self.assertNotIn("security-review", result["start"])
+        self.assertIn("patch", self.prw_error("review", "security-review", "--skill", "merge-pr"))
+
+    def test_doctor_counts_missing_selected_checklists_only(self):
+        self.publish_main({"file": "initial"})
+        self.fake_gh([["--version", "gh 2"], ["auth status", "ok"],
+                      ["repo view", {"viewerPermission": "WRITE", "visibility": "PRIVATE", "nameWithOwner": "o/r"}]])
+        self.write_home(".codex/skills/gstack-review/SKILL.md", "---\nname: review\n---\n# Pre-Landing PR Review (gstack)")
+        args = ("doctor", "--harness", "codex", "--", "--set", "reviews.gstackReview.skill=review",
+                "--set", "reviews.standards.enabled=false", "--set", "reviews.spec.enabled=false")
+        self.assertIn("Everything that is needed works.", self.run_prw(*args).stdout)
+        for setting in ("level=all", 'specialists=["performance"]'):
+            report = self.run_prw(*args, "--set", "reviews.gstackReview." + setting)
+            self.assertEqual(report.returncode, 0, report.stderr)
+            self.assertRegex(report.stdout, r"Needs attention: .*performance")
+
     def test_old_settings_and_quick_mode(self):
         self.publish_main({".pr-workflow.json": json.dumps({"reviews": {
             "gstackReview": {"level": "deep", "specialists": ["performance"]}}})})
@@ -148,7 +198,92 @@ class InstalledScheduler(RepositoryTest):
         self.assertEqual((initial["execution"], initial["limit"]), ("auto", 4))
         self.assertEqual(set(initial["missing"]), {"performance", "cross-cutting"})
         self.assertEqual(self.prw(*args, "--", "--quick", "--parallel")["start"], ["focused"])
-        self.assertEqual(self.prw(*args, "--", "--set", "reviews.onMissing=stop")["start"], [])
+        blocked = self.prw(*args, "--failed", "performance", "--failed", "cross-cutting", "--", "--set", "reviews.onMissing=stop")
+        self.assertEqual(blocked["start"], [])
+        self.assertEqual(blocked["action"], "stop")
+
+    def test_legacy_deep_review_trace(self):
+        # Before scheduling was configurable, both specialists found the same defect.
+        # The host verifies the cause and writes once, regardless of completion order.
+        legacy = {"gstackReview": {"skill": "review", "level": "deep",
+                                   "specialists": ["data-migration", "api-contract"]},
+                  "spec": {"enabled": False}, "standards": {"enabled": False},
+                  "claudeCodeReview": {"enabled": False}}
+        self.publish_main({".pr-workflow.json": json.dumps({"reviews": legacy})})
+        self.write("api.txt", "use new column")
+        head = self.commit()
+        candidate = self.git("rev-parse", "origin/main") + "..." + head
+        folder = ".codex/skills/gstack-review/"
+        self.write_home(folder + "SKILL.md", "---\nname: review\n---\n# Pre-Landing PR Review (gstack)")
+        sources = ["api-contract", "data-migration"]
+        for name in sources + ["cross-cutting"]:
+            self.write_home(folder + "specialists/" + name + ".md", f"# {name} checklist\nCheck deployment order.")
+
+        def simulate(mode):
+            running, finished, trace = set(), {}, []
+            flags = ["--sequential"] if mode == "sequential" else []
+            # Simulated seconds. Two short jobs can finish before the migration reader.
+            duration = {"gstackReview": 1, "audit": 1, "data-migration": 6, "api-contract": 2, "cross-cutting": 1}
+            exits, now, attempts = {}, 0, 0
+
+            def refill(capacity):
+                state = [arg for job in running for arg in ("--running", job)]
+                state.extend(arg for job in finished for arg in ("--done", job))
+                return self.prw("schedule", "--harness", "codex", "--capacity", str(capacity),
+                                "--candidate", candidate, "--elapsed", str(now), *state, "--", *flags)
+
+            while True:
+                queue = refill(2)
+                self.assertEqual(queue["candidate"], candidate)
+                self.assertEqual(queue["remainingSeconds"], 14400 - now)
+                if queue["readersStopped"]:
+                    self.assertFalse(running)
+                    self.assertTrue(queue["codeReviewed"])
+                    break
+                for name in queue["start"]:
+                    self.assertNotIn(name, running)
+                    self.assertNotIn(name, finished)
+                    running.add(name)
+                    exits[name] = now + duration[name]
+                    trace.append(("start", name, queue["candidate"], len(running)))
+                    self.assertLessEqual(len(running), 1 if flags else 2)
+                    if name == "cross-cutting":
+                        self.assertEqual(running, {name})
+                        self.assertEqual(sorted(n for n in queue["shareResultsFrom"] if finished[n]), sources)
+                    else:
+                        self.assertEqual(queue["shareResultsFrom"], [])
+                self.assertTrue(exits)
+                now = min(exits.values())
+                for name in list(running):
+                    if exits[name] != now:
+                        continue
+                    if name == "audit" and not attempts:
+                        # Keep its slot through timeout and cancellation. Retry only after exit.
+                        attempts += 1
+                        held = refill(len(running))
+                        self.assertFalse(held["readersStopped"])
+                        self.assertEqual(held["start"], [])
+                    else:
+                        finished[name] = "rollout" if name in sources else None
+                    running.remove(name)
+                    del exits[name]
+                    trace.append(("exit", name, now))
+            self.assertEqual(attempts, 1)
+            self.assertEqual(set(finished), set(duration))
+            self.assertEqual(sum(event[:2] == ("start", "audit") for event in trace), 2)
+            # Fake the host's fixes and publication, keeping both sources of the verified cause.
+            for cause in sorted(set(finished.values()) - {None}):
+                trace.append(("fix", cause, sorted(n for n in finished if finished[n] == cause)))
+            trace.append(("publish", head))
+            return trace
+
+        for mode in ("sequential", "auto"):
+            trace = simulate(mode)
+            self.assertEqual(trace[-3][:2], ("exit", "cross-cutting"))
+            self.assertEqual(trace[-2:], [("fix", "rollout", sources), ("publish", head)])
+            if mode == "auto":
+                exits = [event[1] for event in trace if event[0] == "exit"]
+                self.assertLess(exits.index("api-contract"), exits.index("data-migration"))
 
     def test_refill_requires_the_same_committed_candidate(self):
         self.publish_main({"file": "initial"})

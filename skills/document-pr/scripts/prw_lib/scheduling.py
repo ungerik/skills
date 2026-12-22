@@ -5,8 +5,32 @@ from . import settings
 from .util import Problem, resolve
 
 
+# Keys in the dependency report predate the job IDs. Keep its public names stable.
+DEPENDENCY_JOBS = {
+    "gstackReview": "gstackReview", "standards": "standards", "spec": "spec",
+    "adversarial": "adversarial", "claudeCodeReview": "code-review",
+    "security: gstack": "security", "security: Claude Code": "security-review",
+}
+
+
 def specialists():
     return settings.schema()["$defs"]["specialist"]["enum"]
+
+
+def failed_jobs(labels, jobs, writer):
+    """Ignore unavailable dependencies outside this round. Keep unknown IDs for validation."""
+    failed = set()
+    for label in labels:
+        name = DEPENDENCY_JOBS.get(label, label)
+        if name in jobs or (name == "code-review" and writer) or label not in DEPENDENCY_JOBS:
+            failed.add(name)
+    return failed
+
+
+def adversarial_provider(rules, harness):
+    if rules["reviewer"] != "auto":
+        return rules["reviewer"]
+    return "codex" if harness == "claude" else "claude"
 
 
 def effective_reviews(values, invocation):
@@ -28,7 +52,10 @@ def effective_reviews(values, invocation):
     for name in ("gstackReview", "standards", "spec", "claudeCodeReview", "security", "adversarial"):
         if invocation["skill"] == "document-pr" or settings.get(explicit, f"reviews.{name}.enabled") is None:
             reviews[name]["enabled"] = "never" if name == "adversarial" else False
-    reviews["gstackReview"].update(level="standard", specialists=[])
+    requested = settings.get(explicit, "reviews.gstackReview.specialists", [])
+    if invocation["skill"] == "document-pr" or not values["reviews"]["gstackReview"]["enabled"]:
+        requested = []
+    reviews["gstackReview"].update(level="standard", specialists=requested)
     return reviews
 
 
@@ -73,8 +100,9 @@ def select(reviews, invocation, harness, *, risk=False, domains=(), consequentia
             add("code-review", claude, "claude", code=True, opaque=True)
             if reviews["autoFix"] and claude["fix"]:
                 writer = jobs.pop("code-review")
-        if gstack["enabled"] and not quick:
+        if gstack["enabled"] or quick:
             selected.update(gstack["specialists"])
+        if gstack["enabled"] and not quick:
             if gstack["level"] == "all":
                 selected.update(specialists())
             elif gstack["level"] == "deep":
@@ -83,7 +111,7 @@ def select(reviews, invocation, harness, *, risk=False, domains=(), consequentia
                 selected.add("cross-cutting")
 
     explicit_security = "security" in invocation["given"]
-    security_on = security["enabled"] and (not targeted or (merging and explicit_security))
+    security_on = security["enabled"] and not recheck
     security_job = security_on and security["gstackSpecialist"]
     if security_on and security["claudeSecurityReview"]:
         add("security-review", security, "claude", opaque=True)
@@ -94,12 +122,9 @@ def select(reviews, invocation, harness, *, risk=False, domains=(), consequentia
         selected.add("security")
 
     trigger = adversarial["enabled"]
-    forced = "adversarial" in invocation["given"] if targeted else trigger == "always"
-    if forced or (risk and trigger != "never"):
-        provider = adversarial["reviewer"]
-        if provider == "auto":
-            provider = "codex" if harness == "claude" else "claude"
-        add("adversarial", adversarial, provider, code=True)
+    forced = "adversarial" in invocation["given"] if merging else trigger == "always"
+    if (forced and not recheck) or (risk and trigger != "never"):
+        add("adversarial", adversarial, adversarial_provider(adversarial, harness), code=True)
     for name in specialists():
         if name in selected:
             add(name, security if name == "security" and security_job else gstack)
@@ -159,7 +184,8 @@ def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, prov
             active.add(name)
             start.append(name)
             used[provider] += size
-    return {"execution": mode, "maxParallel": maximum, "capacity": capacity, "limit": cap,
+    return {"shareResultsFrom": sorted(done) if "cross-cutting" in start else [],
+            "execution": mode, "maxParallel": maximum, "capacity": capacity, "limit": cap,
             "remainingSeconds": remaining, "start": start, "waiting": waiting,
             "exclusive": sorted(exclusive), "readersStopped": not running and not pending,
             "codeReviewed": any(jobs[name]["codeReview"] for name in done), "incomplete": sorted(failed)}

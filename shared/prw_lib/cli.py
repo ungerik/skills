@@ -107,7 +107,7 @@ def cmd_dependencies(options):
 
 def cmd_doctor(options):
     parsed = flags.parse(options.skill, options.arguments)
-    return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options))[0]
+    return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options), parsed)[0]
 
 
 def cmd_situation(options):
@@ -290,6 +290,8 @@ def cmd_schedule(options):
         reviews, parsed, harness, risk=options.risk, domains=options.domain, consequential=options.consequential,
         spec=not options.no_spec, recheck=options.recheck)
     missing = {}
+    if options.skill == "merge-pr" and "security-review" in jobs:
+        missing["security-review"] = "Claude's security review cannot be limited to the merge patch."
     selected = jobs.keys() & set(scheduling.specialists())
     if selected:
         found = skills.find(harness, root, doctor.chosen_skills(loaded["values"]), _loaded(options))
@@ -299,17 +301,29 @@ def cmd_schedule(options):
                 jobs[name]["checklist"] = path
             else:
                 missing[name] = "Missing or unusable checklist. Check the gstack installation."
+    failed = scheduling.failed_jobs(options.failed, jobs, writer)
+    unavailable_writer = writer is not None and "code-review" in failed
+    if unavailable_writer:
+        writer = None
+        failed.remove("code-review")
     queue = scheduling.refill(reviews, jobs, running=options.running, done=options.done,
-                              failed=set(options.failed) | missing.keys(), capacity=options.capacity,
+                              failed=failed | missing.keys(), capacity=options.capacity,
                               providers=options.provider_limit, workers=options.workers, opaque=options.opaque,
                               elapsed=options.elapsed)
-    if missing.keys() - set(options.failed) and reviews["onMissing"] != "continue":
-        queue.update(start=[], action=reviews["onMissing"])
+    if unavailable_writer:
+        queue["incomplete"].append("code-review")
+    policy = reviews["onMissing"]
+    if missing and (policy == "stop" or (policy == "ask" and missing.keys() - failed)):
+        queue.update(start=[], shareResultsFrom=[], action=policy)
     return {**queue, "candidate": candidate, "jobs": jobs, "claudeFix": writer, "skipped": skipped, "missing": missing}
 
 
 def cmd_review(options):
-    _, loaded = _context(options)
+    parsed, loaded = _context(options)
+    if parsed["mode"] != "run":
+        raise Problem(f"With --{parsed['mode']}, no reviewer runs.")
+    if options.skill == "merge-pr" and options.kind != "adversarial":
+        raise Problem(f"{options.kind} cannot be limited to the merge patch. Report it as unavailable.")
     root, target = loaded["root"] or repo_root(), loaded["target"]
     if options.candidate:
         scheduling.candidate(root, target, options.candidate)

@@ -100,7 +100,7 @@ def needed(values, harness):
     """What the enabled settings need, so that nothing else is reported as missing."""
     reviews = values["reviews"]
     adversarial = reviews["adversarial"]
-    other = adversarial["reviewer"] if adversarial["reviewer"] != "auto" else "codex" if harness == "claude" else "claude"
+    other = scheduling.adversarial_provider(adversarial, harness)
     result = {
         "gstackReview": reviews["gstackReview"]["enabled"] or (reviews["security"]["enabled"] and reviews["security"]["gstackSpecialist"]),
         "mattpocockReview": reviews["standards"]["enabled"] or reviews["spec"]["enabled"],
@@ -124,6 +124,8 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
         reviews = settings.merge(reviews, {"security": {"gstackSpecialist": False}})
     values = {**values, "reviews": reviews}
     need = needed(values, harness)
+    if invocation and invocation["options"].get("quick") and reviews["gstackReview"]["specialists"]:
+        need["gstackReview"] = True
     found = skills.find(harness, root, chosen_skills(values), loaded) if need["gstackReview"] or need["mattpocockReview"] else {}
     names = ["git", *(["gh"] if github else []), *(name for name in ("claude", "codex") if need[name])]
     models = values["documentation"]["models"]
@@ -163,13 +165,16 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
         if reviewers.get("security: gstack") == "ready" and not checklists["security"]:
             reviewers["security: gstack"] = "Missing security checklist. Check the gstack installation."
     code = ("gstackReview", "standards", "spec", "claudeCodeReview", "adversarial")
+    if invocation and invocation["options"].get("quick"):
+        reviewers["focused"] = "ready"
+        code += ("focused",)
     missing = {name: state for name, state in reviewers.items() if state not in ("ready", "turned off")}
     return {"tools": tools, "skills": found, "checklists": checklists, "reviewers": reviewers, "missing": missing, "documentationWriters": writers,
             "adversarialReviewer": need["adversarialReviewer"], "anyCodeReview": any(reviewers[name] == "ready" for name in code),
             "onMissing": reviews["onMissing"], "stop": [name for name in ("git", "gh") if name in tools and tools[name]["state"] != "ready"]}
 
 
-def text(harness, overrides=(), base=None, loaded=None):
+def text(harness, overrides=(), base=None, loaded=None, invocation=None):
     """The report as text, and whether everything needed works."""
     lines, bad = [], []
 
@@ -186,7 +191,7 @@ def text(harness, overrides=(), base=None, loaded=None):
     except Problem as error:
         config, problem = {"values": settings.defaults(), "root": skills.current_root(), "target": None, "branchWarning": None}, str(error)
     root = config["root"]
-    checked = dependencies(harness, config["values"], root, loaded)
+    checked = dependencies(harness, config["values"], root, loaded, invocation=invocation)
 
     lines.append("Tools")
     row("python3", "ready", ".".join(map(str, sys.version_info[:3])))
@@ -198,8 +203,10 @@ def text(harness, overrides=(), base=None, loaded=None):
         row(name, state, problem=state not in ("ready", "turned off"))
     if checked["checklists"]:
         lines += ["", "Gstack specialist checklists"]
+        reviews = scheduling.effective_reviews(config["values"], invocation)
+        selected, _, _ = scheduling.select(reviews, invocation or {"skill": "prepare-pr", "options": {}, "given": []}, harness)
         for name, path in checked["checklists"].items():
-            row(name, "ready" if path else "missing or unusable", path or "")
+            row(name, "ready" if path else "missing or unusable", path or "", problem=name in selected and not path)
     lines += ["", "Writers of documentation, the first that works"]
     writers = checked["documentationWriters"]
     nobody = bool(writers) and all(item["state"] != "ready" for item in writers)
