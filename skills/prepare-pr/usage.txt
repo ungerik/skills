@@ -9,6 +9,11 @@ Flags:
                                  else the repository's default branch.
   --quick                        Emergency mode: required checks and one short review,
                                  then publish. Default: off.
+  --parallel [N]                 Request concurrent readers. N is a positive integer,
+                                 1 runs serially. Default: auto, up to 4 where supported.
+  --sequential                   Run one reader at a time. Conflicts with --parallel.
+  --deep                         Add relevant gstack specialists. Default: standard.
+                                 Conflicts with --quick. Works with either schedule.
   --[no-]rebase                  Rebase onto the target first. Default: on.
   --draft                        Open a new PR as a draft. Default: off.
   --watch                        Stay for CI and feedback after publishing. Default: off.
@@ -40,6 +45,8 @@ Defaults are the built-in ones. Your settings can change them: see --config.
 Examples:
   /prepare-pr
   /prepare-pr --quick
+  /prepare-pr --deep --parallel 2
+  /prepare-pr --sequential
   /prepare-pr --base main --bump minor --security --watch
   /prepare-pr --no-fix --verbose
 

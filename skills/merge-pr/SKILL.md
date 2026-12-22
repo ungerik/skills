@@ -82,7 +82,7 @@ Clear up contradictions here. A release without a tag needs an existing matching
 
 ## 4. Review your own changes
 
-Did this skill change code in a way that matters: a conflict resolved by hand, a fix for CI or for a comment? Then review **only these changes** with [references/reviews.md](references/reviews.md): one fresh reviewer, the adversarial review if they touch a risk or `--adversarial` was given, and the security review if `--security` was given. The rules of the review loop apply.
+Did this skill change code in a way that matters: a conflict resolved by hand, a fix for CI or for a comment? Commit the intended changes and use `prw schedule --skill merge-pr` for **only these changes** with [references/reviews.md](references/reviews.md): one fresh reviewer, the adversarial review if they touch a risk or `--adversarial` was given, and the security review if `--security` was given. The rules of the review loop apply.
 
 A rebase without conflicts, formatting, documentation and the release commit need no review.
 

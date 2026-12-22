@@ -1,6 +1,7 @@
 """Command-line flags of the three skills, and the text that --help prints."""
 import re
 
+from . import settings
 from .util import Problem, did_you_mean, load_data
 
 MODES = ("help", "install", "doctor", "config", "dry-run")
@@ -83,7 +84,8 @@ def _convert(flag, text):
 def _settings_for(flag, value):
     for path, rule in flag.get("sets", {}).items():
         if rule == "$value":
-            yield path, value
+            if value is not None:
+                yield path, value
         else:
             key = str(value).lower() if isinstance(value, bool) else str(value)
             yield path, rule[key] if key in rule else rule["*"]
@@ -127,6 +129,8 @@ def parse(skill, arguments):
             if separator:
                 raise Problem(f"{name} takes no value.")
             value = positive
+        elif flag.get("optional") and not separator and (index == len(arguments) or arguments[index].startswith("--")):
+            value = None
         else:
             if not separator:
                 if index >= len(arguments) or arguments[index].startswith("--"):
@@ -158,4 +162,10 @@ def parse(skill, arguments):
         raise Problem("Use only one of " + ", ".join("--" + mode for mode in modes) + ".")
     if modes:
         result["mode"] = modes[0]
+    # Named review flags take precedence over --set, even when given first.
+    result["overrides"].sort(key=lambda item: item["flag"] != "--set" and item["path"].startswith("reviews."))
+    if result["options"].get("quick"):
+        explicit, _ = settings._override_tree(result["overrides"])
+        if settings.get(explicit, "reviews.gstackReview.level") in ("deep", "all"):
+            raise Problem("--quick cannot be used together with deep or all reviews.")
     return result

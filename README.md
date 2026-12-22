@@ -49,6 +49,9 @@ Then start a new agent session in one of your repositories and run the wizard:
 
 It shows which tools, logins and review skills are missing, offers to install them, and helps you choose settings. It changes nothing without asking. `/prepare-pr --doctor` only looks, and changes nothing.
 
+Independent read-only reviews run concurrently by default, up to four at a time
+where supported. Fixes wait for all readers to stop. See [review settings](docs/settings.md#reviewers).
+
 `prepare-pr` can use these reviewers. Missing ones are reported and skipped, but if no code review succeeds, it asks before publishing.
 
 - [gstack](https://github.com/garrytan/gstack)'s `review`
@@ -73,6 +76,8 @@ In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such 
 
 ```text
 /prepare-pr                       test, review, fix and publish the current branch
+/prepare-pr --deep --parallel 2   add relevant specialists, up to two readers at once
+/prepare-pr --sequential          run the same normal readers one at a time
 /prepare-pr --quick               publish as soon as possible, with only the essential checks
 /document-pr                      edit docs and notes locally and update an existing PR's title and description
 /merge-pr 123                     version, merge and check PR #123, then ask about tag and release

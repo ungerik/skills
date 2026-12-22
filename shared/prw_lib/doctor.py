@@ -6,7 +6,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from . import reviewers as reviewer_tools, settings, skills
+from . import reviewers as reviewer_tools, scheduling, settings, skills
 from .util import Problem, git_out, hide_secrets, run
 
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
@@ -119,16 +119,10 @@ def chosen_skills(values):
 
 def dependencies(harness, values, root=None, loaded=None, github=True, invocation=None):
     """The quick check at the start of a run: only what this run uses."""
-    if invocation:
-        # A quick run opts into individual reviewers explicitly. A documentation
-        # run never needs them, even if they are enabled for the project.
-        quick = invocation["options"].get("quick")
-        if invocation["skill"] == "document-pr" or quick:
-            explicit = {item["path"] for item in invocation["overrides"]}
-            values = settings.merge({}, values)
-            for name in ("gstackReview", "standards", "spec", "claudeCodeReview", "security", "adversarial"):
-                if not quick or f"reviews.{name}.enabled" not in explicit:
-                    values["reviews"][name]["enabled"] = "never" if name == "adversarial" else False
+    reviews = scheduling.effective_reviews(values, invocation)
+    if invocation and "security" not in invocation["given"] and "security" in reviews["gstackReview"]["excludeSpecialists"]:
+        reviews = settings.merge(reviews, {"security": {"gstackSpecialist": False}})
+    values = {**values, "reviews": reviews}
     need = needed(values, harness)
     found = skills.find(harness, root, chosen_skills(values), loaded) if need["gstackReview"] or need["mattpocockReview"] else {}
     names = ["git", *(["gh"] if github else []), *(name for name in ("claude", "codex") if need[name])]
@@ -138,7 +132,7 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
         rows = dict(zip(everything, pool.map(tool, everything)))
     tools = {name: rows[name] for name in names}
     writers = [{**item, "state": writer(item, rows[PROGRAMS[item["harness"]]], root)} for item in models]
-    reviewers, reviews = {}, values["reviews"]
+    reviewers = {}
 
     def skill_state(key, wanted):
         if not wanted:
@@ -162,9 +156,15 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
     if reviews["security"]["enabled"]:
         reviewers["security: gstack"] = skill_state("gstackReview", reviews["security"]["gstackSpecialist"])
         reviewers["security: Claude Code"] = tool_state("claude", reviews["security"]["claudeSecurityReview"])
+    checklists = {}
+    if need["gstackReview"]:
+        skill = found["gstackReview"]["skill"]
+        checklists = skills.checklists(skill, scheduling.specialists(), root)
+        if reviewers.get("security: gstack") == "ready" and not checklists["security"]:
+            reviewers["security: gstack"] = "Missing security checklist. Check the gstack installation."
     code = ("gstackReview", "standards", "spec", "claudeCodeReview", "adversarial")
     missing = {name: state for name, state in reviewers.items() if state not in ("ready", "turned off")}
-    return {"tools": tools, "skills": found, "reviewers": reviewers, "missing": missing, "documentationWriters": writers,
+    return {"tools": tools, "skills": found, "checklists": checklists, "reviewers": reviewers, "missing": missing, "documentationWriters": writers,
             "adversarialReviewer": need["adversarialReviewer"], "anyCodeReview": any(reviewers[name] == "ready" for name in code),
             "onMissing": reviews["onMissing"], "stop": [name for name in ("git", "gh") if name in tools and tools[name]["state"] != "ready"]}
 
@@ -196,6 +196,10 @@ def text(harness, overrides=(), base=None, loaded=None):
     lines += ["", f"Reviewers in {harness}"]
     for name, state in checked["reviewers"].items():
         row(name, state, problem=state not in ("ready", "turned off"))
+    if checked["checklists"]:
+        lines += ["", "Gstack specialist checklists"]
+        for name, path in checked["checklists"].items():
+            row(name, "ready" if path else "missing or unusable", path or "")
     lines += ["", "Writers of documentation, the first that works"]
     writers = checked["documentationWriters"]
     nobody = bool(writers) and all(item["state"] != "ready" for item in writers)

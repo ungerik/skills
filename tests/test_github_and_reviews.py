@@ -225,6 +225,17 @@ class Reviewers(RepositoryTest):
         self.assertNotIn("secret", json.dumps(answer))
         self.assertNotIn("--bare", call["arguments"])
 
+    def test_queued_review_pins_both_commits_and_cannot_fix(self):
+        self.fake_claude()
+        candidate = self.prw("schedule", "--harness", "codex")["candidate"]
+        for kind in ("code-review", "security-review", "adversarial"):
+            result = self.prw("review", kind, "--candidate", candidate, "--harness", "codex", "--remaining", "60")
+            self.assertTrue(result["usable"])
+            call = self.call()
+            self.assertIn(candidate, call["stdin"])
+            self.assertNotIn("--fix", call["stdin"])
+            self.assertIn("plan", call["arguments"])
+
     def test_without_fixes(self):
         self.fake_claude()
         self.prw("review", "code-review", "--", "--no-fix", "--set", "reviews.claudeCodeReview.fix=true")

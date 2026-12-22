@@ -15,6 +15,7 @@ prw dependencies --skill <skill> --harness claude|codex|antigravity --loaded <na
 | `anyCodeReview` is `false` | Say so now. `prepare-pr` asks before publishing, see "No review at all" in its `references/reviews.md`. |
 | `skills.*.rejected` | Mention a skill that has a matching name but is not used, with the reason. |
 | `skills.*.alternatives` | Several installed skills fit. Say in one line which one is used (`skill.path`) and which are not. |
+| `checklists` | Verified gstack specialist paths. A missing path matters only if that specialist is selected. |
 | `adversarialReviewer` | Who does the adversarial review from this harness. |
 | `documentationWriters` | The models in `documentation.models`, in order, each with `ready` or why it cannot write (missing tool or login, no usage left, or repository configuration Antigravity would run). Report any that are not ready in the same message as `missing`. If the list is non-empty, none is ready, and you are not one of them, say that the current model will write the documentation. |
 

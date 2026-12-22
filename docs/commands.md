@@ -46,10 +46,16 @@ Try these calls independently. Each ends before publication.
 | `--rebase`, `--no-rebase` | On | Rebase before checks and review. Prior approvals or other authors' commits can require confirmation. |
 | `--draft` | Off | Open a new PR as a draft. Existing PRs keep their status. |
 | `--watch` | Off | Stay for continuous integration (CI) and feedback after publishing. |
+| `--parallel [N]` | Auto, up to 4 | Request concurrent read-only reviews. Optionally set a positive limit. One runs serially. |
+| `--sequential` | Off | Run one reader at a time. Conflicts with `--parallel`. |
+| `--deep` | Off | Add relevant gstack specialists. Works with either schedule. Conflicts with `--quick`. |
 | `--quick` | Off | Publish early with required checks, formatting, affected builds, targeted tests, a focused review and essential documentation. The PR lists skipped work. |
 
 Quick mode skips the full documentation audit, coverage and additional
 reviewers unless requested for this call. Copilot handling still applies.
+Scheduling flags alone add no reviewers. Quick mode ignores saved depth and rejects
+explicit deep or all reviews. Named review flags take precedence over `--set` in
+either order. See [review settings](settings.md#reviewers).
 Run ordinary `/prepare-pr` on the same branch to complete the remaining work.
 
 ## document-pr
