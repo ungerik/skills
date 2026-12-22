@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run all tests in parallel: tests/run.py [part of a test name …]
+"""Run all tests in parallel: tests/run.py [part of a test name, or a test file …]
 
 Every test has its own folder and passes its environment explicitly, so that they do not disturb each other.
 """
@@ -30,6 +30,7 @@ def run(test):
 
 
 def main(filters):
+    filters = [os.path.basename(name)[:-3] + "." if name.endswith(".py") else name for name in filters]
     tests = [test for test in flatten(unittest.defaultTestLoader.discover(HERE)) if not filters or any(part in test.id() for part in filters)]
     if not tests:
         sys.exit("No test has such a name.")
@@ -43,7 +44,10 @@ def main(filters):
                 print(f"FAILED {test.id()}\n{text}")
             for _, reason in result.skipped:
                 print(f"skipped {test.id()}: {reason}")
-    print(f"{len(tests)} tests, {failed} failed, {skipped} skipped, {time.time() - started:.1f} s. Slowest: {max(slowest)[1]} ({max(slowest)[0]:.1f} s)")
+    print(f"Slowest: {max(slowest)[1]} ({max(slowest)[0]:.1f} s)")
+    # The same summary as unittest, so that other tools can read it.
+    print(f"Ran {len(tests)} tests in {time.time() - started:.3f}s\n")
+    print(f"FAILED (failures={failed})" if failed else f"OK (skipped={skipped})" if skipped else "OK")
     return 1 if failed else 0
 
 

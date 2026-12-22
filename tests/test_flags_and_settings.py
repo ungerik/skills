@@ -2,15 +2,12 @@ import json
 import os
 import re
 import subprocess
-import sys
 import unittest
 
 from helpers import ROOT, RepositoryTest
 
-from prw_lib import flags, settings  # noqa: E402
-
-sys.path.insert(0, os.path.join(ROOT, "tools"))
-import build  # noqa: E402
+from prw_lib import flags, settings
+import build  # after prw_lib, because it adds the source folder to the path
 
 SKILLS = ("prepare-pr", "document-pr", "merge-pr")
 

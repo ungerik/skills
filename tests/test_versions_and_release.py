@@ -4,7 +4,7 @@ import unittest
 
 from helpers import RepositoryTest
 
-from prw_lib import notes, versions  # noqa: E402
+from prw_lib import notes, versions
 
 NOTES = """<!-- pr-workflow: {"bump": "minor", "reason": "adds a function"} -->
 ## Unreleased (ungerik/feature)

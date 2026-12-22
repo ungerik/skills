@@ -31,13 +31,13 @@ class Situation(RepositoryTest):
 
     def test_secrets_are_located_but_never_shown(self):
         self.publish_main({"a.txt": "1\n"})
-        secret = "ghp_" + "a1B2" * 10
-        self.write("config.py", f"x = 1\ntoken = '{secret}'\n")
+        invented = "ghp_" + "a1B2" * 10
+        self.write("config.py", f"x = 1\ntoken = '{invented}'\n")
         self.commit()
         self.write(".env", "A=1")
         self.write(".env.example", "A=")
         result = self.run_prw("situation")
-        self.assertNotIn(secret, result.stdout)
+        self.assertNotIn(invented, result.stdout)
         found = [(item["file"], item.get("line")) for item in json.loads(result.stdout)["possibleSecrets"]]
         self.assertEqual(found, [(".env", None), ("config.py", 2)])
         # The user's own diff tool must not hide them.

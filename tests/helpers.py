@@ -11,7 +11,7 @@ import unittest
 sys.dont_write_bytecode = True
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, "skills/merge-pr/scripts")  # test what is installed, not the source
-sys.path.insert(0, SCRIPTS)
+sys.path[:0] = [SCRIPTS, os.path.join(ROOT, "tools")]
 PRW = os.path.join(SCRIPTS, "prw.py")
 
 FAKE_GH = r'''#!/usr/bin/env python3
