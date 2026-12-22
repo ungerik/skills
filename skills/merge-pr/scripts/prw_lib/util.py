@@ -149,10 +149,12 @@ def target_ref(root, base=None):
     name = base if base and base != "auto" else default_branch(root)
     if not name:
         return None
-    if name.startswith("origin/") and resolve(root, name):
-        return name
-    for ref in (f"origin/{name}", name):
-        if resolve(root, ref):
+    for ref in ((name,) if name.startswith("origin/") else ()) + (f"origin/{name}", name):
+        found, fetched = resolve(root, ref), resolve(root, f"refs/remotes/{ref}")
+        if fetched and found != fetched:
+            # Git prefers it. A PR whose branch has this name could otherwise choose the settings.
+            raise Problem(f"A local branch or tag is also named {ref} and hides the target branch. Rename it.")
+        if found:
             return ref
     if base and base != "auto":
         raise Problem(f"The target branch {name} does not exist. Fetch it, or name another one.")

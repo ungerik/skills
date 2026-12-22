@@ -224,6 +224,12 @@ class Writers(RepositoryTest):
         # A PR cannot decide who gets the code.
         self.write(".pr-workflow.json", '{"documentation": {"models": [{"harness": "codex", "model": "mine"}]}}')
         self.assertEqual(self.document()["writer"]["model"], "gemini-4-neon")
+        # Not even if its branch has the name of the target branch.
+        self.git("switch", "-q", "-c", "origin/main")
+        self.commit()
+        calls = len(self.calls())
+        self.assertIn("hides the target branch", self.prw_error("document", "--brief", os.path.join(self.home, "brief.md")))
+        self.assertEqual(len(self.calls()), calls)
 
     def test_claude_can_be_chosen(self):
         self.program("claude", """\
