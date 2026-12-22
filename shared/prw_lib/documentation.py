@@ -12,8 +12,8 @@ from .util import Problem, git, git_out, read_text, resolve
 RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../references/documentation.md")
 # Not `git diff`, `git log` and `git show`: with `--output=<file>` they write any file, also outside the repository.
 COMMANDS = ("git status", "git ls-files")
-# Whatever diff tool, colors or prefixes the user has set in Git.
-PLAIN_DIFF = ("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/")
+# Whatever the user has set for `git diff`.
+PLAIN_DIFF = ("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--unified=3", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/")
 
 
 def writing_prompt(root, start, harness, stage, level, brief, unfinished=()):
@@ -110,10 +110,7 @@ def _start(root, target, start, item, prompt, timeout_minutes):
 
 @contextmanager
 def _copy(root, commit):
-    """A temporary worktree of a commit. Its hooks never run, because they could be scripts of the commit."""
-    # Through the environment, so that it also counts for Git commands of the writer.
-    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
-    os.environ.update({f"GIT_CONFIG_KEY_{count}": "core.hooksPath", f"GIT_CONFIG_VALUE_{count}": os.devnull, "GIT_CONFIG_COUNT": str(count + 1)})
+    """A temporary worktree of a commit."""
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         path = os.path.join(os.path.realpath(folder), "copy")
         try:
@@ -123,11 +120,18 @@ def _copy(root, commit):
             git("worktree", "remove", "--force", path, cwd=root, check=False)
 
 
+def _turn_hooks_off():
+    """Even `git status` can run a hook, which can be a script of the PR. Through the environment, this also counts for the writer."""
+    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    os.environ.update({f"GIT_CONFIG_KEY_{count}": "core.hooksPath", f"GIT_CONFIG_VALUE_{count}": os.devnull, "GIT_CONFIG_COUNT": str(count + 1)})
+
+
 def propose(root, commit, *arguments):
     """Like `write`, but for a commit that is not checked out or must not change any more. Changes no file here, and returns the changes as `proposal`."""
     found = resolve(root, commit)
     if not found:
         raise Problem(f"The commit {commit} does not exist here.")
+    _turn_hooks_off()
     with _copy(root, found) as copy:
         answer = write(copy, *arguments)
         git("add", "--all", "--force", cwd=copy)  # also new files that git ignores
@@ -140,6 +144,7 @@ def write(root, target, models, stage, level, brief, timeout_minutes=30):
         raise Problem("The brief is empty. Describe the change in it.")
     if not target or not resolve(root, target):
         raise Problem("The target branch is not known. Use --base.")
+    _turn_hooks_off()
     start = git_out("merge-base", target, "HEAD", cwd=root)
     if not start:
         # Without it, the writer would only see what is not committed yet.

@@ -192,10 +192,11 @@ class Writers(RepositoryTest):
         os.unlink(os.path.join(self.root, ".agents/hooks.json"))
         os.rmdir(os.path.join(self.root, ".agents"))
         self.write(".git/info/exclude", "")
-        self.git("init", "-q", ".agents")  # git does not look into another repository
-        self.write(".agents/hooks.json", "{}")
-        self.assertEqual(self.document()["writer"]["harness"], "codex")
-        shutil.rmtree(os.path.join(self.root, ".agents"))
+        for other in (".agents", "vendor/lib"):  # git does not look into another repository
+            self.git("init", "-q", other)
+            self.write(".agents/hooks.json" if other == ".agents" else f"{other}/.agents/hooks.json", "{}")
+            self.assertEqual(self.document()["writer"]["harness"], "codex")
+            shutil.rmtree(os.path.join(self.root, other))
         os.symlink("docs", os.path.join(self.root, ".agents"))
         self.assertEqual(self.document()["writer"]["harness"], "codex")
         os.unlink(os.path.join(self.root, ".agents"))
@@ -232,7 +233,10 @@ class Writers(RepositoryTest):
         self.git("switch", "-q", "-c", "origin/main")
         self.commit()
         calls = len(self.calls())
-        self.assertIn("hides the target branch", self.prw_error("document", "--brief", os.path.join(self.home, "brief.md")))
+        for remote in ("fetched", "never fetched"):
+            with self.subTest(remote):
+                self.assertIn("Rename it", self.prw_error("document", "--brief", os.path.join(self.home, "brief.md"), "--base", "main"))
+                self.git("update-ref", "-d", "refs/remotes/origin/main")
         self.assertEqual(len(self.calls()), calls)
 
     def test_claude_can_be_chosen(self):
@@ -271,6 +275,7 @@ class Writers(RepositoryTest):
         self.git("config", "core.hooksPath", ".githooks")
         self.git("config", "diff.external", "true")
         self.git("config", "color.ui", "always")
+        self.git("config", "diff.context", "0")
         self.write(".git/info/exclude", "new.md\n")
         self.write(".agents/hooks.json", "{}")  # only here, not in the commit
         self.agy(action='assert os.path.exists("a.py"); ' + EDIT + '; open("new.md", "w").write("new"); import subprocess; subprocess.run(["git", "status"], capture_output=True)')
@@ -284,6 +289,13 @@ class Writers(RepositoryTest):
             self.assertEqual(file.read(), "my own work\n")
         self.assertFalse(os.path.exists(os.path.join(self.root, "new.md")))
         self.assertEqual(self.git("worktree", "list").count("\n"), 0)
+        self.assertIn("@@ -1 +1", answer["proposal"])
+        self.git("checkout", "-q", "--", "README.md")
+        os.unlink(os.path.join(self.root, ".agents/hooks.json"))
+        self.git("-c", "core.hooksPath=/dev/null", "switch", "-q", "--detach", commit)
+        if os.path.exists(ran):
+            os.unlink(ran)  # by the Git commands of this test
+        self.assertEqual(self.document()["writer"]["harness"], "antigravity")
         self.assertFalse(os.path.exists(ran))
         for missing in ("f" * 40, ""):  # nothing instead of a commit must not mean: edit here
             self.assertIn("does not exist", self.prw_error("document", "--brief", os.path.join(self.home, "brief.md"), "--commit", missing))

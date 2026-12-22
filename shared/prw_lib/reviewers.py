@@ -24,9 +24,9 @@ GRACE_SECONDS = 5
 CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
 # Antigravity runs these files of a repository without asking, and has no option to leave them out.
 # `.gemini/config.json` can set environment variables, and name another folder with such files.
-# A listed `.agents` or `.gemini` without a file in it is a link or another repository, which can lead to them, too.
+# A `.agents` or `.gemini` that is a link can lead to them, too.
 ANTIGRAVITY_CONFIGURATION = re.compile(
-    r"(.*?/)?([._]agents?(/?$|/(hooks|mcp|mcp_config|plugins|agents)\.json$|/(plugins|agents)(?=/|$))|\.gemini(/?$|/config\.json$))", re.I | re.S)
+    r"(.*?/)?([._]agents?($|/(hooks|mcp|mcp_config|plugins|agents)\.json$|/(plugins|agents)(?=/|$))|\.gemini($|/config\.json$))", re.I | re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -45,7 +45,12 @@ def repository_configuration(root, pattern=CONFIGURATION):
 
     It does not matter whether the PR changes them or git ignores them, because an unchanged hook can run a changed script.
     """
-    names = [name for which in (("--cached", "--others"), ("--cached", "--recurse-submodules")) for name in git("ls-files", "-z", *which, cwd=root).out.split("\0")]
+    names = []
+    # Not with git, which does not look into other repositories inside this one.
+    for folder, folders, files in os.walk(root):
+        folders[:] = [name for name in folders if name != ".git"]
+        links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
+        names += [os.path.relpath(os.path.join(folder, name), root) for name in files + links]
     # Some file systems ignore case, and `.claude` can also be a link.
     return sorted({match.group() for name in names for match in [pattern.match(name)] if match})
 
