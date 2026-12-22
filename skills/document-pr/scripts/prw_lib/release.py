@@ -122,6 +122,25 @@ def check_commit(root, commit, number, allowed):
             "notesFileDeleted": names.get(notes.file_name(number)) == "D"}
 
 
+def changes(root, target, since, head="HEAD"):
+    """Every file that differs from what the PR had before this run, without what the target branch brought in."""
+    for name, commit in (("original", since), ("last", head)):
+        if not resolve(root, commit):
+            raise Problem(f"The {name} commit {commit} is not known here. Fetch it first.")
+    base = git_out("merge-base", target, head, cwd=root) if target else None
+    if not base or base == resolve(root, head):
+        raise Problem("The target branch has no common commit with this PR, or already contains it. List the changes before merging.")
+    # The original PR, brought up to date by Git alone. A conflict leaves markers in the file, so its solution is a change, too.
+    merged = git("merge-tree", "--write-tree", "--name-only", "--no-messages", base, since, cwd=root, check=False)
+    if merged.code not in (0, 1):
+        raise Problem(f"The changes cannot be compared: {merged.err.strip()}")
+    tree, *conflicts = merged.out.splitlines()
+    fields = git("diff-tree", "-r", "-z", "--name-status", "--no-renames", tree, head, cwd=root).out.split("\0")
+    words = {"A": "added", "D": "deleted"}
+    files = {name: words.get(status, "changed") for status, name in zip(fields[::2], fields[1::2])}
+    return {"since": resolve(root, since), "commit": resolve(root, head), "files": files, "hadConflicts": conflicts}
+
+
 def verify(root, merged, tested, number, version=None, changelog=None, titles=(), source=None, manifests=()):
     """Compare the merged commit with the one CI tested. Anything wrong means: no tag and no release."""
     problems = []

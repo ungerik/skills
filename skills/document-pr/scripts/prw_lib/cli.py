@@ -190,7 +190,8 @@ def cmd_version(options):
         bump, exact = stored.get("bump"), stored.get("version")
     if not bump and not exact and configured not in ("auto", "smallest"):
         bump = configured
-    result = versions.suggest(root, target, source, changelog, titles, options.change, bump, exact, configured == "smallest")
+    result = versions.suggest(root, target, source, changelog, titles, options.change, bump, exact, configured == "smallest",
+                              tagged=loaded["values"]["mergePr"]["tag"] != "never")
     result["source"] = source
     result["manifests"] = versions.manifests(root, target, result["current"], loaded["values"]["project"]["manifests"], source) if result["current"] else []
     # The notes file belongs to the PR, so its author cannot decide alone on an exact number.
@@ -247,6 +248,8 @@ def cmd_release(options):
     if options.action == "check":
         allowed = [name for name in (versions.source_file(source), changelog if changelog != "none" else None, *options.manifest) if name]
         return release.check_commit(root, options.commit or "HEAD", options.pr, allowed)
+    if options.action == "changes":
+        return release.changes(root, target, _need(options.since, "changes needs --since <commit of the PR before this run>."), options.commit or "HEAD")
     titles = github.merged_titles(root, without=options.pr) if options.github else []
     _need(options.commit, "verify needs --commit <merged> and --tested <commit>.")
     _need(options.tested, "verify needs --commit <merged> and --tested <commit>.")
@@ -378,13 +381,14 @@ def _parser():
     command.add_argument("--bump", choices=versions.STEPS)
     command.add_argument("--reason")
     command.add_argument("--exact", help="exact version instead of a step")
-    command = add("release", cmd_release, "prepare, find, check and verify the release commit, or print its notes", ("prepare", "find", "check", "verify", "text"))
+    command = add("release", cmd_release, "prepare, find, check and verify the release commit, list all changed files, or print the notes", ("prepare", "find", "check", "changes", "verify", "text"))
     command.add_argument("--pr", type=int)
     command.add_argument("--version")
     command.add_argument("--date")
     command.add_argument("--manifest", action="append", default=[])
     command.add_argument("--commit")
     command.add_argument("--tested")
+    command.add_argument("--since", help="commit of the PR before this run, for changes")
     command.add_argument("--title", action="append", default=[])
     command.add_argument("--github", action="store_true")
     command = add("go", cmd_go, "Go modules and their tags", ("modules", "tags"))

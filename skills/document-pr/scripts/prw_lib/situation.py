@@ -77,7 +77,6 @@ def _secret_file(name):
 def _earlier_secrets(root, target, known):
     """Secrets that a commit of this branch added and a later one removed. A push publishes them all the same."""
     found, why = [], "A later commit removed it, but pushing this commit still publishes it."
-    log = ("log", "--format=%x00%h", "--no-renames")
     commit = None
     # The names are separated by zero bytes, because Git otherwise changes names with special characters.
     names = git("log", "--format=//%h", "--no-renames", "-z", "--name-only", "--diff-filter=d", f"{target}..HEAD", cwd=root).out
@@ -88,7 +87,7 @@ def _earlier_secrets(root, target, known):
         if row and _secret_file(row) and (row, None) not in known:
             known.add((row, None))
             found.append({"file": row, "commit": commit, "why": "The file name is typical for secrets. " + why})
-    text = git("-c", "core.quotePath=false", *log, "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
+    text = git("-c", "core.quotePath=false", "log", "--format=%x00%h", "--find-renames", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
                "--src-prefix=a/", "--dst-prefix=b/", f"{target}..HEAD", cwd=root).out
     for commit, path, line, content in _secret_lines(text):
         if (path, content) not in known:

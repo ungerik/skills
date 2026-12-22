@@ -497,7 +497,7 @@ Only these sources are used. The wizard shows the version or commit it installs.
 | | Antigravity | No verified plugin command. Clone the repository to a permanent folder and link `skills/engineering/code-review` into `~/.gemini/config/skills` under the free name `mattpocock-code-review`. |
 
 - `<gstack>` is an existing gstack checkout, such as `~/.claude/skills/gstack`. Without one, clone it to `~/gstack` first.
-- gstack installs short names such as `review` unless `--prefix` is given. The wizard passes `--prefix` for every new installation, so that names stay recognizable. An existing gstack installation keeps the kind of names it has. `--add-include <skill>` adds a missing skill without changing an existing selection.
+- gstack installs short names such as `review` unless `--prefix` is given. The wizard passes `--prefix` for every new installation, so that names stay recognizable. An existing gstack installation keeps the kind of names it has. For an existing gstack installation that lacks the review, the wizard therefore uses `--add-include review` instead of `--prefix`. It adds the skill without changing the existing selection.
 - Tell the user about gstack's side effects before running its setup: it needs Bun, links more skills than the review, and by default adds hooks to `~/.claude/settings.json`.
 - Never link to a harness's temporary or cache folders. They can disappear with an update.
 
@@ -586,7 +586,13 @@ Detection reads, in this order: user and repository instructions, scripts such a
 | `quick` | `false` | Run it in quick mode too. |
 | `timeoutMinutes` | `15` | |
 
-**Trusted commands** come from your home file, flags, the target branch's settings and instructions, or your confirmation. If the PR itself adds or changes a command, show it and ask before running it. For PRs from forks, see [step 1 of merge-pr](#1-find-the-pr-and-read-its-state).
+**Trusted commands** come from your home file, flags, the target branch's settings and instructions, or your confirmation. If the PR itself adds or changes a command, show it and ask before running it. The same applies if the PR changes something that decides what the command does:
+
+- a script it runs, or a task of `make` or a package manager that it calls, also in another folder or package
+- in a Makefile, anything outside the rule of an unrelated target, because `make` reads the whole file first and can run commands while doing so
+- a file such as `AGENTS.md`, for commands that come from instructions
+
+Also ask about a script that Git does not track. For PRs from forks, see [step 1 of merge-pr](#1-find-the-pr-and-read-its-state).
 
 ### Order and failures
 
@@ -736,6 +742,7 @@ claude -p "/code-review medium --fix origin/main...HEAD" \
 - **Never choose** the level `max` or the cloud review `ultra` automatically. They are expensive. `max` runs only if it is set explicitly, `ultra` never.
 - **With fixes turned off:** leave out `--fix`, use `--permission-mode plan`.
 - **Security:** `claude -p "/security-review"`, read-only. It takes no range as far as documented. If the PR's target is not the default branch, name the target in the call, and check that the report covers the right files.
+- **Settings of the repository:** if the repository contains `.claude`, `.codex` or `.mcp.json`, its hooks and MCP servers could run commands that the PR changed. Start Claude Code with `--setting-sources user --strict-mcp-config` then, and Codex with the repository marked as untrusted. The report names these files.
 - **Is it the official one?** The first message of the output has the type `system` and subtype `init`. Its `skills` list must contain exactly `code-review`, and its `slash_commands` list `security-review`. `mattpocock-skills:code-review` is a different skill. If there is a personal or project skill named `code-review` (`~/.claude/skills/code-review`, `.claude/skills/code-review`), it replaces the official one. Then report the official review as not available.
 - **Did it work?** Check the exit code and `is_error` in the last message. `subtype` can say `success` although the run failed, for example without a login.
 - **Login and provider:** Claude Code uses its own login and its own configured provider, nothing else. Never pass it a token, key, address or proxy of the calling harness, and never take credentials from it. Remove variables that the calling harness set for itself, such as `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL`. Do not use `--bare`, which ignores the subscription login. `--doctor` shows which kind of login is used.
@@ -996,7 +1003,7 @@ Which files exist depends on the [version and changelog settings](#versions-and-
 3. **Before and after:** evidence that it works. For visible changes, screenshots. Otherwise output, or a test that failed before and passes now. Never invent evidence. Do not upload pictures with private data.
 4. **Where to look:** a reading order for larger changes, and the places where a second opinion matters most.
 5. **Risk:** what else the change can affect, whether it can simply be undone, and what cannot be undone, such as a migration or a published format.
-6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, failures that existed before.
+6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, failures that existed before. If at least one code review succeeded, the invisible line `<!-- pr-workflow:reviewed <commit> -->` names the reviewed commit.
 7. **Documentation gaps** that remain.
 8. **Issues:** "Closes #45" only if the PR solves the issue completely. Otherwise "Related to #45" and what is missing.
 
@@ -1111,7 +1118,7 @@ Do the same as in [step 1 of prepare-pr](#1-look-at-the-situation) for the PR. A
 
 **`merge-pr` does not review the PR as a whole.** That is the job of `prepare-pr`. It reviews only substantial changes that it makes itself, in step 4.
 
-It looks for signs of an earlier review: approvals or reviews on GitHub, and the list in the PR description. If there are none, it warns clearly, together with its questions and again in the final report. The warning does not block the merge:
+It looks for signs of an earlier review: approvals or reviews on GitHub, a heading in the PR description that names a review, and the invisible line `pr-workflow:reviewed`. The heading "Checks and reviews" alone does not count, because `prepare-pr` always writes it. If there are none, it warns clearly, together with its questions and again in the final report. The warning does not block the merge:
 
 > ⚠️ No review has run on PR #123.
 
@@ -1159,7 +1166,9 @@ One separate commit contains exactly:
 3. the deletion of this PR's notes file, and no other
 4. the result of `project.prepareCommand`, run last
 
-Settings you chose to save go into their own commit before it. Then update title and description with the version, check for other writers and automatic merging, push, and link the PR in T3 Code.
+After each push and before the merge, list every file that differs from the PR as it was before this run, without what came from the target branch.
+
+Settings you chose to save go into their own commit before the release commit. Then update title and description with the version, check for other writers and automatic merging, push, and link the PR in T3 Code.
 
 Follow the repository's existing headings and titles. Otherwise use `## [v1.3.0] - YYYY-MM-DD` and the title `v1.3.0: Serve Markdown documents`.
 
@@ -1192,8 +1201,10 @@ Do not merge into the gap without this decision, and check the result afterwards
    - **Elsewhere, or after you agreed to `gh`:**
 
      ```sh
-     gh pr merge 123 --squash --match-head-commit <sha> --subject "<title>" --body-file <notes>
+     gh pr merge 123 --squash --match-head-commit <sha> --subject "$(cat <title file>)" --body-file <notes>
      ```
+
+     The title is written to a temporary file, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
 4. Read back that GitHub reports the PR as merged, and get the actual commit on the target branch.
 
 A failed required check, an unexpected commit on the PR, or a refused merge stops the run with an explanation. Never bypass a protection.
@@ -1223,7 +1234,7 @@ Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Withou
 
 ### 10. Finish
 
-Report the merged commit, version, tags, release link, what was skipped, and any warning about missing reviews. Stop watching the PR. Delete the remote branch according to the setting. Never delete a local branch that is checked out. Mention local branches or worktrees that are now outdated.
+Report the merged commit, version, tags, release link, every file this run changed with a short reason, what was skipped, and any warning about missing reviews. Stop watching the PR. Delete the remote branch according to the setting. Never delete a local branch that is checked out. Mention local branches or worktrees that are now outdated.
 
 ## Force mode
 
@@ -1281,12 +1292,14 @@ Never decide this silently. If the tag is held back after the merge because the 
 
 - The highest applicable row counts.
 - `preparePr.bump: "smallest"` always takes the smallest step of the format instead: `patch`, or `micro` with four numbers.
-- `--bump` and `--version` override both. `--version` accepts any number that fits the format and is higher than all existing ones.
+- `--bump` and `--version` override both. `--version` accepts any number that fits the format, is free and is higher than the target branch's own.
+- **Older release lines:** the number is otherwise counted from the highest one of the whole repository. A fix on a branch such as `release-1.x` therefore needs an exact number, for example `--version v1.9.4`. If it is lower than the highest one, ask, and do not mark its GitHub release as the latest.
+- The tag can be named differently from the number in the version file: `v1.2.4` for `1.2.4` in `package.json`. It follows the existing tags.
 - **Pre-releases:** `v1.0.0-beta.5` is followed by `v1.0.0-beta.6`, whatever the change. Leaving the pre-release always needs an explicit version, for example `--version v1.0.0`.
 - Keep the repository's format, with or without `v`. Compare numbers, not text: `v1.10.0` is higher than `v1.9.0`.
-- If the suggested step is `major`, always ask, even with `mergePr.confirmVersion: false`.
+- If the suggested step is `major`, or the notes file contains an exact number, always ask, even with `mergePr.confirmVersion: false`. A number given with `--version` is not confirmed again then.
 - **Major versions in Go:** from `v2` on, Go requires the module path to end in `/v2`. If the new number and the paths in the `go.mod` files do not match, stop and explain.
-- Ask when the version file, tags and changelog disagree, when the number is already taken, or when the format is unknown.
+- Ask when the version file, tags and changelog disagree (with `mergePr.tag: "never"`, old tags may be lower), when the number is already taken, or when the format is unknown.
 
 `mergePr.versionPerPr: false` collects changes instead: notes go under `## [Unreleased]`, and there is no number, tag or release for this PR.
 

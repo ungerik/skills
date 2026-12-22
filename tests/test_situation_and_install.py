@@ -68,6 +68,16 @@ class Situation(RepositoryTest):
         found = {(item["file"], item["commit"][:7]) for item in json.loads(result.stdout)["possibleSecrets"]}
         self.assertEqual(found, {(".env", first), ("config.py", first)})
 
+    def test_a_renamed_file_does_not_publish_its_old_lines(self):
+        self.publish_main({"old.py": "token = 'ghp_" + "a1B2" * 10 + "'\n" + "x = 1\n" * 9})
+        self.git("mv", "old.py", "new.py")
+        self.commit("rename")
+        self.assertEqual(self.prw("situation")["possibleSecrets"], [])
+        self.write("new.py", self.read("new.py") + "key = 'ghp_" + "c3D4" * 10 + "'\n")
+        added = self.commit("add")[:7]
+        self.git("revert", "--no-edit", "HEAD")
+        self.assertEqual([(item["file"], item["commit"][:7]) for item in self.prw("situation")["possibleSecrets"]], [("new.py", added)])
+
     def test_an_unreadable_remote_is_not_reported_as_unchanged(self):
         self.publish_main({"a.txt": "1\n"})
         snapshot = self.prw("writers", "snapshot")["snapshot"]

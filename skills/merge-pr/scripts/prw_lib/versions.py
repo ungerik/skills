@@ -234,8 +234,8 @@ def _tag_name(root, version, tags):
     return prefix + version.bare
 
 
-def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None, version=None, smallest=False):
-    """The next version, with everything that needs a question."""
+def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None, version=None, smallest=False, tagged=True):
+    """The next version, with everything that needs a question. `tagged` is false if releases get no tags."""
     found = survey(root, ref, source, changelog, titles)
     used = {"tags": found["tags"], "changelog": found["headings"], "titles of merged PRs": found["titles"]}
     everything = [item for group in used.values() for item in group]
@@ -270,7 +270,7 @@ def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None
             questions.append(f"The number {highest.text} is already used ({', '.join(places)}), but {source} says "
                              f"{current.text if current else 'nothing'}. The next number is counted from {base.text}. Is that right?{older}")
         else:
-            for name in ("tags", "changelog"):
+            for name in ("tags", "changelog") if tagged else ("changelog",):  # without new tags, the old ones always stay behind
                 latest = max(used[name], key=lambda item: item.key, default=None)
                 if latest and latest.key < current.key:
                     questions.append(f"{source} says {current.text}, but the latest number in {'the ' if name == 'changelog' else ''}{name} is "

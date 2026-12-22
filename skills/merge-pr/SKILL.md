@@ -31,7 +31,7 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 
 Read [references/settings.md](references/settings.md), [references/dependencies.md](references/dependencies.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md).
 
-Fetch. The PR is the given one, else the only open one of the current branch (`prw github find`). A URL must belong to the repository of this folder: `prw args` refuses another one, because all later commands use only the number. Read the PR with `prw github pr`, the target's rules with `prw github protection --branch <target>`, and then settings, dependencies and situation with the PR's target as `--base`. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
+Fetch. The PR is the given one, else the only open one of the current branch (`prw github find`). A URL must belong to the repository of this folder: `prw args` refuses another one, because all later commands use only the number. Read the PR with `prw github pr` and remember its `headCommit`: the final report lists every file that differs from it. Then read the target's rules with `prw github protection --branch <target>`, and then settings, dependencies and situation with the PR's target as `--base`. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
 
 | Situation | Action |
 | --- | --- |
@@ -100,6 +100,14 @@ Make one separate commit of exactly these files. The title is the PR's title wit
 
 Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Update title and description with the version.
 
+**Name every file this run changed.** List them after each push, and at the latest before the merge, because afterwards the comparison is no longer possible:
+
+```sh
+prw release changes --pr 123 --since <headCommit from step 1> --base <target>
+```
+
+It compares with the original PR and leaves out what came from the target branch. `hadConflicts` names files with conflicts that were solved. Keep the last list for the final report. If this run continues an earlier one, use the commit that run started from. If nobody knows it, use `parent` from `prw release find`, and say that earlier changes are not listed.
+
 ## 6. Wait for CI
 
 Wait for the checks of exactly the pushed commit (`checks.commit`). Checks that have not appeared yet count as pending, not as passed: compare with `requiredChecks` and with the checks of the previous commit. All checks that run count, not only required ones, unless `--force` was given. In a repository without CI, local checks take their place, and the report says so.
@@ -167,7 +175,7 @@ Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Withou
 
 ## 10. Finish
 
-Report the merged commit, version, tags, release link, what was skipped, any warning about missing reviews, and `branchWarning` again if there was one. In T3 Code, stop watching the PR. Delete the remote branch according to `mergePr.deleteBranch`. With `"auto"`, GitHub does it if the repository says so. Never delete a local branch that is checked out. Mention local branches or worktrees that are now outdated. Delete temporary files, clones and worktrees of this run.
+Report the merged commit, version, tags, release link, **every file this run changed** (the list from step 5, complete, each with a short reason, such as "version", "release notes", "conflict solved" or "fix for CI"), what was skipped, any warning about missing reviews, and `branchWarning` again if there was one. In T3 Code, stop watching the PR. Delete the remote branch according to `mergePr.deleteBranch`. With `"auto"`, GitHub does it if the repository says so. Never delete a local branch that is checked out. Mention local branches or worktrees that are now outdated. Delete temporary files, clones and worktrees of this run.
 
 ## Force mode
 

@@ -6,7 +6,7 @@ This is Erik’s collection of reusable skills for AI coding agents. They work i
 | --- | --- |
 | [`prepare-pr`](skills/prepare-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never merges. |
 | [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other two skills include these steps, and it also works alone. |
-| [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want. |
+| [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want. At the end, it names every file it changed. |
 
 They support GitHub only. [PLAN.md](PLAN.md) describes the complete behavior and the reasons for it.
 
