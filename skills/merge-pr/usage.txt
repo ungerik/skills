@@ -1,0 +1,57 @@
+merge-pr - bring an existing pull request up to date, give it its version number,
+wait for CI, merge it, check the result, and tag and release it if you want.
+
+Usage:
+  /merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)
+
+  <number>|<url>                 The PR. Default: the only open PR of the current branch.
+
+Flags:
+  --force                        Do not wait for optional checks that are still running.
+                                 Never bypasses required ones. Default: off.
+  --method <method>              squash, merge or rebase. Default: squash.
+  --tag <when>                   ask, always or never. Default: ask.
+  --release <when>               ask, always or never. Default: ask.
+  --[no-]delete-branch           Delete the PR's branch on GitHub after merging.
+                                 Default: what the repository setting on GitHub does.
+  --bump <step>                  major, minor, patch or micro. Default: from the change.
+  --version <number>             Exact version for this PR. Not together with --bump.
+  --[no-]fix                     Fix verified findings without asking. Default: on.
+  --retest                       Ignore earlier check results. Default: off.
+  --security                     Also run the security reviews. Default: off.
+  --adversarial <reviewer>       Run this review now: auto, codex or claude.
+                                 Default: only for risky changes.
+  --copilot                      Request a GitHub Copilot review. Default: off.
+  --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
+  --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.
+  --coverage-target <percent>    List what is not covered below this. Default: 75.
+  --assume-relevant              Do not ask whether outdated work should continue.
+                                 Default: off.
+
+Flags of all three skills:
+  --help                         Print this text and end.
+  --install                      Start the installation wizard.
+  --doctor                       Check tools, logins, skills, settings and access.
+  --config                       Show every setting, its value and its source.
+  --dry-run                      Show what a real run would do. Changes nothing.
+  --verbose                      Explain progress in more detail. Default: off.
+  --set <setting>=<value>        Set any setting for this run. Can be repeated.
+
+Defaults are the built-in ones. Your settings can change them: see --config.
+Merge settings that are missing in the repository file are asked about.
+
+Examples:
+  /merge-pr 123
+  /merge-pr 123 --method squash --tag always --release ask
+  /merge-pr 123 --force
+  /merge-pr 123 --dry-run
+
+A normal run can:
+  - rebase and push the PR's branch, fix failures, and answer Copilot comments
+  - run the project's checks, and have its own larger changes reviewed, which sends
+    code to the reviewers' AI providers
+  - commit the version number and the changelog entry
+  - merge the PR, and delete its branch on GitHub
+  - push tags and publish a GitHub release, if you agree or your settings say so
+  - save your answers in .pr-workflow.json
+It asks about everything that is still open before it merges.

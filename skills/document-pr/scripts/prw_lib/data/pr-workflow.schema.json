@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Settings of prepare-pr, document-pr and merge-pr (.pr-workflow.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string", "description": "Path to a local copy of this schema, for editors."},
+    "verbose": {"type": "boolean", "default": false, "description": "More detailed progress messages, in all three skills."},
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base": {"type": "string", "minLength": 1, "default": "auto", "description": "Target branch. auto: the existing PR's target, else the default branch."},
+        "branchPrefix": {"type": "string", "default": "auto", "description": "auto: from your rules or your recent branches, such as ungerik/."},
+        "assumeRelevant": {"type": "boolean", "default": false, "description": "Skip only the question whether outdated work should continue."},
+        "checks": {
+          "default": "auto",
+          "description": "Formatting, code generation, lint, build and test steps.",
+          "anyOf": [
+            {"const": "auto"},
+            {"type": "array", "items": {"$ref": "#/$defs/step"}},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "auto": {"type": "boolean"},
+                "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}}
+              }
+            }
+          ]
+        },
+        "reuseResults": {"type": "boolean", "default": true, "description": "Reuse earlier results when nothing relevant changed."},
+        "coverageMinimum": {"type": "number", "minimum": 0, "maximum": 100, "default": 60, "description": "Coverage of the changed code in percent below which more tests are offered. 0 turns the limit off."},
+        "coverageTarget": {"type": "number", "minimum": 0, "maximum": 100, "default": 75, "description": "Below it, the PR lists what is not covered."},
+        "ciTimeoutMinutes": {"type": "number", "minimum": 1, "default": 60, "description": "How long to wait for CI before reporting back."},
+        "versionSource": {"type": "string", "pattern": "^(auto|VERSION|tag|none|manifest:.+)$", "default": "auto", "description": "auto, VERSION, tag, manifest:<path> or none."},
+        "changelog": {"type": "string", "minLength": 1, "default": "auto", "description": "auto, a path, or none."},
+        "manifests": {
+          "default": "auto",
+          "description": "Further files that repeat the version, such as package.json.",
+          "anyOf": [{"const": "auto"}, {"type": "array", "items": {"type": "string", "minLength": 1}}]
+        },
+        "prepareCommand": {"default": null, "description": "Used by merge-pr: runs as the last edit before the release commit.", "anyOf": [{"type": "null"}, {"$ref": "#/$defs/command"}]},
+        "tagCommand": {"default": null, "description": "Used by merge-pr: the repository's own tag or release script.", "anyOf": [{"type": "null"}, {"$ref": "#/$defs/command"}]}
+      }
+    },
+    "documentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {"enum": ["full", "essential"], "default": "full", "description": "essential: only the notes, title and description."}
+      }
+    },
+    "reviews": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "autoFix": {"type": "boolean", "default": true, "description": "Fix verified findings without asking."},
+        "timeLimitMinutes": {"type": "number", "minimum": 0, "default": 240, "description": "Time for reviewing and fixing before asking how to go on. 0: no limit."},
+        "onMissing": {"enum": ["continue", "ask", "stop"], "default": "continue", "description": "What to do if a reviewer is missing."},
+        "gstackReview": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean", "default": true},
+            "model": {"type": ["string", "null"], "default": null},
+            "effort": {"type": ["string", "null"], "default": null},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30},
+            "skill": {"type": "string", "minLength": 1, "default": "auto"},
+            "level": {"enum": ["standard", "deep"], "default": "standard"},
+            "specialists": {"type": "array", "items": {"type": "string", "minLength": 1}, "default": []}
+          }
+        },
+        "standards": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean", "default": true},
+            "model": {"type": ["string", "null"], "default": null},
+            "effort": {"type": ["string", "null"], "default": null},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 20},
+            "skill": {"type": "string", "minLength": 1, "default": "auto"}
+          }
+        },
+        "spec": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean", "default": true},
+            "model": {"type": ["string", "null"], "default": null},
+            "effort": {"type": ["string", "null"], "default": null},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 20},
+            "skill": {"type": "string", "minLength": 1, "default": "auto"}
+          }
+        },
+        "claudeCodeReview": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean", "default": true},
+            "model": {"type": ["string", "null"], "default": null},
+            "effort": {"type": ["string", "null"], "default": null},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30},
+            "level": {"enum": ["low", "medium", "high", "xhigh", "max"], "default": "medium"},
+            "fix": {"type": "boolean", "default": true, "description": "Has no effect if reviews.autoFix is off."}
+          }
+        },
+        "security": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean", "default": false},
+            "model": {"type": ["string", "null"], "default": null},
+            "effort": {"type": ["string", "null"], "default": null},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30},
+            "skill": {"type": "string", "minLength": 1, "default": "auto"},
+            "gstackSpecialist": {"type": "boolean", "default": true},
+            "claudeSecurityReview": {"type": "boolean", "default": true}
+          }
+        },
+        "adversarial": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"enum": ["risk", "always", "never"], "default": "risk"},
+            "model": {"type": ["string", "null"], "default": null},
+            "effort": {"type": ["string", "null"], "default": null},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 10},
+            "reviewer": {"enum": ["auto", "codex", "claude"], "default": "auto"}
+          }
+        },
+        "copilot": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "request": {"type": "boolean", "default": false},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 15}
+          }
+        }
+      }
+    },
+    "preparePr": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rebase": {"type": "boolean", "default": true, "description": "Rebase onto the target first."},
+        "bump": {"enum": ["auto", "smallest", "major", "minor", "patch", "micro"], "default": "auto", "description": "auto: from the type of change. smallest: always the smallest step."},
+        "draft": {"type": "boolean", "default": false, "description": "Open new PRs as drafts."},
+        "watch": {"type": "boolean", "default": false, "description": "After publishing, stay for CI and feedback."}
+      }
+    },
+    "mergePr": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": {"enum": ["squash", "merge", "rebase"], "default": "squash"},
+        "versionPerPr": {"type": "boolean", "default": true, "description": "One version per PR. prepare-pr reads it too."},
+        "confirmVersion": {"type": "boolean", "default": true, "description": "Confirm the actual number before using it."},
+        "tag": {"enum": ["ask", "always", "never"], "default": "ask"},
+        "release": {"enum": ["ask", "always", "never"], "default": "ask"},
+        "deleteBranch": {"enum": ["auto", "always", "never"], "default": "auto", "description": "auto: what the repository setting on GitHub does."},
+        "targetRace": {"enum": ["ask", "merge", "stop"], "default": "ask", "description": "What to do when GitHub cannot prevent another merge in the last seconds."}
+      }
+    }
+  },
+  "$defs": {
+    "command": {
+      "anyOf": [
+        {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        {"type": "string", "minLength": 1}
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "run"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "kind": {"enum": ["generate", "format", "lint", "typecheck", "build", "test", "custom"]},
+        "run": {"$ref": "#/$defs/command"},
+        "check": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/command"}]},
+        "success": {"enum": ["exit-zero", "empty-output"]},
+        "inputs": {"anyOf": [{"const": "auto"}, {"type": "array", "items": {"type": "string"}}]},
+        "writes": {"type": "array", "items": {"type": "string"}},
+        "cwd": {"type": "string", "minLength": 1},
+        "env": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}},
+        "external": {"type": "array", "items": {"type": "string"}},
+        "after": {"type": "array", "items": {"type": "string"}},
+        "quick": {"type": "boolean"},
+        "timeoutMinutes": {"type": "number", "exclusiveMinimum": 0}
+      }
+    }
+  }
+}

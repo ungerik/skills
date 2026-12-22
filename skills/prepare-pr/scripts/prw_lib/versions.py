@@ -1,0 +1,223 @@
+"""Version numbers: where they are stored, which one comes next, and which are taken."""
+import json
+import os
+import re
+
+from .util import Problem, git, git_out, markdown_headings, read_text, show_file
+
+PATTERN = r"v?\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?"
+STEPS = ("major", "minor", "patch", "micro")
+CHANGES = ("breaking", "feature", "fix", "internal")
+MANIFESTS = ("package.json", "package-lock.json", "pyproject.toml", "Cargo.toml", "build.zig.zon", "plugin.json",
+             "marketplace.json", "composer.json", "manifest.json", "galaxy.yml", "Chart.yaml", "pubspec.yaml")
+
+
+class Version:
+    def __init__(self, text):
+        text = text.strip()
+        match = re.fullmatch(r"(v?)(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?", text)
+        if not match:
+            raise Problem(f"Unknown version format: {text!r}. Expected 1.2.3, v1.2.3 or 1.2.3.4, optionally with a suffix such as -beta.5.")
+        self.text, self.prefix = text, match.group(1)
+        self.numbers = [int(part) for part in match.groups()[1:5] if part is not None]
+        self.pre = match.group(6)
+
+    @property
+    def key(self):
+        # A pre-release is lower than its release. Numeric parts are lower than text parts.
+        parts = tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in self.pre.split(".")) if self.pre else ()
+        return (*(self.numbers + [0])[:4], 0 if self.pre else 1, parts)
+
+    @property
+    def bare(self):
+        return self.text[len(self.prefix):]
+
+    def with_numbers(self, numbers, pre=None):
+        return Version(self.prefix + ".".join(map(str, numbers)) + (f"-{pre}" if pre else ""))
+
+
+def step_for(change, current):
+    """The step that fits the type of change. Before 1.0, a breaking change raises the second number."""
+    four, early = len(current.numbers) == 4, current.numbers[0] == 0
+    return {"breaking": "minor" if early else "major", "feature": "minor", "fix": "patch",
+            "internal": "micro" if four else "patch"}[change]
+
+
+def smallest_step(current):
+    return "micro" if len(current.numbers) == 4 else "patch"
+
+
+def advance(current, step):
+    if current.pre:
+        # A pre-release is followed by the next one, whatever the change.
+        *front, last = re.split(r"(\d+)$", current.pre)[:2] if re.search(r"\d+$", current.pre) else (current.pre, "")
+        if not last:
+            raise Problem(f"{current.text} has no number at the end that could be raised. Give the exact version.")
+        return current.with_numbers(current.numbers, front[0] + str(int(last) + 1))
+    index = STEPS.index(step)
+    if index >= len(current.numbers):
+        raise Problem(f"{current.text} has no fourth number, so there is no step {step}.")
+    numbers = [number if position < index else number + 1 if position == index else 0
+               for position, number in enumerate(current.numbers)]
+    return current.with_numbers(numbers)
+
+
+# --- Files that contain a version ---
+
+def _field(path, text):
+    """(start, end) of every place of the file's own version."""
+    name = os.path.basename(path)
+    if name.endswith(".json"):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return []
+        if not isinstance(data, dict) or not isinstance(data.get("version"), str):
+            return []
+        value = re.escape(json.dumps(data["version"])[1:-1])
+        spots = [match.span(1) for match in re.finditer(rf'"version"\s*:\s*"({value})"', text)]
+        # Take the shallowest one, and in package-lock.json also the entry of the root package.
+        def depth(position):
+            before = re.sub(r'"(?:\\.|[^"\\])*"', "", text[:position].rsplit('"version"', 1)[0])
+            return before.count("{") + before.count("[") - before.count("}") - before.count("]")
+        own = [span for span in spots if depth(span[0]) == 1]
+        if name == "package-lock.json":
+            root = re.search(r'"packages"\s*:\s*\{\s*""\s*:\s*\{', text)
+            nested = [span for span in spots if root and span[0] > root.end() and depth(span[0]) == 3]
+            own += nested[:1]
+        return own
+    if name.endswith(".toml"):
+        for section in re.finditer(r"^\[([^\]\n]+)\][^\n]*\n(.*?)(?=^\[|\Z)", text, re.M | re.S):
+            if section.group(1).strip() in ("project", "package", "tool.poetry", "workspace.package"):
+                match = re.search(r"^version\s*=\s*[\"']([^\"'\n]+)[\"']", section.group(2), re.M)
+                if match:
+                    return [(section.start(2) + match.start(1), section.start(2) + match.end(1))]
+        return []
+    match = re.search(r"^\s*\.?version\s*[:=]\s*[\"']?([^\"'\s,]+)", text, re.M)
+    if match:
+        return [match.span(1)]
+    stripped = text.strip()
+    if "\n" not in stripped and re.fullmatch(PATTERN, stripped):
+        start = text.index(stripped)
+        return [(start, start + len(stripped))]
+    return []
+
+
+def read_version(path, text):
+    spots = _field(path, text) if text is not None else []
+    return text[spots[0][0]:spots[0][1]] if spots else None
+
+
+def replace_version(path, text, version):
+    """The text with the new number. The file keeps its own style, with or without `v`."""
+    spots = _field(path, text)
+    if not spots:
+        raise Problem(f"{path} contains no version that can be replaced.")
+    keep_v = text[spots[0][0]:spots[0][1]].startswith("v")
+    number = ("v" if keep_v else "") + Version(version).bare
+    for start, end in sorted(spots, reverse=True):
+        text = text[:start] + number + text[end:]
+    return text
+
+
+# --- Where versions come from ---
+
+def source_file(source):
+    if source == "VERSION":
+        return "VERSION"
+    return source.split(":", 1)[1] if source.startswith("manifest:") else None
+
+
+def effective_source(root, ref, source):
+    """`auto` is VERSION if it exists. Otherwise the user has to be asked once: None."""
+    if source != "auto":
+        return source
+    text = show_file(root, ref, "VERSION") if ref else None
+    if text is None and os.path.isfile(os.path.join(root, "VERSION")):
+        text = "present"
+    return "VERSION" if text is not None else None
+
+
+def tag_versions(root):
+    """Root tags with a version. Tags of submodules contain a slash and do not count."""
+    names = git("tag", "--list", cwd=root).out.split()
+    return [Version(name) for name in names if re.fullmatch(PATTERN, name)]
+
+
+def heading_versions(text):
+    found = [re.match(rf"\[?({PATTERN})(?![\w.])", title) for _, _, level, title in markdown_headings(text or "") if level <= 3]
+    return [Version(match.group(1)) for match in found if match]
+
+
+def manifests(root, ref, current, setting="auto", source=None):
+    """Further files that repeat the version."""
+    if setting != "auto":
+        return list(setting)
+    found = []
+    names = git("ls-tree", "-r", "--name-only", "-z", ref, cwd=root).out.split("\0") if ref else []
+    for name in names:
+        if os.path.basename(name) not in MANIFESTS or {"node_modules", "vendor", "testdata", "examples"} & set(name.split("/")):
+            continue
+        if name == source_file(source or ""):
+            continue
+        value = read_version(name, show_file(root, ref, name))
+        if value and re.fullmatch(PATTERN, value) and Version(value).bare == Version(current).bare:
+            found.append(name)
+    return found
+
+
+def survey(root, ref, source, changelog=None, titles=()):
+    """The current version, and all numbers that are already in use."""
+    path, current = source_file(source), None
+    if path:
+        text = show_file(root, ref, path) if ref else None
+        if text is None and os.path.isfile(os.path.join(root, path)):
+            text = read_text(os.path.join(root, path))
+        found = text.strip() if text and path == "VERSION" else read_version(path, text)
+        if not found:
+            raise Problem(f"{path} contains no version on {ref}.")
+        current = Version(found)
+    tags = tag_versions(root)
+    if source == "tag" and tags:
+        current = max(tags, key=lambda item: item.key)
+    headings = heading_versions(show_file(root, ref, changelog)) if changelog and changelog != "none" and ref else []
+    titled = [Version(match.group(1)) for title in titles for match in [re.match(rf"\s*({PATTERN})\b", title)] if match]
+    return {"current": current, "tags": tags, "headings": headings, "titles": titled}
+
+
+def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None, version=None, smallest=False):
+    """The next version, with everything that needs a question."""
+    found = survey(root, ref, source, changelog, titles)
+    used = {"tags": found["tags"], "changelog": found["headings"], "titles of merged PRs": found["titles"]}
+    everything = [item for group in used.values() for item in group]
+    current, questions = found["current"], []
+    if current is None and not everything:
+        first = Version(version or "v0.1.0")
+        return {"current": None, "next": first.text, "step": None, "confirm": True, "taken": False,
+                "questions": [] if version else ["There is no version yet. Start with v0.1.0?"]}
+    base = max([item for item in [current, *everything] if item], key=lambda item: item.key)
+    if current is None or base.key > current.key:
+        places = [name for name, group in used.items() if any(item.key == base.key for item in group)]
+        questions.append(f"The number {base.text} is already used ({', '.join(places)}), but {source} says "
+                         f"{current.text if current else 'nothing'}. The next number is counted from {base.text}. Is that right?")
+        if current is not None:
+            base = Version(current.prefix + base.bare)
+    if version:
+        chosen, step = Version(version), None
+        if len(chosen.numbers) != len(base.numbers) or chosen.prefix != base.prefix:
+            raise Problem(f"{version} does not have the format of {base.text}.")
+        if chosen.key <= base.key:
+            raise Problem(f"{version} is not higher than {base.text}, which already exists.")
+    else:
+        step = bump or (smallest_step(base) if smallest else step_for(change, base) if change else None)
+        if step is None:
+            raise Problem("Give the type of change, a step, or an exact version.")
+        chosen = advance(base, step)
+        if base.pre:
+            step = "pre-release"
+    return {"current": current.text if current else None, "countedFrom": base.text, "next": chosen.text, "step": step,
+            "confirm": step == "major" or bool(questions), "questions": questions}
+
+
+def is_shallow(root):
+    return git_out("rev-parse", "--is-shallow-repository", cwd=root) == "true"

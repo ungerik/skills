@@ -1,0 +1,25 @@
+# Installation wizard (`--install`)
+
+The same wizard in all three skills. It is the only place where anything is installed. Show and confirm every change.
+
+1. **Look.** Run `prw doctor …` and `prw install status --skill <skill>`. Also find out the target branch, branch prefix, checks (`prw checks plan`), version source, changelog, manifests, allowed merge methods (`gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed`) and branch protection (`prw github protection --branch <target>`).
+2. **Third-party skills.** `missingSkills` lists, for each harness on this machine, only what an enabled setting needs, with source, exact commands, folder and side effects. Show all of that and the version or commit that will be installed, then ask. Several can be confirmed together. Run only the shown commands. If `taken` is not empty, something else uses the name: show both, and let the user decide.
+3. **Tools and logins.** For a missing tool, show its official installation instructions and offer to run them. The user does every login: name the command (`gh auth login`, `claude auth login`, `codex login`) and wait. Never ask for, read, copy or store a password or token.
+4. **Settings.** Go through every setting, including `verbose`, in groups, with the detected or recommended value. Ask for each group whether it belongs in the repository or in the home file. Show the resulting files, then write them with `prw save`. Say that Claude Code's reviews send the code to the provider configured in Claude Code, and that `reviews.claudeCodeReview.enabled: false` turns this off.
+5. **These three skills.** Ask whether to copy them into the repository, for the user personally, or not at all. `ownSkills` shows the folders and their state.
+
+   ```sh
+   prw install copy --name prepare-pr --folder ~/.claude/skills
+   ```
+
+   Claude Code reads `~/.claude/skills` or `.claude/skills`. Codex reads `~/.agents/skills` or `.agents/skills`. Antigravity reads `~/.gemini/config/skills` or `.agents/skills`. `--replace` replaces another version of the same skill, only after the user agreed. If the other two skills are not next to this one, clone `https://github.com/ungerik/skills` and copy from its `skills` folder.
+6. **Verify.** Run `prw doctor …` again. If the harness loads skills only at the start of a session, say that a new session is needed, and what to run there.
+
+On a feature branch, offer to commit the files added to the repository. On the default branch, leave them uncommitted.
+
+**Rules**
+
+- A second run changes nothing that is already right.
+- Never overwrite or remove existing files, folders, links, skill selections or settings.
+- Never switch an existing gstack installation between long and short names. `--prefix` is only for new installations. `<gstack>/setup --add-include review` adds a missing skill without changing the selection.
+- Never link to temporary or cache folders of a harness.

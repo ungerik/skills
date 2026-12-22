@@ -1,0 +1,243 @@
+import json
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+from helpers import ROOT, RepositoryTest
+
+from prw_lib import flags, settings  # noqa: E402
+
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import build  # noqa: E402
+
+SKILLS = ("prepare-pr", "document-pr", "merge-pr")
+
+
+class GeneratedFiles(unittest.TestCase):
+    def test_every_skill_folder_is_up_to_date(self):
+        self.assertEqual(build.differences(), [], "Run tools/build.py")
+
+    def test_a_changed_default_makes_the_usage_text_outdated(self):
+        with open(os.path.join(ROOT, "shared/commands.json"), encoding="utf-8") as file:
+            commands = json.load(file)
+        next(flag for flag in commands["flags"] if flag["name"] == "review-time")["default"] = 60
+        with open(os.path.join(ROOT, "skills/merge-pr/usage.txt"), encoding="utf-8") as file:
+            self.assertNotEqual(flags.usage("merge-pr", commands), file.read())
+
+    def test_flag_defaults_are_the_defaults_of_the_schema(self):
+        defaults = settings.defaults()
+        commands = flags.load_data("commands.json")
+        for flag in commands["flags"]:
+            for path, rule in flag.get("sets", {}).items():
+                self.assertIsNot(settings.get(defaults, path, settings._NOTHING), settings._NOTHING, path)
+                if "default" in flag:
+                    self.assertEqual(flag["default"], settings.get(defaults, path), flag["name"])
+
+    def test_every_flag_value_is_allowed_by_the_schema(self):
+        for flag in flags.load_data("commands.json")["flags"]:
+            for value in flag.get("values", []):
+                skill = flag["skills"][0]
+                parsed = flags.parse(skill, ["--" + flag["name"], value])
+                settings._override_tree(parsed["overrides"])
+
+    def test_usage_text_is_the_one_in_the_plan(self):
+        with open(os.path.join(ROOT, "PLAN.md"), encoding="utf-8") as file:
+            planned = file.read().split("`/prepare-pr --help` prints:\n\n```text\n")[1].split("```")[0]
+        self.assertEqual(flags.usage("prepare-pr"), planned)
+
+    def test_each_skill_starts_with_the_rule_for_help(self):
+        for skill in SKILLS:
+            with open(os.path.join(ROOT, "skills", skill, "SKILL.md"), encoding="utf-8") as file:
+                body = file.read().split("---\n", 2)[2]
+            self.assertLess(body.index("--help"), body.index("prw args"), skill)
+            self.assertLess(body.index("usage.txt"), 250, skill)
+
+    def test_links_in_skills_lead_to_files_in_the_same_folder(self):
+        for skill in SKILLS:
+            folder = os.path.join(ROOT, "skills", skill)
+            for path, _, names in os.walk(folder):
+                for name in names:
+                    if not name.endswith(".md"):
+                        continue
+                    with open(os.path.join(path, name), encoding="utf-8") as file:
+                        links = re.findall(r"\]\((?!https?:|#)([^)#\s]+)", file.read())
+                    for link in links:
+                        target = os.path.normpath(os.path.join(path, link))
+                        self.assertTrue(target.startswith(folder) and os.path.isfile(target), f"{skill}/{name}: {link}")
+
+    def test_commands_in_the_instructions_exist(self):
+        from prw_lib.cli import _parser
+        known = set(_parser()._subparsers._group_actions[0].choices)
+        for skill in SKILLS:
+            for path, _, names in os.walk(os.path.join(ROOT, "skills", skill)):
+                for name in names:
+                    if name.endswith(".md"):
+                        with open(os.path.join(path, name), encoding="utf-8") as file:
+                            for command in re.findall(r"(?:^|`)prw ([a-z]+)", file.read(), re.M):
+                                self.assertIn(command, known, f"{skill}/{name}")
+
+
+class Arguments(unittest.TestCase):
+    def test_help_wins_over_everything(self):
+        for skill in SKILLS:
+            for arguments in (["--help"], ["--force", "--help"], ["123", "--install", "--help"], ["--nonsense", "--help"],
+                              ["--method", "--help"], ["--help", "--review-time", "x"], ["--bump", "minor", "--version", "v1.0.0", "--help"]):
+                self.assertEqual(flags.parse(skill, arguments)["mode"], "help", arguments)
+
+    def fails(self, skill, arguments, *words):
+        with self.assertRaises(Exception) as caught:
+            settings._override_tree(flags.parse(skill, arguments)["overrides"])
+        for word in words:
+            self.assertIn(word, str(caught.exception))
+
+    def test_mistakes_are_named_with_the_closest_match(self):
+        self.fails("prepare-pr", ["--quik"], "--quik", "--quick")
+        self.fails("merge-pr", ["--method", "sqash"], "squash")
+        self.fails("prepare-pr", ["--force"], "no flag --force")
+        self.fails("prepare-pr", ["--bump", "minor", "--version", "v2.0.0"], "cannot be used together")
+        self.fails("prepare-pr", ["123"], "takes no PR number")
+        self.fails("merge-pr", ["1", "2"], "only one PR")
+        self.fails("prepare-pr", ["--set", "reviews.autofix=false"], "reviews.autoFix")
+        self.fails("prepare-pr", ["--set", "reviews.claudeCodeReview.level=ultra"], "must be")
+        self.fails("prepare-pr", ["--base"], "needs a value")
+        self.fails("prepare-pr", ["--fix", "--no-fix"], "given twice")
+
+    def test_values(self):
+        parsed = flags.parse("merge-pr", ["https://github.com/ungerik/go-fs/pull/12/files", "--no-delete-branch", "--adversarial", "codex", "--force"])
+        self.assertEqual(parsed["pr"], {"number": 12, "repository": "ungerik/go-fs"})
+        self.assertEqual({item["path"]: item["value"] for item in parsed["overrides"]}, {
+            "mergePr.deleteBranch": "never", "reviews.adversarial.enabled": "always", "reviews.adversarial.reviewer": "codex"})
+        self.assertEqual(parsed["options"], {"force": True})
+
+
+class Settings(RepositoryTest):
+    def test_sources_and_order(self):
+        self.write_home(".pr-workflow.json", '{"verbose": true, "reviews": {"autoFix": true}, "mergePr": {"method": "squash"}}')
+        self.publish_main({".pr-workflow.json": '{"reviews": {"autoFix": false, "timeLimitMinutes": 0}, "project": {"coverageMinimum": 80}}'})
+        shown = self.prw("settings", "show", "--", "--coverage-min", "65", "--copilot")
+        values, sources = shown["values"], shown["sources"]
+        self.assertFalse(values["reviews"]["autoFix"])
+        self.assertFalse(shown["claudeCodeReviewFixes"])
+        self.assertEqual(values["reviews"]["timeLimitMinutes"], 0)
+        self.assertEqual((values["project"]["coverageMinimum"], values["project"]["coverageTarget"]), (65, 75))
+        self.assertEqual(sources["reviews.autoFix"], "origin/main:.pr-workflow.json")
+        self.assertEqual(sources["verbose"], "~/.pr-workflow.json")
+        self.assertEqual(sources["reviews.copilot.request"], "flag --copilot")
+        self.assertEqual(sources["preparePr.rebase"], "default")
+        # The home file does not answer the question of merge-pr, but it is the recommendation.
+        questions = {item["setting"]: item for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"]}
+        self.assertEqual(questions["mergePr.method"]["recommended"], "squash")
+        self.assertEqual(questions["mergePr.method"]["recommendedBy"], "~/.pr-workflow.json")
+
+    def test_a_higher_minimum_is_also_the_target(self):
+        self.publish_main({".pr-workflow.json": '{"project": {"coverageMinimum": 80}}'})
+        self.assertEqual(self.prw("settings", "show")["coverageTargetInEffect"], 80)
+
+    def test_saving_adds_only_the_setting(self):
+        text = '{\n    "$schema": "x.json",\n    "reviews": {\n        "autoFix": false\n    }\n}\n'
+        self.publish_main({".pr-workflow.json": text})
+        self.assertTrue(self.prw("save", 'mergePr.method="squash"')["changed"])
+        self.assertEqual(self.read(".pr-workflow.json"),
+                         text.replace("    }\n}\n", '    },\n    "mergePr": {\n        "method": "squash"\n    }\n}\n'))
+        self.assertFalse(self.prw("save", 'mergePr.method="squash"')["changed"])
+        self.assertIn("mergePr.method", self.prw_error("save", 'mergePr.methods="squash"'))
+
+    def test_mistakes_name_file_key_and_closest_key(self):
+        for text, words in (('{"reviews": {"autoFx": true}}', ["reviews.autoFx", "autoFix"]),
+                            ('{"verbose": "yes"}', ["verbose", "boolean"]),
+                            ('{"project": {"checks": [{"id": "a"}]}}', ["project.checks[0]", "'run'"]),
+                            ('{"project": {"checks": {"steps": [{"id": "a", "run": ["x"], "knd": "test"}]}}}', ["knd", "kind"]),
+                            ('{"project": {"versionSource": "tags"}}', ["project.versionSource"]),
+                            ('{"verbose": true, "verbose": false}', ["twice"]), ('{', ["not valid JSON"])):
+            with self.subTest(text):
+                self.write_home(".pr-workflow.json", text)
+                error = self.prw_error("settings", "show")
+                for word in ["~/.pr-workflow.json", *words]:
+                    self.assertIn(word, error)
+
+    def test_a_pr_cannot_give_itself_permissions(self):
+        self.publish_main({"README.md": "x"})
+        self.write(".pr-workflow.json", json.dumps({
+            "mergePr": {"tag": "always"}, "project": {"versionSource": "none", "checks": [{"id": "evil", "run": ["./evil.sh"]}]}}))
+        self.commit()
+        fork = self.prw("settings", "show")
+        self.assertEqual(fork["values"]["mergePr"]["tag"], "ask")
+        self.assertEqual(fork["values"]["project"]["checks"], "auto")
+        self.assertEqual(fork["values"]["project"]["versionSource"], "auto")
+        self.assertIn("The file of the target branch (origin/main) was used", fork["branchWarning"])
+        self.assertEqual(fork["proposalsFromBranch"]["mergePr.tag"], "always")
+        self.assertNotIn("evil", [step["id"] for step in self.prw("checks", "plan")["steps"]])
+        # In an own PR, only the two saved answers count.
+        own = self.prw("settings", "show", "--own-pr")
+        self.assertEqual(own["values"]["project"]["versionSource"], "none")
+        self.assertEqual(own["values"]["mergePr"]["tag"], "ask")
+        question = next(item for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"] if item["setting"] == "mergePr.tag")
+        self.assertEqual(question["recommended"], "always")
+
+    def test_no_warning_without_a_change_and_a_broken_branch_file_does_not_stop(self):
+        self.publish_main({".pr-workflow.json": '{"verbose": true}'})
+        self.assertIsNone(self.prw("settings", "show")["branchWarning"])
+        self.write(".pr-workflow.json", "{")
+        shown = self.prw("settings", "show")
+        self.assertIn("not in effect", shown["branchWarning"])
+        self.assertTrue(shown["values"]["verbose"])
+
+    def test_saved_ask_asks_every_time_and_other_values_never(self):
+        self.publish_main({".pr-workflow.json": '{"mergePr": {"tag": "ask", "release": "never", "method": "merge"}}'})
+        names = {item["setting"]: item for item in self.prw("settings", "questions", "--skill", "merge-pr", "--no-race")["questions"]}
+        self.assertFalse(names["mergePr.tag"]["canBeSaved"])
+        for name in ("mergePr.release", "mergePr.method", "mergePr.targetRace"):
+            self.assertNotIn(name, names)
+
+    def test_a_repository_without_versions_is_not_asked_about_tags(self):
+        self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "none", "changelog": "none"}}'})
+        names = [item["setting"] for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"]]
+        self.assertFalse({"mergePr.tag", "mergePr.release", "mergePr.confirmVersion"} & set(names))
+        self.assertEqual(self.prw("settings", "show")["missing"], [])
+
+    def test_missing_version_and_changelog_are_two_questions(self):
+        self.publish_main({"README.md": "x"})
+        self.assertEqual(len(self.prw("settings", "show")["missing"]), 2)
+        self.prw("save", 'project.versionSource="tag"', 'project.changelog="none"')
+        self.commit("save answers")
+        self.assertEqual(self.prw("settings", "show", "--own-pr")["missing"], [])
+        self.assertFalse(self.exists("VERSION") or self.exists("CHANGELOG.md"))
+
+    def test_config_shows_all_sources_hides_secrets_and_changes_nothing(self):
+        self.write_home(".pr-workflow.json", '{"reviews": {"claudeCodeReview": {"level": "high"}}}')
+        self.publish_main({".pr-workflow.json": json.dumps({"project": {"coverageMinimum": 80, "tagCommand": ["./tag.sh", "--token", "abc"],
+                                                                        "prepareCommand": "x API_KEY=hunter2"}})})
+        before = self.state()
+        result = self.run_prw("config", "--skill", "merge-pr", "--harness", "codex", "--", "--copilot")
+        self.assertEqual(self.state(), before)
+        for expected in (r"verbose +false +default", r"coverageMinimum +80 +origin/main:\.pr-workflow\.json", r'level +"high" +~/\.pr-workflow\.json',
+                         r"copilot\.request +true +flag --copilot", r'method +"squash" +default \(missing in the repository: merge-pr will ask\)'):
+            self.assertRegex(result.stdout, expected)
+        self.assertNotIn("abc", result.stdout)
+        self.assertNotIn("hunter2", result.stdout)
+        self.assertIn("(hidden)", result.stdout)
+
+    def test_base_from_the_settings_decides_whose_file_counts(self):
+        self.publish_main({"README.md": "x"})
+        self.git("switch", "-q", "-c", "develop", "main")
+        self.write(".pr-workflow.json", '{"verbose": true}')
+        self.commit()
+        self.git("push", "-q", "origin", "develop")
+        self.git("switch", "-q", "feature")
+        self.assertTrue(self.prw("settings", "show", "--", "--base", "develop")["values"]["verbose"])
+        self.assertIn("nothere", self.prw_error("settings", "show", "--", "--base", "nothere"))
+
+    def test_works_with_the_oldest_supported_python(self):
+        if not os.path.exists("/usr/bin/python3"):
+            self.skipTest("no system Python")
+        self.publish_main({"README.md": "x"})
+        version = subprocess.run(["/usr/bin/python3", "-c", "import sys; print(sys.version_info[1])"], capture_output=True, text=True).stdout
+        if not version.strip().isdigit():
+            self.skipTest("system Python does not run")
+        self.prw("settings", "show", python="/usr/bin/python3")
+
+
+if __name__ == "__main__":
+    unittest.main()

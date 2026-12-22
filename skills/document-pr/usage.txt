@@ -1,0 +1,35 @@
+document-pr - keep documentation, release notes, and the title and description
+of a pull request correct.
+
+Usage:
+  /document-pr [<number>|<url>] [flags]     (in Codex: $document-pr ...)
+
+  <number>|<url>                 The PR. Default: the PR of the current branch,
+                                 if there is one.
+
+Flags:
+  --level <level>                full: also check and update the documentation.
+                                 essential: only notes, title and description.
+                                 Default: full.
+
+Flags of all three skills:
+  --help                         Print this text and end.
+  --install                      Start the installation wizard.
+  --doctor                       Check tools, logins, skills, settings and access.
+  --config                       Show every setting, its value and its source.
+  --dry-run                      Show what a real run would do. Changes nothing.
+  --verbose                      Explain progress in more detail. Default: off.
+  --set <setting>=<value>        Set any setting for this run. Can be repeated.
+
+Defaults are the built-in ones. Your settings can change them: see --config.
+
+Examples:
+  /document-pr
+  /document-pr 123 --level essential
+  /document-pr 123 --dry-run
+
+A normal run can:
+  - edit documentation and the release notes file, and leave them uncommitted
+  - update the title and description of an existing PR on GitHub
+  - save your answers in .pr-workflow.json
+It never commits, pushes, creates or merges PRs, tags or releases.

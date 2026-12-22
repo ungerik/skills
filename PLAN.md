@@ -1,6 +1,6 @@
 # Three portable skills for preparing, documenting and merging pull requests
 
-Design for review · No implementation yet
+Implemented in this repository: [how to install and use the skills](README.md)
 
 - **`prepare-pr`** takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never assigns a version number.
 - **`document-pr`** keeps documentation, release notes, and the PR's title and description correct. The other two skills use it, and it also works alone.

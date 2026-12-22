@@ -1,0 +1,51 @@
+prepare-pr - bring the work on your branch up to date, test, review and fix it,
+and publish it as a pull request with release notes.
+
+Usage:
+  /prepare-pr [flags]            (in Codex: $prepare-pr [flags])
+
+Flags:
+  --base <branch>                Target branch. Default: the target of the existing PR,
+                                 else the repository's default branch.
+  --quick                        Emergency mode: required checks and one short review,
+                                 then publish. Default: off.
+  --[no-]rebase                  Rebase onto the target first. Default: on.
+  --draft                        Open a new PR as a draft. Default: off.
+  --watch                        Stay for CI and feedback after publishing. Default: off.
+  --bump <step>                  major, minor, patch or micro. Default: from the change.
+  --version <number>             Exact version for this PR. Not together with --bump.
+  --[no-]fix                     Fix verified findings without asking. Default: on.
+  --retest                       Ignore earlier check results. Default: off.
+  --security                     Also run the security reviews. Default: off.
+  --adversarial <reviewer>       Run this review now: auto, codex or claude.
+                                 Default: only for risky changes.
+  --copilot                      Request a GitHub Copilot review. Default: off.
+  --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
+  --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.
+  --coverage-target <percent>    List what is not covered below this. Default: 75.
+  --assume-relevant              Do not ask whether outdated work should continue.
+                                 Default: off.
+
+Flags of all three skills:
+  --help                         Print this text and end.
+  --install                      Start the installation wizard.
+  --doctor                       Check tools, logins, skills, settings and access.
+  --config                       Show every setting, its value and its source.
+  --dry-run                      Show what a real run would do. Changes nothing.
+  --verbose                      Explain progress in more detail. Default: off.
+  --set <setting>=<value>        Set any setting for this run. Can be repeated.
+
+Defaults are the built-in ones. Your settings can change them: see --config.
+
+Examples:
+  /prepare-pr
+  /prepare-pr --quick
+  /prepare-pr --base main --bump minor --security --watch
+  /prepare-pr --no-fix --verbose
+
+A normal run can:
+  - rebase, rename and commit to your branch, and edit files to fix findings
+  - run the project's checks, and send the code to the reviewers' AI providers
+  - push the branch, create or update the PR, answer Copilot comments
+  - save your answers in .pr-workflow.json
+It never merges, tags, releases or changes the version number.

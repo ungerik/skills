@@ -1,0 +1,279 @@
+import json
+import re
+import unittest
+
+from helpers import RepositoryTest
+
+from prw_lib import notes, versions  # noqa: E402
+
+NOTES = """<!-- pr-workflow: {"bump": "minor", "reason": "adds a function"} -->
+## Unreleased (ungerik/feature)
+
+### Added
+
+- Markdown files are served.
+
+### Fixed
+
+- Paths with a slash.
+"""
+CHANGELOG = """# Changelog
+
+Intro.
+
+## [Unreleased]
+
+## [v1.2.3] - 2026-01-01
+
+### Fixed
+
+- Old bug.
+
+```
+## [v9.9.9] - not a heading
+```
+
+[v1.2.3]: https://example.com/v1.2.3
+"""
+
+
+class Numbers(unittest.TestCase):
+    def test_table_of_the_plan(self):
+        table = {
+            "breaking": ("v2.0.0", "2.0.0.0", "v0.3.0"), "feature": ("v1.3.0", "1.3.0.0", "v0.3.0"),
+            "fix": ("v1.2.4", "1.2.4.0", "v0.2.4"), "internal": ("v1.2.4", "1.2.3.5", "v0.2.4")}
+        for change, expected in table.items():
+            for text, wanted in zip(("v1.2.3", "1.2.3.4", "v0.2.3"), expected):
+                current = versions.Version(text)
+                self.assertEqual(versions.advance(current, versions.step_for(change, current)).text, wanted, (change, text))
+
+    def test_order(self):
+        texts = ["v0.9.0", "v1.0.0-alpha", "v1.0.0-beta.2", "v1.0.0-beta.10", "v1.0.0-rc.1", "v1.0.0", "v1.9.0", "v1.10.0", "v1.10.0.1"]
+        self.assertEqual(sorted(reversed(texts), key=lambda text: versions.Version(text).key), texts)
+
+    def test_pre_releases(self):
+        for step in versions.STEPS:
+            self.assertEqual(versions.advance(versions.Version("v1.0.0-beta.5"), step).text, "v1.0.0-beta.6")
+        self.assertEqual(versions.advance(versions.Version("1.0.0-rc9"), "patch").text, "1.0.0-rc10")
+        with self.assertRaises(Exception):
+            versions.advance(versions.Version("v1.0.0-beta"), "patch")
+
+    def test_files_keep_their_style(self):
+        package = '{\n  "name": "x",\n  "dependencies": {"y": {"version": "1.2.3"}},\n  "version": "1.2.3"\n}\n'
+        changed = versions.replace_version("package.json", package, "v1.3.0")
+        self.assertEqual(json.loads(changed)["version"], "1.3.0")
+        self.assertEqual(json.loads(changed)["dependencies"]["y"]["version"], "1.2.3")
+        lock = json.dumps({"name": "x", "version": "1.2.3", "packages": {"": {"name": "x", "version": "1.2.3"}, "node_modules/y": {"version": "1.2.3"}}}, indent=2)
+        after = json.loads(versions.replace_version("package-lock.json", lock, "1.3.0"))
+        self.assertEqual((after["version"], after["packages"][""]["version"], after["packages"]["node_modules/y"]["version"]), ("1.3.0", "1.3.0", "1.2.3"))
+        toml = '[tool.x]\nversion = "9.0.0"\n[project]\nname = "x"\nversion = "1.2.3"\n[dependencies]\ny = { version = "1.2.3" }\n'
+        self.assertEqual(versions.replace_version("pyproject.toml", toml, "v1.3.0"), toml.replace('name = "x"\nversion = "1.2.3"', 'name = "x"\nversion = "1.3.0"'))
+        self.assertEqual(versions.replace_version("build.zig.zon", '.{\n    .version = "1.2.3",\n}', "1.3.0"), '.{\n    .version = "1.3.0",\n}')
+
+
+class Notes(unittest.TestCase):
+    def test_invisible_line_does_not_reach_the_changelog(self):
+        parsed = notes.parse(NOTES)
+        self.assertEqual((parsed["bump"], parsed["reason"], parsed["title"]), ("minor", "adds a function", "Unreleased (ungerik/feature)"))
+        text = notes.insert_version(CHANGELOG, "v1.3.0", "2026-12-22", parsed["body"])
+        self.assertNotIn("pr-workflow", text)
+        self.assertLess(text.index("[Unreleased]"), text.index("## [v1.3.0] - 2026-12-22"))
+        self.assertLess(text.index("## [v1.3.0]"), text.index("## [v1.2.3]"))
+        self.assertEqual(notes.section(text, "v1.3.0"), parsed["body"] + "\n")
+        # No other line changes.
+        self.assertEqual(text.replace("## [v1.3.0] - 2026-12-22\n\n" + parsed["body"] + "\n\n", ""), CHANGELOG)
+
+    def test_a_reason_cannot_end_the_comment(self):
+        line = notes.header("minor", "a --> b")
+        self.assertEqual(line.count("-->"), 1)
+        self.assertEqual(notes.parse(line + "\nx")["reason"], "a --> b")
+
+    def test_damaged_line_is_reported(self):
+        self.assertIn("damaged", notes.parse('<!-- pr-workflow: {"bump: } -->\nx')["problem"])
+        self.assertIn("huge", notes.parse('<!-- pr-workflow: {"bump": "huge"} -->\nx')["problem"])
+
+    def test_heading_styles(self):
+        for old, new in (("## [v1.2.3] - 2026-01-01", "## [v1.3.0] - 2026-12-22"), ("## 1.2.3 (2026-01-01)", "## 1.3.0 (2026-12-22)"),
+                         ("# v1.2.3", "# v1.3.0"), ("## [1.2.3] - 2026-01-01", "## [1.3.0] - 2026-12-22"), ("## v1.2.3 – 2026-01-01", "## v1.3.0 – 2026-12-22")):
+            text = notes.insert_version(f"# Changes\n\n{old}\n\n- x\n", "v1.3.0", "2026-12-22", "- new")
+            self.assertIn(f"\n{new}\n\n- new\n\n{old}\n", text)
+
+    def test_a_number_is_never_used_twice(self):
+        with self.assertRaises(Exception):
+            notes.insert_version(CHANGELOG, "v1.2.3", "2026-12-22", "- x")
+
+    def test_new_changelog(self):
+        self.assertEqual(notes.insert_version("", "v0.1.0", "2026-12-22", "- x"), "# Changelog\n\n## [v0.1.0] - 2026-12-22\n\n- x\n")
+        self.assertEqual(notes.insert_unreleased("", "- x"), "# Changelog\n\n## [Unreleased]\n\n- x\n")
+
+    def test_unreleased_notes_join_their_categories(self):
+        first = notes.insert_unreleased(CHANGELOG, "### Added\n\n- One.")
+        second = notes.insert_unreleased(first, "### Fixed\n\n- Bug.\n\n### Added\n\n- Two.")
+        self.assertIn("## [Unreleased]\n\n### Added\n\n- One.\n- Two.\n\n### Fixed\n\n- Bug.\n\n## [v1.2.3]", second)
+        self.assertEqual(second[second.index("## [v1.2.3]"):], CHANGELOG[CHANGELOG.index("## [v1.2.3]"):])
+
+
+class Release(RepositoryTest):
+    def start(self, files=None, tag="v1.2.3"):
+        self.publish_main({"VERSION": "v1.2.3\n", "CHANGELOG.md": CHANGELOG, "a.txt": "1", **(files or {})})
+        if tag:
+            self.git("tag", tag, "main")
+        self.write("a.txt", "2")
+        self.write("_PR7_CHANGELOG.md", NOTES)
+        self.commit("feature")
+
+    def test_the_next_version(self):
+        self.start()
+        self.assertEqual(self.prw("version", "--change", "feature")["next"], "v1.3.0")
+        self.assertEqual(self.prw("version", "--change", "fix", "--", "--bump", "minor")["next"], "v1.3.0")
+        self.assertEqual(self.prw("version", "--change", "fix", "--", "--version", "v1.5.0")["next"], "v1.5.0")
+        self.assertEqual(self.prw("version", "--change", "feature", "--", "--set", "preparePr.bump=smallest")["next"], "v1.2.4")
+        self.assertEqual(self.prw("version", "--pr", "7")["next"], "v1.3.0")  # from the notes file
+        breaking = self.prw("version", "--change", "breaking", "--", "--set", "mergePr.confirmVersion=false")
+        self.assertEqual((breaking["next"], breaking["confirm"]), ("v2.0.0", True))
+        self.assertIn("not higher", self.prw_error("version", "--", "--version", "v1.2.3"))
+        self.assertIn("format", self.prw_error("version", "--", "--version", "1.4.0"))
+
+    def test_a_number_that_is_taken_elsewhere(self):
+        self.start()
+        answer = self.prw("version", "--change", "fix", "--title", "v1.2.4: Something else")
+        self.assertEqual(answer["next"], "v1.2.5")
+        self.assertIn("titles of merged PRs", answer["questions"][0])
+
+    def test_two_prs_never_get_the_same_number(self):
+        self.start()
+        self.assertEqual(self.prw("version", "--change", "fix")["next"], "v1.2.4")
+        self.git("switch", "-q", "main")
+        self.write("VERSION", "v1.2.4\n")
+        self.commit("v1.2.4: other PR")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "feature")
+        self.assertEqual(self.prw("version", "--change", "fix")["next"], "v1.2.5")
+
+    def test_versions_only_from_tags(self):
+        self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "tag"}}', "CHANGELOG.md": CHANGELOG.replace("v1.2.3", "v1.2.4")})
+        self.git("tag", "v1.2.3", "main")
+        self.git("tag", "utils/v7.0.0", "main")  # a submodule's tag is not a version of the repository
+        answer = self.prw("version", "--change", "fix")
+        self.assertEqual((answer["next"], bool(answer["questions"])), ("v1.2.5", True))
+
+    def test_no_versions(self):
+        self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "none"}}'})
+        self.assertIsNone(self.prw("version", "--change", "fix")["next"])
+
+    def test_the_release_commit(self):
+        self.start({"package.json": '{"version": "1.2.3"}\n', "sub/package.json": '{"version": "7.0.0"}\n'})
+        self.write("_PR6_CHANGELOG.md", "other")
+        self.commit()
+        answer = self.prw("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        self.assertEqual(sorted(answer["changed"]), ["CHANGELOG.md", "VERSION", "_PR7_CHANGELOG.md", "package.json"])
+        self.assertTrue(answer["warnings"])
+        self.assertEqual((self.read("VERSION"), self.read("package.json")), ("v1.3.0\n", '{"version": "1.3.0"}\n'))
+        self.assertTrue(self.exists("_PR6_CHANGELOG.md"))
+        commit = self.commit("v1.3.0: Feature")
+        check = self.prw("release", "check", "--pr", "7", "--manifest", "package.json")
+        self.assertEqual((check["unexpected"], check["notesFileDeleted"]), ([], True))
+        self.assertIn("Markdown", self.run_prw("release", "text", "--version", "v1.3.0", "--commit", commit).stdout)
+
+        prepared = self.prw("release", "find", "--pr", "7")["prepared"]
+        self.assertEqual((prepared["commit"], prepared["version"], prepared["isLatest"], prepared["onCurrentTarget"]), (commit, "v1.3.0", True, True))
+        self.assertIsNone(self.prw("release", "find", "--pr", "6")["prepared"])
+
+    def test_an_error_leaves_nothing_half_done(self):
+        self.start({"package.json": '{"version": "1.2.3"}\n'})
+        self.write("CHANGELOG.md", CHANGELOG.replace("v1.2.3", "v1.3.0"))
+        self.commit()
+        self.prw_error("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        self.prw_error("release", "prepare", "--pr", "7", "--version", "v1.4.0", "--date", "today")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_without_a_version_the_notes_go_under_unreleased(self):
+        self.start({".pr-workflow.json": '{"project": {"versionSource": "none"}}'})
+        self.prw("release", "prepare", "--pr", "7")
+        self.assertIn("## [Unreleased]\n\n### Added", self.read("CHANGELOG.md"))
+        self.assertEqual(self.read("VERSION"), "v1.2.3\n")
+        self.assertFalse(self.exists("_PR7_CHANGELOG.md"))
+
+    def test_different_notes_files_need_a_question(self):
+        self.start()
+        self.write("_PR_CHANGELOG.md", "- something else\n")
+        self.assertEqual(self.prw("notes", "read", "--pr", "7")["state"], "both, different")
+        self.assertIn("differ", self.prw_error("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22"))
+
+    def test_unfinished_rename_and_marking(self):
+        self.start()
+        self.git("mv", "_PR7_CHANGELOG.md", "_PR_CHANGELOG.md")
+        self.assertEqual(self.prw("notes", "read", "--pr", "7")["state"], "rename needed")
+        self.prw("notes", "mark", "--bump", "patch", "--reason", "only a fix")
+        self.assertEqual(self.read("_PR_CHANGELOG.md"), re.sub(r"\{.*\}", '{"bump": "patch", "reason": "only a fix"}', NOTES))
+
+    def test_the_merged_result(self):
+        self.start()
+        self.prw("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        tested = self.commit("v1.3.0: Feature")
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--squash", "feature")
+        merged = self.commit("v1.3.0: Feature (#7)")
+        arguments = ("release", "verify", "--pr", "7", "--tested", tested, "--version", "v1.3.0")
+        self.assertTrue(self.prw(*arguments, "--commit", merged)["ok"])
+        self.assertFalse(self.prw(*arguments, "--commit", merged, "--title", "v1.3.0: Other")["ok"])
+        # Another change slipped in at the last second.
+        self.git("reset", "-q", "--hard", "HEAD^")
+        self.write("b.txt", "slipped in")
+        self.commit("other")
+        self.git("merge", "-q", "--squash", "feature")
+        answer = self.prw(*arguments, "--commit", self.commit("v1.3.0: Feature (#7)"))
+        self.assertFalse(answer["ok"])
+        self.assertEqual(answer["differentFiles"], ["b.txt"])
+        # A tag on another commit is never moved.
+        self.git("tag", "v1.3.0", tested)
+        self.assertIn("already exists", " ".join(self.prw(*arguments, "--commit", "HEAD")["problems"]))
+
+
+class GoModules(RepositoryTest):
+    def start(self, major=""):
+        self.publish_main({
+            "go.mod": f"module example.com/repo{major}\n", "root.go": "package repo\n",
+            "utils/go.mod": f"module example.com/repo/utils{major}\n", "utils/u.go": "package utils\n",
+            "cmd/tool/go.mod": f"module example.com/repo/cmd/tool{major}\n", "cmd/tool/main.go": "package main\n",
+            "tools/go.mod": "module example.com/repo/tools\n\ntool golang.org/x/tools/cmd/stringer\n",
+            "x/testdata/go.mod": "module ignored\n", "vendor/y/go.mod": "module ignored\n"})
+
+    def test_one_tag_per_released_module(self):
+        self.start()
+        answer = self.prw("go", "tags", "--version", "v1.2.4")
+        self.assertEqual([item["tag"] for item in answer["tags"]], ["v1.2.4", "cmd/tool/v1.2.4", "utils/v1.2.4"])
+        self.assertEqual([item["folder"] for item in answer["skipped"]], ["tools"])
+        self.assertEqual((answer["problems"], answer["questions"], answer["moreThanThree"]), ([], [], False))
+
+    def test_existing_tags_are_shown(self):
+        self.start()
+        self.git("tag", "utils/v1.2.4")
+        tags = {item["tag"]: item["localCommit"] for item in self.prw("go", "tags", "--version", "v1.2.4")["tags"]}
+        self.assertEqual(tags, {"v1.2.4": None, "cmd/tool/v1.2.4": None, "utils/v1.2.4": self.git("rev-parse", "HEAD")})
+
+    def test_major_versions_must_fit_the_module_path(self):
+        self.start()
+        self.assertEqual(len(self.prw("go", "tags", "--version", "v2.0.0")["problems"]), 3)
+        self.assertIn("vMAJOR", self.prw_error("go", "tags", "--version", "1.2.4"))
+
+    def test_the_suffix_never_becomes_part_of_the_tag(self):
+        from prw_lib.golang import tag_prefix
+        for module, folder, prefix in (("example.com/repo/v2", ".", ""), ("example.com/repo/v2", "v2", ""), ("example.com/repo/utils/v2", "utils", "utils/"),
+                                       ("example.com/repo/utils/v2", "utils/v2", "utils/"), ("example.com/repo/cmd/tool", "cmd/tool", "cmd/tool/")):
+            self.assertEqual(tag_prefix(module, folder), prefix)
+        self.start("/v2")
+        answer = self.prw("go", "tags", "--version", "v2.0.0")
+        self.assertEqual(([item["tag"] for item in answer["tags"]], answer["problems"]), (["v2.0.0", "cmd/tool/v2.0.0", "utils/v2.0.0"], []))
+
+    def test_a_module_missing_in_the_workspace_is_a_question(self):
+        self.start()
+        self.write("go.work", "go 1.21\n\nuse (\n\t.\n\t./utils // main one\n)\n")
+        self.git("add", "-A")
+        answer = self.prw("go", "tags", "--version", "v1.2.4")
+        self.assertEqual(len(answer["questions"]), 1)
+        self.assertIn("cmd/tool/v1.2.4", [item["tag"] for item in self.prw("go", "tags", "--version", "v1.2.4", "--include", "cmd/tool")["tags"]])
+
+
+if __name__ == "__main__":
+    unittest.main()
