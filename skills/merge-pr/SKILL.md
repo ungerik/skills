@@ -98,7 +98,7 @@ Leave out `--own-pr` unless the PR is the user's and in this repository. The pro
 
 Make one separate commit of exactly these files. The title is the PR's title with the version, such as `v1.3.0: Serve Markdown documents`, unless the repository's history shows another style. Check it with `prw release check --pr 123 [--manifest <file> …]`: files in `unexpected` can come only from `prepareCommand`.
 
-Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Update title and description with the version. If more than facts such as the version, commits or check results must change, "Who writes" in [references/documentation.md](references/documentation.md) counts, stage `release`, with `--commit HEAD`, because no file may change after this push.
+Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Update title and description with the version. If more than factual fields (version, commits, check results) need updating, follow "Who writes" in [references/documentation.md](references/documentation.md) at stage `release` with `--commit HEAD`, so no local files change after the push.
 
 **Name every file this run changed.** List them after each push, and at the latest before the merge, because afterwards the comparison is no longer possible:
 

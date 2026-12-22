@@ -288,8 +288,8 @@ A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed val
 | `project.prepareCommand` | `null` | Used by `merge-pr`: runs after the new version is written, as the last edit before the release commit. |
 | `project.tagCommand` | `null` | Used by `merge-pr`: the repository's own tag or release script, instead of the built-in steps. |
 | `documentation.level` | `"full"` | `"full"`, or `"essential"` for only the notes, title and description. |
-| `documentation.models` | Gemini 4 Neon in Antigravity, then Astra 6.3 in Codex | Who writes, see [Who writes](#who-writes). A list of `harness` (`"antigravity"`, `"codex"` or `"claude"`), `model` and optionally `effort`. An empty list means the current model. |
-| `documentation.timeoutMinutes` | `30` | Time for each of these models. |
+| `documentation.models` | Gemini 4 Neon (`high` effort) in Antigravity, then Astra 6.3 in Codex | Who writes, see [Who writes](#who-writes). A list of `harness` (`"antigravity"`, `"codex"` or `"claude"`), `model`, and optionally `effort` (`null` uses the program's default). An empty list means the current model. |
+| `documentation.timeoutMinutes` | `30` | Time limit per model, in minutes. |
 
 ### Review settings
 
@@ -434,7 +434,7 @@ These are normal chat messages while working. They are not written to files, PRs
 | Matt Pocock's `code-review` skill | `reviews.standards`, `reviews.spec` | As above. |
 | Claude Code, installed and logged in | `/code-review` and `/security-review` from **every** harness, and the adversarial review from Codex and Antigravity | As above. |
 | Codex CLI, installed and logged in | the adversarial review from Claude Code | As above. |
-| The programs in `documentation.models`, by default Antigravity's `agy` and Codex | writing the documentation | The next model in the list writes, at last the current one. |
+| The programs in `documentation.models`, by default Antigravity's `agy` and Codex | writing the documentation | The next model in the list writes, or finally the current model. |
 | Access to GitHub Copilot code review | only if `reviews.copilot.request` is on | As above. |
 | The project's own commands | checks, `prepareCommand`, `tagCommand` | The step fails and is reported. |
 
@@ -933,13 +933,15 @@ Called directly, it describes in the PR only what is already pushed. If its own 
 
 ### Who writes
 
-Models differ in how clearly they write. `documentation.models` therefore names who writes documentation, release notes, title and description, whatever harness runs the skill:
+Models differ in how clearly they write. `documentation.models` names who writes documentation, release notes, title and description, whatever harness runs the skill (including quick mode, at level `essential`):
 
-1. If the current model is in the list, it writes.
-2. Otherwise the first model of the list that is available and has usage left. The program `prw document` starts it, and goes on to the next one if a program is missing, not logged in, has no usage left, fails, times out or gives no answer. Antigravity tells its remaining usage in advance. Codex and Claude Code only tell when they refuse to work.
-3. If none of them can write, the current model does, and the report says so.
+1. If `documentation.models` is empty, or the current model is in the list, the current model writes.
+2. Otherwise, `prw document` tries the listed models in order and uses the first one that is available and has usage left. It moves on to the next model if a program is missing, not logged in, out of usage, fails, times out or gives no answer. Antigravity reports its remaining usage in advance; Codex and Claude Code only report it when they refuse.
+3. If none of them can write, the current model writes, and the report names who wrote and which preferred models could not.
 
-The writer can edit files, but not commit or push. The calling agent checks its text against the code, and does everything on GitHub. The writer must not run configuration of the repository, because a PR could bring its own commands: Codex and Claude Code ignore it. Antigravity has no option for that, so it is not started in a repository with hooks, plugins or MCP servers for it (`.agents/hooks.json` and the like).
+The writer can edit files, but not commit or push. With `--commit <commit>`, `prw document` runs the writer in a temporary copy of that commit and returns its file edits as a proposal without touching the current checkout (used by `document-pr` when another branch is checked out, and by `merge-pr` after the final push). The calling agent checks the writer's text against the code and handles all GitHub actions.
+
+The writer must not run repository configuration, because a PR could bring its own commands or modify scripts run by hooks. Codex and Claude Code ignore repository configuration when present. Antigravity has no option to ignore it, so it is not started in any repository containing hooks, plugins or MCP servers for it (such as `.agents/hooks.json`), even if Git ignores those files.
 
 ### Documentation
 
@@ -1520,7 +1522,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | Antigravity has no usage left. | Codex writes. The report names both, and the reason. |
 | Neither Antigravity nor Codex can write. | The current model writes, and the report says so. |
 | The skill runs in Codex with Astra 6.3. | It writes itself and starts no other model. |
-| The PR adds `.agents/hooks.json`. | Antigravity is not started. The next model writes. |
+| The repository has `.agents/hooks.json` (even if ignored by Git). | Antigravity is not started. The next model writes. |
 | `document-pr` is not installed separately. | `prepare-pr` and `merge-pr` work as described. |
 | Someone wrote their own text in the description and checked boxes. | All of it is kept after an update. |
 | A PR solves half of an issue. | "Related to #45", not "Closes #45". |

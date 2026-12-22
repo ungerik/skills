@@ -8,7 +8,8 @@ in your agent, one command at a time. In Codex replace `/` at the start with
 ## Publish a draft or update a PR
 
 1. Open the branch containing your change. Check the planned target, commits,
-   checks and reviewers before sending code to any review provider.
+   checks, reviewers and [documentation writers](settings.md#documentation-and-preparation)
+   before sending code to any AI provider.
 
    ```text
    /prepare-pr --draft --dry-run
@@ -62,8 +63,12 @@ Use `--dry-run` for a preview.
    but describe only pushed work. When ready, run `/prepare-pr` to include
    the local edits and refresh the description.
 
-If another branch is checked out, the skill can update GitHub and propose
-file edits. Run it in the PR's checkout to get those edits locally.
+Writing uses the first available model in
+[`documentation.models`](settings.md#documentation-and-preparation) (which
+sends the change to its AI provider) and falls back to the current model.
+If another branch is checked out, the writer runs in a temporary copy of the
+PR's commit, so your working tree stays untouched and file changes come back
+as a proposal. Run the skill in the PR's checkout to get those edits locally.
 
 ## Merge and tag without publishing a GitHub release
 
@@ -112,6 +117,10 @@ against GitHub before confirming further work.
 - **A reviewer is missing.** Run `/prepare-pr --doctor`. Start a fresh session
   for an installed but unloaded skill. Use `/prepare-pr --install` for missing
   dependencies. If no code review succeeds, preparation asks how to proceed.
+- **A documentation writer was skipped.** Run `/prepare-pr --doctor` to see
+  whether a tool is missing, not logged in, out of usage, or blocked by
+  repository configuration such as `.agents/hooks.json`. Change the order or
+  set `[]` in [`documentation.models`](settings.md#documentation-and-preparation).
 - **A new setting seems ignored.** Run `/prepare-pr --config` and check its
   source. Preview a proposed value with [a one-run override](settings.md#precedence-and-scope).
 - **A required check is pending.** Wait for that check on the latest commit.

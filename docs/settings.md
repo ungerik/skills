@@ -112,13 +112,48 @@ It performs no shell expansion. File patterns start at the repository root.
 
 ## Documentation and preparation
 
+Configured documentation writers send your change to their AI providers
+(by default Google and OpenAI). Set `documentation.models` to `[]` to keep
+writing on the current model.
+
 | Key | Default | Accepted values and effect |
 | --- | --- | --- |
 | `documentation.level` | `"full"` | `full` includes the documentation audit. `essential` covers notes, title and description. |
+| `documentation.models` | Gemini 4 Neon (`high` effort) in Antigravity, then Astra 6.3 in Codex | Ordered array of writer objects. Each requires `harness` (`antigravity`, `codex` or `claude`) and a nonempty `model` name, and accepts optional `effort` (string or `null` for the program's default). Empty array `[]` always uses the current model. |
+| `documentation.timeoutMinutes` | `30` | Number at least 1. Time limit per model attempt. |
 | `preparePr.rebase` | `true` | Boolean. Rebase before checking the branch. |
 | `preparePr.bump` | `"auto"` | Choose by [change type](release-notes.md#choosing-the-number), use `smallest`, or choose `major`, `minor`, `patch` or `micro`. |
 | `preparePr.draft` | `false` | Boolean. Create new PRs as drafts. |
 | `preparePr.watch` | `false` | Boolean. Wait for CI and feedback after publishing. |
+
+If the skill is already running on a listed model, that model writes
+directly. Otherwise the skills try `documentation.models` in order and use
+the first model that is available and has remaining usage, moving on if a
+program is missing, not logged in, out of usage, fails, times out or gives
+no answer. Antigravity reports remaining usage in advance; Codex and Claude
+Code report it only when they refuse. Antigravity is skipped in any
+repository containing hooks, plugins or MCP servers for it (such as
+`.agents/hooks.json`), even if Git ignores them, because it would run them
+without asking. If none can write, the current model writes. This applies
+in quick mode too (at level `essential`), and the final report names who
+wrote and which preferred models could not.
+
+This example shows the default writer order:
+
+```json
+{
+  "documentation": {
+    "models": [
+      { "harness": "antigravity", "model": "gemini-4-neon", "effort": "high" },
+      { "harness": "codex", "model": "gpt-6.3-astra" }
+    ],
+    "timeoutMinutes": 30
+  }
+}
+```
+
+See the [documentation rules](../shared/references/documentation.md) for
+how writers run and return proposals when another branch is checked out.
 
 ## Reviewers
 

@@ -57,15 +57,15 @@ It shows which tools, logins and review skills are missing, offers to install th
 - a second look by Codex or Claude Code that tries to break risky changes
 - optionally, security reviews and GitHub Copilot
 
-Documentation, release notes, and the PR's title and description are written by the first of these models that is available and has usage left:
+Documentation, release notes, and the PR's title and description are written by the first available model with remaining usage:
 
-1. Gemini 4 Neon, in Antigravity (`agy`)
-2. Astra 6.3, in Codex
-3. the model that runs the skill
+1. Gemini 4 Neon in Antigravity (`agy`)
+2. Astra 6.3 in Codex
+3. the model running the skill
 
-If the skill already runs on one of the first two, that one writes. The setting `documentation.models` changes the list, see [Settings](#settings).
+If the skill is already running on one of the first two, that model writes directly. Change the list with `documentation.models`; see [Settings](#settings).
 
-**Reviewers and these writers send your code to their AI providers.** `--doctor` shows which ones are in use, and each can be turned off in the settings.
+**Reviewers and documentation writers send your code to their AI providers.** `--doctor` shows which ones are active, and each can be turned off in the settings.
 
 ## Use
 
@@ -103,7 +103,7 @@ The skills work without a settings file. To change defaults, put a `.pr-workflow
 }
 ```
 
-To choose who writes the documentation, list the models in the order you prefer. `harness` is the program that runs the model: `antigravity`, `codex` or `claude`. `model` is the name this program uses, such as those `agy models` prints. This is the default:
+To choose who writes documentation, list models in order of preference. Each entry names a `harness` (`antigravity`, `codex`, or `claude`), a `model` name used by that program (such as those `agy models` prints), and an optional `effort`. This is the default:
 
 ```json
 {
@@ -116,7 +116,7 @@ To choose who writes the documentation, list the models in the order you prefer.
 }
 ```
 
-With an empty list, the model that runs the skill always writes.
+An empty list makes the model running the skill always write. See [all documentation settings](docs/settings.md#documentation-and-preparation).
 
 [`schema/pr-workflow.schema.json`](schema/pr-workflow.schema.json) lists all settings with their defaults.
 
