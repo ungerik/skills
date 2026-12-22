@@ -46,6 +46,7 @@ Design for review · No implementation yet
 /prepare-pr --install
 /merge-pr 123 --dry-run
 /prepare-pr --config
+/document-pr --help
 ```
 
 The slash is the Claude Code spelling. In Codex, skills are called with `$prepare-pr`.
@@ -54,6 +55,7 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prepar
 
 | Flag | Meaning |
 | --- | --- |
+| `--help` | Print the usage of this skill and end, see [below](#what---help-does). Wins over all other flags. |
 | `--install` | Start the [installation wizard](#installation). |
 | `--doctor` | Check tools, logins, skills, settings and GitHub access. Report what works, what is missing and how to fix it. Changes nothing. |
 | `--config` | Show every effective setting, its value and where it comes from. Changes nothing. |
@@ -85,13 +87,163 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prepar
 | | `--coverage-min`, `--coverage-target` | `project.coverageMinimum`, `project.coverageTarget` |
 | | `--assume-relevant` | `project.assumeRelevant` |
 
-An unknown flag is an error that names the closest known one. A direct request in words, such as "also run the security review", counts like the flag.
+An unknown flag is an error that names the closest known one, unless `--help` is given too. A direct request in words, such as "also run the security review", counts like the flag.
+
+### What `--help` does
+
+`--help` prints the usage text of the called skill and ends. It is the first thing a skill looks at, before anything else in these instructions:
+
+- **It wins over everything.** If `--help` is one of the arguments, in any position, all others are ignored, even `--force`, `--install`, unknown flags, invalid values and PR numbers.
+- **It does nothing else.** No check of the repository, settings, tools or logins, no network access, no question, no file written, no other skill or program started. It therefore works outside a repository, offline, and with a broken settings file. The only thing read is the text itself, from `usage.txt` in the skill's own folder.
+- **Only the text is printed,** unchanged and in a code block, without progress messages, a report or an offer to start.
+
+The text has the same parts in each skill: purpose, syntax, flags with defaults, examples, and what a normal run changes. The defaults are the built-in ones, because settings are not read. The text says so and points to `--config`.
+
+**Keeping it correct:** flags, their defaults and descriptions are defined once, in `shared/commands.json`. The helper program reads flags according to this file, and a script generates the three `usage.txt` files from it. A test fails if a `usage.txt` is out of date, or if a default differs from the JSON Schema.
+
+`/prepare-pr --help` prints:
+
+```text
+prepare-pr - bring the work on your branch up to date, test, review and fix it,
+and publish it as a pull request with release notes.
+
+Usage:
+  /prepare-pr [flags]            (in Codex: $prepare-pr [flags])
+
+Flags:
+  --base <branch>                Target branch. Default: the target of the existing PR,
+                                 else the repository's default branch.
+  --quick                        Emergency mode: required checks and one short review,
+                                 then publish. Default: off.
+  --[no-]rebase                  Rebase onto the target first. Default: on.
+  --draft                        Open a new PR as a draft. Default: off.
+  --watch                        Stay for CI and feedback after publishing. Default: off.
+  --bump <step>                  major, minor, patch or micro. Default: from the change.
+  --version <number>             Exact version for this PR. Not together with --bump.
+  --[no-]fix                     Fix verified findings without asking. Default: on.
+  --retest                       Ignore earlier check results. Default: off.
+  --security                     Also run the security reviews. Default: off.
+  --adversarial <reviewer>       Run this review now: auto, codex or claude.
+                                 Default: only for risky changes.
+  --copilot                      Request a GitHub Copilot review. Default: off.
+  --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
+  --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.
+  --coverage-target <percent>    List what is not covered below this. Default: 75.
+  --assume-relevant              Do not ask whether outdated work should continue.
+                                 Default: off.
+
+Flags of all three skills:
+  --help                         Print this text and end.
+  --install                      Start the installation wizard.
+  --doctor                       Check tools, logins, skills, settings and access.
+  --config                       Show every setting, its value and its source.
+  --dry-run                      Show what a real run would do. Changes nothing.
+  --verbose                      Explain progress in more detail. Default: off.
+  --set <setting>=<value>        Set any setting for this run. Can be repeated.
+
+Defaults are the built-in ones. Your settings can change them: see --config.
+
+Examples:
+  /prepare-pr
+  /prepare-pr --quick
+  /prepare-pr --base main --bump minor --security --watch
+  /prepare-pr --no-fix --verbose
+
+A normal run can:
+  - rebase, rename and commit to your branch, and edit files to fix findings
+  - run the project's checks, and send the code to the reviewers' AI providers
+  - push the branch, create or update the PR, answer Copilot comments
+  - save your answers in .pr-workflow.json
+It never merges, tags, releases or changes the version number.
+```
+
+`/document-pr --help` prints:
+
+```text
+document-pr - keep documentation, release notes, and the title and description
+of a pull request correct.
+
+Usage:
+  /document-pr [<number>|<url>] [flags]     (in Codex: $document-pr ...)
+
+  <number>|<url>                 The PR. Default: the PR of the current branch,
+                                 if there is one.
+
+Flags:
+  --level <level>                full: also check and update the documentation.
+                                 essential: only notes, title and description.
+                                 Default: full.
+
+Flags of all three skills:
+  (the same list as in prepare-pr)
+
+Defaults are the built-in ones. Your settings can change them: see --config.
+
+Examples:
+  /document-pr
+  /document-pr 123 --level essential
+  /document-pr 123 --dry-run
+
+A normal run can:
+  - edit documentation and the release notes file, and leave them uncommitted
+  - update the title and description of an existing PR on GitHub
+  - save your answers in .pr-workflow.json
+It never commits, pushes, creates or merges PRs, tags or releases.
+```
+
+`/merge-pr --help` prints:
+
+```text
+merge-pr - bring an existing pull request up to date, give it its version number,
+wait for CI, merge it, check the result, and tag and release it if you want.
+
+Usage:
+  /merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)
+
+  <number>|<url>                 The PR. Default: the only open PR of the current branch.
+
+Flags:
+  --force                        Do not wait for optional checks that are still running.
+                                 Never bypasses required ones. Default: off.
+  --method <method>              squash, merge or rebase. Default: squash.
+  --tag <when>                   ask, always or never. Default: ask.
+  --release <when>               ask, always or never. Default: ask.
+  --[no-]delete-branch           Delete the PR's branch on GitHub after merging.
+                                 Default: what the repository setting on GitHub does.
+  (then --bump, --version, --[no-]fix, --retest, --security, --adversarial, --copilot,
+  --review-time, --coverage-min, --coverage-target and --assume-relevant,
+  as in prepare-pr)
+
+Flags of all three skills:
+  (the same list as in prepare-pr)
+
+Defaults are the built-in ones. Your settings can change them: see --config.
+Merge settings that are missing in the repository file are asked about.
+
+Examples:
+  /merge-pr 123
+  /merge-pr 123 --method squash --tag always --release ask
+  /merge-pr 123 --force
+  /merge-pr 123 --dry-run
+
+A normal run can:
+  - rebase and push the PR's branch, fix failures, and answer Copilot comments
+  - run the project's checks, and have its own larger changes reviewed, which sends
+    code to the reviewers' AI providers
+  - commit the version number and the changelog entry
+  - merge the PR, and delete its branch on GitHub
+  - push tags and publish a GitHub release, if you agree or your settings say so
+  - save your answers in .pr-workflow.json
+It asks about everything that is still open before it merges.
+```
+
+The lines in parentheses that refer to `prepare-pr` only shorten this plan. The printed texts contain those flags in full.
 
 ### What `--dry-run` does
 
 It reads everything a real run reads, including fetching from GitHub, and then prints: the situation, the relevant-work check, planned commits, whether a rebase would conflict (`git merge-tree`), branch name, checks to run or reuse with reasons, reviewers and commands, the version candidate, planned writes to GitHub, and the questions it would ask. It does not run project commands or reviewers, because those can have side effects and cost money. It writes nothing to the working tree, to GitHub or to the record of results.
 
-`--doctor`, `--config` and `--dry-run` finish without asking anything.
+`--help`, `--doctor`, `--config` and `--dry-run` finish without asking anything.
 
 ## Settings
 
@@ -284,7 +436,7 @@ These were only **examples to learn from**. The skills never call them and do no
 
 ### How the check works
 
-Each run starts with a quick check of only what this run will use. It does not install anything and asks nothing by default.
+Each run, except with [`--help`](#what---help-does), starts with a quick check of only what this run will use. It does not install anything and asks nothing by default.
 
 1. **Skills loaded in this session.** The harness's own list decides whether a skill can be called.
 2. **Skills on disk.** If one is not loaded, look in the folders and plugins below. "Installed but not loaded" needs only a new session, and the message says so.
@@ -1206,30 +1358,34 @@ Running the same command again is always the way to continue.
 skills/
   prepare-pr/
     SKILL.md        steps and decisions
+    usage.txt       what --help prints, generated
     references/     details, read when needed
     scripts/        helper program
   document-pr/
     SKILL.md
+    usage.txt
     references/
     scripts/
   merge-pr/
     SKILL.md
+    usage.txt
     references/
     scripts/
 shared/             source of everything that more than one skill needs
+  commands.json     all flags with defaults and descriptions
 schema/
   pr-workflow.schema.json
 tests/
 ```
 
 - **Each skill folder is complete.** `prepare-pr` and `merge-pr` contain a copy of the documentation instructions, so they work without `document-pr` being installed. Shared files are copied from `shared/` by a script, and a test fails if the copies differ.
-- **`SKILL.md` stays short:** the steps, decisions and safety rules. Details such as calling reviewers, Copilot, versions and settings are in `references/` and are read when that step comes.
+- **`SKILL.md` stays short:** first the rule for [`--help`](#what---help-does), then the steps, decisions and safety rules. Details such as calling reviewers, Copilot, versions and settings are in `references/` and are read when that step comes.
 - **The helper program does what must be exact:** reading, merging and explaining settings, checking them against the schema, finding and identifying skills, measuring inputs and keeping the record of results, calculating versions, reading the notes file, inserting the changelog entry, and listing Go modules and tags. It uses only the Python 3 standard library, prints JSON, and never writes to GitHub.
 - **The agent does what needs judgment:** whether work is outdated, conflicts, notes, checking findings, fixes, questions, and all writes to GitHub.
 - `--install` copies the skills to `.claude/skills` for Claude Code and `.agents/skills` for Codex and Antigravity, or to your personal folders.
 - The descriptions in `SKILL.md` make sure that the skills start only on request. "Prepare a PR" must not start `merge-pr`.
 
-**Order of building:** settings, schema and `--config` first. Then finding dependencies and `--doctor`. Then checks and the record of results, `document-pr`, `prepare-pr`, `merge-pr`, and `--install` last. Each part gets its acceptance scenarios before the next one starts.
+**Order of building:** flags with `--help`, settings, schema and `--config` first. Then finding dependencies and `--doctor`. Then checks and the record of results, `document-pr`, `prepare-pr`, `merge-pr`, and `--install` last. Each part gets its acceptance scenarios before the next one starts.
 
 ## Acceptance scenarios
 
@@ -1240,6 +1396,10 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | Situation | Expected result |
 | --- | --- |
 | Home file turns fixes on and selects squash. Repository file turns fixes off and has no merge method. | No automatic edits. `merge-pr` asks about the method and recommends squash. Saving adds only that setting. |
+| `--help` for each of the three skills. | The skill's own usage text: purpose, syntax, all of its flags with defaults, examples, and what a normal run changes. Nothing before or after it. |
+| `--help` together with `--force`, `--install`, a PR number, an unknown flag or an invalid value, in any order. | Only the usage text. No error, and nothing else happens. |
+| `--help` outside a repository, offline, without `gh`, without a login, or with a broken `.pr-workflow.json`. | The same text. No program is started, nothing is asked, and no file or record is written. |
+| A flag or default is changed in `shared/commands.json`, but the usage texts are not generated again. | A test fails and names the skill. |
 | `--config` with values from all four sources. | Each value is shown with the right source. Nothing is changed. |
 | A setting is misspelled or has the wrong type. | The run stops and names file, key and closest known key. |
 | `--dry-run` for a change that would need a rebase, reviews and a new PR. | A complete plan. No file, branch, PR, comment or record is changed, and no reviewer or project command runs. |
