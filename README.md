@@ -8,7 +8,16 @@ This is Erik’s collection of reusable skills for AI coding agents. They work i
 | [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other two skills include these steps, and it also works alone. |
 | [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want. At the end, it names every file it changed. |
 
-They support GitHub only. [PLAN.md](PLAN.md) describes the complete behavior and the reasons for it.
+They support GitHub only. You can install and run each skill on its own.
+
+## Documentation
+
+- [Preview your first draft PR](docs/first-preview.md) without publishing it or running reviewers.
+- [Publish, document or merge a PR](docs/how-to.md) and resume an interrupted run.
+- Look up [commands and flags](docs/commands.md) or [settings and custom checks](docs/settings.md).
+- Learn [why the version waits until merge](docs/release-notes.md) and where each PR's notes go.
+
+[PLAN.md](PLAN.md) describes the full design.
 
 ## Install
 
@@ -56,7 +65,7 @@ In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such 
 ```text
 /prepare-pr                       test, review, fix and publish the current branch
 /prepare-pr --quick               publish as soon as possible, with only the essential checks
-/document-pr                      update documentation and release notes only
+/document-pr                      edit docs and notes locally and update an existing PR's title and description
 /merge-pr 123                     version, merge and check PR #123, then ask about tag and release
 /merge-pr 123 --tag always --release never
 ```
@@ -66,7 +75,7 @@ These flags work with all three skills:
 | Flag | Effect |
 | --- | --- |
 | `--help` | Print all flags with their defaults, and what a normal run can change. |
-| `--dry-run` | Show what a real run would do. Changes nothing. |
+| `--dry-run` | Fetch Git data and preview the work without editing files, running reviewers or writing to GitHub. |
 | `--config` | Show every setting, its value and where it comes from. |
 | `--doctor` | Check tools, logins, skills, settings and access. |
 | `--install` | Start the installation wizard. |
@@ -87,13 +96,14 @@ The skills work without a settings file. To change defaults, put a `.pr-workflow
 
 [`schema/pr-workflow.schema.json`](schema/pr-workflow.schema.json) lists all settings with their defaults.
 
-A PR cannot give itself permissions: the repository's file is always read from the PR's target branch. If the PR's branch changes the file, the skills tell you prominently that these changes are not in effect yet.
+A PR cannot give itself permissions. The skills read repository settings from the target branch and warn about changes proposed on the PR branch. On your own branch, they can reuse [saved answers about the version source and changelog](docs/settings.md#precedence-and-scope).
 
 ## Develop
 
 | Folder | Content |
 | --- | --- |
 | `skills/` | The finished skills. In each, only `SKILL.md` is written by hand. |
+| `docs/` | Guides and reference material for people using the skills. |
 | `shared/` | Source of everything the skills share: instructions, flags and their help texts, and a small Python helper program that only reads from GitHub. |
 | `schema/` | The settings and their defaults. |
 | `tools/`, `tests/` | The build script and the tests. |
