@@ -12,6 +12,11 @@ MANIFESTS = ("package.json", "package-lock.json", "pyproject.toml", "Cargo.toml"
              "marketplace.json", "composer.json", "manifest.json", "galaxy.yml", "Chart.yaml", "pubspec.yaml")
 
 
+def _text_and_number(part):
+    text, number = re.fullmatch(r"(.*?)(\d*)", part).groups()
+    return text, int(number) if number else -1
+
+
 class Version:
     def __init__(self, text):
         text = text.strip()
@@ -24,8 +29,9 @@ class Version:
 
     @property
     def key(self):
-        # A pre-release is lower than its release. Numeric parts are lower than text parts.
-        parts = tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in self.pre.split(".")) if self.pre else ()
+        # A pre-release is lower than its release. Numeric parts are lower than text parts. Unlike in SemVer,
+        # rc9 is lower than rc10, because `advance` counts like that.
+        parts = tuple((0, int(part), "") if part.isdigit() else (1, *_text_and_number(part)) for part in self.pre.split(".")) if self.pre else ()
         return (*(self.numbers + [0])[:4], 0 if self.pre else 1, parts)
 
     @property
@@ -64,6 +70,33 @@ def advance(current, step):
 
 # --- Files that contain a version ---
 
+def _json_field(text, *path):
+    """Locate a member of an already validated JSON object without reformatting it."""
+    decoder = json.JSONDecoder()
+    whitespace, separator = re.compile(r"\s*"), re.compile(r"\s*:\s*")
+    pos = 0
+    for name in path:
+        pos = whitespace.match(text, pos).end()
+        if text[pos] != "{":
+            return None
+        pos += 1
+        while True:
+            pos = whitespace.match(text, pos).end()
+            if text[pos] == "}":
+                return None
+            key, pos = decoder.raw_decode(text, pos)
+            pos = separator.match(text, pos).end()
+            if key == name:
+                break
+            _, pos = decoder.raw_decode(text, pos)
+            pos = whitespace.match(text, pos).end()
+            if text[pos] != ",":
+                return None
+            pos += 1
+    value, end = decoder.raw_decode(text, pos)
+    return (pos + 1, end - 1) if isinstance(value, str) else None
+
+
 def _field(path, text):
     """(start, end) of every place of the file's own version."""
     name = os.path.basename(path)
@@ -74,17 +107,11 @@ def _field(path, text):
             return []
         if not isinstance(data, dict) or not isinstance(data.get("version"), str):
             return []
-        value = re.escape(json.dumps(data["version"])[1:-1])
-        spots = [match.span(1) for match in re.finditer(rf'"version"\s*:\s*"({value})"', text)]
-        # Take the shallowest one, and in package-lock.json also the entry of the root package.
-        def depth(position):
-            before = re.sub(r'"(?:\\.|[^"\\])*"', "", text[:position].rsplit('"version"', 1)[0])
-            return before.count("{") + before.count("[") - before.count("}") - before.count("]")
-        own = [span for span in spots if depth(span[0]) == 1]
+        own = [_json_field(text, "version")]
         if name == "package-lock.json":
-            root = re.search(r'"packages"\s*:\s*\{\s*""\s*:\s*\{', text)
-            nested = [span for span in spots if root and span[0] > root.end() and depth(span[0]) == 3]
-            own += nested[:1]
+            nested = _json_field(text, "packages", "", "version")
+            if nested:
+                own.append(nested)
         return own
     if name.endswith(".toml"):
         for section in re.finditer(r"^\[([^\]\n]+)\][^\n]*\n(.*?)(?=^\[|\Z)", text, re.M | re.S):

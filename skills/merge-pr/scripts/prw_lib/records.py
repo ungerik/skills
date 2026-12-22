@@ -135,11 +135,11 @@ def tool_version(root, argv, snapshot):
 
 
 def environment(step, snapshot):
-    """(hash, session_only). Values that could be secret are never read into the hash."""
+    """(hash, unknown). Values that could be secret are never read into the hash."""
     names = set(step["env"])
     for language in languages(snapshot):
         names.update(TOOL_VARIABLES[language])
-    items, session_only = [], False
+    items, unknown = [], False
     for name in sorted(names):
         if name not in os.environ:
             items.append((name, "unset"))
@@ -147,8 +147,8 @@ def environment(step, snapshot):
             items.append((name, "sha256:" + hashlib.sha256(os.environ[name].encode()).hexdigest()))
         else:
             items.append((name, "set"))
-            session_only = True
-    return _digest(items), session_only
+            unknown = True
+    return _digest(items), unknown
 
 
 def measure(root, step, snapshot=None):
@@ -163,7 +163,7 @@ def measure(root, step, snapshot=None):
             groups["configuration"].append((path, value))
         elif patterns is None or matches_any(path, patterns):
             groups["sources"].append((path, value))
-    environment_hash, session_only = environment(step, snapshot)
+    environment_hash, unknown = environment(step, snapshot)
     inputs = {name: _digest(items) for name, items in groups.items()}
     inputs["environment"] = environment_hash
     outputs = None
@@ -171,7 +171,7 @@ def measure(root, step, snapshot=None):
         writes = [glob_regex(item) for item in step["writes"]]
         outputs = _digest((path, value) for path, value in snapshot.items() if matches_any(path, writes))
     return {"inputs": inputs, "outputs": outputs, "tool": tool_version(root, step["run"], snapshot),
-            "sessionOnly": session_only or bool(step["external"])}
+            "unknownEnvironment": unknown, "sessionOnly": unknown or bool(step["external"])}
 
 
 def changed(before, after):

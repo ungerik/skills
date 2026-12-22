@@ -16,6 +16,18 @@ SKILLS = ("prepare-pr", "document-pr", "merge-pr")
 
 
 class GeneratedFiles(unittest.TestCase):
+    def test_t3_handoff_in_each_installed_copy(self):
+        # T3 tools are called by the agent. Check the instructions shipped to it.
+        for skill in SKILLS:
+            with open(os.path.join(ROOT, "skills", skill, "references", "t3-code.md"), encoding="utf-8") as file:
+                guide = file.read()
+            self.assertIn("`watch_pull_request`, then end the turn", guide)
+            self.assertIn('the current state again', guide)
+            self.assertIn('Do not register it twice', guide)
+            self.assertIn('before asking a question', guide.split('`unwatch_pull_request`')[1])
+            self.assertIn('`until: "checks"`', guide)
+            self.assertIn('`until: "merged"`', guide)
+
     def test_every_skill_folder_is_up_to_date(self):
         self.assertEqual(build.differences(), [], "Run tools/build.py")
 
@@ -175,6 +187,16 @@ class Settings(RepositoryTest):
         self.assertEqual(own["values"]["mergePr"]["tag"], "ask")
         question = next(item for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"] if item["setting"] == "mergePr.tag")
         self.assertEqual(question["recommended"], "always")
+
+    def test_a_branch_that_is_only_behind_changes_no_settings(self):
+        self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "tag"}}'})
+        self.git("switch", "-q", "main")
+        self.write(".pr-workflow.json", '{"project": {"versionSource": "VERSION"}}')
+        self.commit()
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "feature")
+        shown = self.prw("settings", "show", "--own-pr")
+        self.assertEqual((shown["values"]["project"]["versionSource"], shown["branchWarning"], shown["proposalsFromBranch"]), ("VERSION", None, {}))
 
     def test_no_warning_without_a_change_and_a_broken_branch_file_does_not_stop(self):
         self.publish_main({".pr-workflow.json": '{"verbose": true}'})

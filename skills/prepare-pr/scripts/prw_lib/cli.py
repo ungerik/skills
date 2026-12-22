@@ -95,8 +95,8 @@ def cmd_save(options):
 
 
 def cmd_dependencies(options):
-    _, loaded = _context(options)
-    return doctor.dependencies(_harness(options), loaded["values"], loaded["root"], _loaded(options), not options.no_github)
+    parsed, loaded = _context(options)
+    return doctor.dependencies(_harness(options), loaded["values"], loaded["root"], _loaded(options), not options.no_github, parsed)
 
 
 def cmd_doctor(options):
@@ -137,11 +137,11 @@ def _steps(options):
             raise Problem("; ".join(f"{path} {message}" for path, message in errors))
     steps, hints, merged = checks.collect(root, loaded["values"]["project"]["checks"], extra, loaded["target"])
     retest = bool(parsed["options"].get("retest")) or not loaded["values"]["project"]["reuseResults"]
-    return root, steps, hints, merged, retest, parsed
+    return root, steps, hints, merged, retest, parsed, loaded["fixesAllowed"]
 
 
 def cmd_checks(options):
-    root, steps, hints, merged, retest, parsed = _steps(options)
+    root, steps, hints, merged, retest, parsed, fixes = _steps(options)
     if options.action == "plan":
         return {"steps": checks.plan(root, steps, retest, bool(parsed["options"].get("quick"))), "sameSteps": merged, "alsoInCI": hints}
     aliases = {item["id"]: item["sameAs"] for item in merged}
@@ -153,7 +153,7 @@ def cmd_checks(options):
         if not options.result:
             raise Problem("note needs --result passed or failed.")
         return checks.note(root, step, options.result, options.observed_by, options.commit, options.platform)
-    return checks.run_step(root, step, options.skill, retest, options.check_only, options.confirmed, options.force)
+    return checks.run_step(root, step, options.skill, retest, options.check_only or not fixes, options.confirmed, options.force)
 
 
 def cmd_coverage(options):
@@ -175,7 +175,7 @@ def cmd_version(options):
     if options.github:
         titles += github.merged_titles(root, without=options.pr)
     configured = loaded["values"]["preparePr"]["bump"]
-    found = notes.find(root, options.pr)
+    found = notes.find(root, options.pr, target)
     stored = found.get("notes") or {}
     # Flags win, then the notes file, then the setting, then the type of change.
     bump, exact = parsed["options"].get("bump"), parsed["options"].get("version")
@@ -193,10 +193,15 @@ def cmd_version(options):
 
 
 def cmd_notes(options):
-    root = repo_root()
+    _, loaded = _context(options)
+    root = loaded["root"] or repo_root()
+    found = notes.find(root, options.pr, loaded["target"])
     if options.action == "read":
-        return notes.find(root, options.pr)
-    path = os.path.join(root, options.file or notes.find(root, options.pr)["file"] or notes.file_name(options.pr))
+        return found
+    name = options.file or found["file"] or found["expected"]
+    if name in found["inherited"] or name not in (found["expected"], found["file"]):
+        raise Problem(f"{name} does not belong to this PR.")
+    path = os.path.join(root, name)
     text = notes.set_header(path, options.bump, options.reason, options.exact)
     if not os.path.isfile(path):
         raise Problem(f"{os.path.basename(path)} does not exist. Write the notes first.")
@@ -207,9 +212,9 @@ def cmd_notes(options):
 def cmd_release(options):
     _, loaded = _context(options)
     root, target = loaded["root"] or repo_root(), loaded["target"]
-    if options.action == "find":
-        return {"prepared": release.find_prepared(root, target, options.pr, options.commit or "HEAD")}
     source, changelog = _source(options, root, target, loaded)
+    if options.action == "find":
+        return {"prepared": release.find_prepared(root, target, options.pr, options.commit or "HEAD", source, changelog)}
     if options.action == "text":
         _need(options.version, "text needs --version.")
         text = notes.section(show_file(root, options.commit or target, changelog), options.version) if changelog not in (None, "none") else None
@@ -225,14 +230,16 @@ def cmd_release(options):
             manifests = versions.manifests(root, target, current.text, loaded["values"]["project"]["manifests"], source) if current else []
         else:
             manifests = options.manifest
-        return release.prepare(root, options.pr, source, changelog, version, options.date, manifests if version else ())
+        return release.prepare(root, options.pr, source, changelog, version, options.date, manifests if version else (), target=target)
     if options.action == "check":
         allowed = [name for name in (versions.source_file(source), changelog if changelog != "none" else None, *options.manifest) if name]
         return release.check_commit(root, options.commit or "HEAD", options.pr, allowed)
     titles = github.merged_titles(root, without=options.pr) if options.github else []
     _need(options.commit, "verify needs --commit <merged> and --tested <commit>.")
     _need(options.tested, "verify needs --commit <merged> and --tested <commit>.")
-    return release.verify(root, options.commit, options.tested, options.pr, options.version, changelog, [*titles, *options.title])
+    mirrors = options.manifest or loaded["values"]["project"]["manifests"]
+    return release.verify(root, options.commit, options.tested, options.pr, options.version, changelog, [*titles, *options.title],
+                          source, () if mirrors == "auto" else mirrors)
 
 
 def cmd_go(options):
@@ -257,13 +264,18 @@ def cmd_review(options):
     target = loaded["target"]
     if not target or not resolve(root, target):
         raise Problem("The target branch is not known. Use --base.")
+    if options.patch and options.kind != "adversarial":
+        raise Problem("--patch is only supported for the adversarial review.")
     if options.kind == "adversarial":
+        patch = read_text(options.patch) if options.patch else None
+        if (options.skill == "merge-pr" or options.patch) and not (patch or "").strip():
+            raise Problem("Give --patch with only the changes made during the merge.")
         rules = reviews["adversarial"]
         reviewer = options.reviewer or doctor.needed(loaded["values"], _harness(options))["adversarialReviewer"]
         if reviewer not in ("codex", "claude"):
             raise Problem("Say who reviews: --reviewer codex or claude.")
         request = read_text(options.request) if options.request else None
-        prompt = reviewers.adversarial_prompt(target, request, options.risk)
+        prompt = reviewers.adversarial_prompt(target, request, options.risk, patch)
         common = {"model": rules["model"], "effort": rules["effort"], "timeout_minutes": rules["timeoutMinutes"]}
         return reviewers.codex(root, prompt, **common) if reviewer == "codex" else reviewers.claude(root, "adversarial", target, prompt=prompt, **common)
     rules = reviews["claudeCodeReview" if options.kind == "code-review" else "security"]
@@ -373,6 +385,7 @@ def _parser():
     command.add_argument("--read-only", action="store_true", help="without --fix, even if fixes are on")
     command.add_argument("--reviewer", choices=("codex", "claude"))
     command.add_argument("--request", help="file with the original request")
+    command.add_argument("--patch", help="file containing just the fixes or conflict resolutions to review")
     command.add_argument("--risk", action="append", default=[])
     harness(command)
     command = add("install", cmd_install, "facts for the wizard, or copy one skill", ("status", "copy"))

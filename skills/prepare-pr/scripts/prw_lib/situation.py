@@ -4,7 +4,7 @@ import os
 import re
 
 from .notes import find
-from .util import Problem, _SECRET_VALUE, default_branch, git, git_out, git_path, resolve
+from .util import Problem, _SECRET_VALUE, default_branch, git, git_out, git_path, patch, resolve
 from .records import _hash_file
 
 SECRET_FILES = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]+\.(pem|key|p12|pfx|keystore)|credentials(\.json)?"
@@ -62,11 +62,11 @@ def possible_secrets(root, target):
     for name in sorted(names):
         if SECRET_FILES.search(name) and not HARMLESS_FILES.search(name) and os.path.exists(os.path.join(root, name)):
             found.append({"file": name, "why": "The file name is typical for secrets."})
-    diffs = [git("diff", "-U0", "--no-color", merge_base or "HEAD", cwd=root, check=False).out]
+    base = merge_base or resolve(root, "HEAD")
     path, line = None, 0
-    for text in "\n".join(diffs).splitlines():
+    for text in patch(root, base).splitlines() if base else []:
         if text.startswith("+++ "):
-            path = text[6:]
+            path = text[6:].rstrip("\t")
         elif text.startswith("@@"):
             line = int(re.search(r"\+(\d+)", text).group(1)) - 1
         elif text.startswith("+"):
@@ -98,7 +98,7 @@ def read(root, target, number=None):
         "headCommit": resolve(root, "HEAD"), "unfinished": unfinished(root), "indexLocked": os.path.exists(git_path(root, "index.lock")),
         "otherWorktrees": worktrees(root, branch) if branch else [], "uncommitted": status(root),
         "remote": remote_head(root, branch) if branch else None,
-        "notes": find(root, number), "possibleSecrets": possible_secrets(root, target)}
+        "notes": find(root, number, target), "possibleSecrets": possible_secrets(root, target)}
     result["onDefaultBranch"] = bool(branch) and branch == result["defaultBranch"]
     if target and result["headCommit"]:
         behind, ahead = git("rev-list", "--left-right", "--count", f"{target}...HEAD", cwd=root).out.split()

@@ -93,6 +93,12 @@ def git_out(*args, cwd=None, default=None):
     return result.out.strip() if result.ok else default
 
 
+def patch(root, base, renames=True):
+    """Added and changed lines since `base`, including uncommitted ones, whatever diff tool or prefixes the user has set in Git."""
+    return git("-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
+               "--find-renames" if renames else "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", base, cwd=root).out
+
+
 def repo_root(cwd=None):
     root = git_out("rev-parse", "--show-toplevel", cwd=cwd)
     if not root:

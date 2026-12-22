@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from .util import Problem, git_out, markdown_headings, read_text
+from .util import Problem, git_out, markdown_headings, read_text, show_file
 from .versions import PATTERN, STEPS, Version
 
 UNNUMBERED = "_PR_CHANGELOG.md"
@@ -42,18 +42,25 @@ def parse(text):
             "title": title.group(1) if title else None, "body": body, "problem": problem}
 
 
-def find(root, number=None):
+def find(root, number=None, target=None):
     """Which notes files of this PR exist, and whether the rename still has to be finished."""
     path, plain = os.path.join(root, file_name(number)), os.path.join(root, UNNUMBERED)
-    result = {"expected": file_name(number), "file": None, "state": "missing", "others": []}
+    base = git_out("merge-base", target, "HEAD", cwd=root) if target else None
+    names = {UNNUMBERED, file_name(number)}
+    inherited = sorted(name for name in names if base and show_file(root, base, name) is not None)
+    result = {"expected": file_name(number), "file": None, "state": "missing", "others": [], "inherited": inherited}
     result["others"] = sorted(name for name in os.listdir(root)
                               if re.fullmatch(r"_PR\d+_CHANGELOG\.md", name) and name != file_name(number))
-    if number and os.path.isfile(path) and os.path.isfile(plain):
+    if file_name(number) in inherited:
+        result["state"] = "inherited"
+        return result
+    has_plain = UNNUMBERED not in inherited and os.path.isfile(plain)
+    if number and os.path.isfile(path) and has_plain:
         same = parse(read_text(path)) == parse(read_text(plain))
         result.update(file=file_name(number), state="both, identical" if same else "both, different")
     elif os.path.isfile(path):
         result.update(file=file_name(number), state="ready")
-    elif number and os.path.isfile(plain):
+    elif number and has_plain:
         result.update(file=UNNUMBERED, state="rename needed")
     if result["file"]:
         result["notes"] = parse(read_text(os.path.join(root, result["file"])))
@@ -76,6 +83,16 @@ def _version_in(title):
     return match.group(1) if match else None
 
 
+def _next_link(address, old, version):
+    """The link of the new heading, made from the one of the latest version. Empty if it does not name that version."""
+    before, after = Version(old).bare, Version(version).bare
+    compared = re.fullmatch(r"(.*/compare/).+?(\.{2,3})([^/]*)", address)
+    if compared and before in compared.group(3):
+        start, dots, latest = compared.groups()
+        return f"({start}{latest}{dots}{latest.replace(before, after)})"
+    return f"({address.replace(before, after)})" if before in address and not compared else ""
+
+
 def heading(text, version, date):
     """A heading in the style of the latest one."""
     for _, _, level, title in markdown_headings(text or ""):
@@ -84,11 +101,14 @@ def heading(text, version, date):
             continue
         number = ("v" if old.startswith("v") else "") + Version(version).bare
         bracket = title.startswith("[")
-        rest = title[len(old) + (2 if bracket else 0):]
+        rest, link = title[len(old) + (2 if bracket else 0):], ""
+        address = re.match(r"\((\w+://[^)\s]+)\)", rest) if bracket else None
+        if address:
+            rest, link = rest[address.end():], _next_link(address.group(1), old, version)
         if rest and not re.search(r"\d{4}-\d{2}-\d{2}", rest):
             break
         rest = re.sub(r"\d{4}-\d{2}-\d{2}.*", date, rest) + (")" if re.search(r"\(\d{4}-\d{2}-\d{2}\)", rest) else "")
-        return level, "#" * level + " " + (f"[{number}]" if bracket else number) + rest
+        return level, "#" * level + " " + (f"[{number}]" if bracket else number) + link + rest
     return 2, f"## [{version}] - {date}"
 
 

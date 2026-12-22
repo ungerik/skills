@@ -40,6 +40,9 @@ class Situation(RepositoryTest):
         self.assertNotIn(secret, result.stdout)
         found = [(item["file"], item.get("line")) for item in json.loads(result.stdout)["possibleSecrets"]]
         self.assertEqual(found, [(".env", None), ("config.py", 2)])
+        # The user's own diff tool must not hide them.
+        self.git("config", "diff.external", "true")
+        self.assertEqual(len(self.prw("situation")["possibleSecrets"]), 2)
 
     def test_other_writers(self):
         self.publish_main({"a.txt": "1\n"})
@@ -120,6 +123,15 @@ class Skills(RepositoryTest):
         self.assertFalse(answer["anyCodeReview"])
         off = ["--set", "reviews.adversarial.enabled=never", "--set", "reviews.claudeCodeReview.enabled=false"]
         self.assertEqual(set(self.prw("dependencies", "--harness", "claude", "--no-github", "--", *off)["tools"]), {"git"})
+
+    def test_lightweight_modes_skip_unused_reviewers(self):
+        self.write_home(".pr-workflow.json", '{"reviews":{"security":{"enabled":true},"adversarial":{"enabled":"always"}}}')
+        for result in (self.find("codex", "--skill", "document-pr"), self.find("claude", "--", "--quick")):
+            self.assertEqual(set(result["tools"]), {"git"})
+            self.assertEqual((result["missing"], result["skills"]), ({}, {}))
+        security = self.find("claude", "--", "--quick", "--security")
+        self.assertEqual(set(security["tools"]), {"git", "claude"})
+        self.assertIn("security: gstack", security["missing"])
 
     def test_doctor_changes_nothing(self):
         self.publish_main({"a.txt": "1"})

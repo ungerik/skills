@@ -32,6 +32,8 @@ With the level `essential`, write only the release notes, title and description,
 
 ## Release notes
 
+Before creating, editing or renaming any file, run `prw notes read --base <target> [--pr <number>]`. Leave every file in `inherited` alone. If the numbered file is yours, use it even when the target has unnumbered notes. If the name you need is inherited, ask how to disambiguate before writing. Pass the same target to `notes mark`.
+
 Whether there is a notes file depends on the version source and the changelog (see [versions.md](versions.md)):
 
 | Version | Changelog | Notes file | Where the notes end up |

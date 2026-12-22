@@ -4,7 +4,7 @@ import json
 import os
 import re
 
-from .util import (Problem, did_you_mean, hide_secrets, load_data, read_text, repo_root, show_file,
+from .util import (Problem, did_you_mean, git_out, hide_secrets, load_data, read_text, repo_root, show_file,
                    target_ref, write_atomic)
 
 FILE = ".pr-workflow.json"
@@ -239,6 +239,9 @@ def _override_tree(overrides):
         for leaf in known:
             if leaf == path or leaf.startswith(path + ".") or path.startswith(leaf + "."):
                 names[leaf] = f"flag {item['flag']}"
+    if any(item["flag"] == "--no-fix" for item in overrides):
+        put(tree, "reviews.autoFix", False)
+        names["reviews.autoFix"] = "flag --no-fix"
     return tree, names
 
 
@@ -249,6 +252,15 @@ def home_path():
 def _home_layer():
     path = home_path()
     return parse_file(read_text(path), "~/" + FILE) if os.path.isfile(path) else {}
+
+
+def _before_branch(root, target):
+    """The settings file from which the branch started. What is still the same there only looks changed when the target moved on."""
+    commit = git_out("merge-base", target, "HEAD", cwd=root) if target else None
+    try:
+        return parse_file(show_file(root, commit, FILE), FILE) if commit else {}
+    except Problem:
+        return {}
 
 
 def load(root=None, target=None, overrides=(), own_pr=False):
@@ -274,9 +286,10 @@ def load(root=None, target=None, overrides=(), own_pr=False):
             # The branch's file is not in effect, so its mistakes must not stop the run.
             branch, warning = None, f"{problem} It is not in effect, because settings come from the target branch."
         if branch is not None:
+            start = _before_branch(root, target)
             for leaf, _ in leaves():
                 ours, theirs = get(branch, leaf, _NOTHING), get(repository, leaf, _NOTHING)
-                if ours is _NOTHING or ours == theirs:
+                if ours is _NOTHING or ours == theirs or ours == get(start, leaf, _NOTHING):
                     continue
                 if own_pr and leaf in SAVED_ANSWERS:
                     accepted[leaf] = ours
@@ -284,7 +297,7 @@ def load(root=None, target=None, overrides=(), own_pr=False):
                     sources[leaf] = f"{FILE} in the branch (saved answer)"
                 else:
                     proposals[leaf] = ours
-            if branch != repository:
+            if branch not in (repository, start):
                 warning = (f"This branch changes {FILE}. The file of the target branch "
                            f"({target or 'which has none yet'}) was used for this run. "
                            "The branch's version takes effect after it is merged.")

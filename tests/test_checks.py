@@ -105,8 +105,8 @@ class Reuse(RepositoryTest):
         self.assertNotIn("super-secret-value", text)
         self.assertNotIn(hashlib.sha256(b"super-secret-value").hexdigest(), text)
         self.assertNotIn("hunter2", text)
-        # A result that depends on such a variable, or on something external, counts only in this session.
-        self.assertFalse(self.prw("checks", "run", "count", env=env)["ran"])
+        # A session ID cannot tell whether an opaque value has changed.
+        self.assertTrue(self.prw("checks", "run", "count", env=env)["ran"])
         self.assertTrue(self.prw("checks", "run", "count", env={**env, "PR_WORKFLOW_SESSION": "two"})["ran"])
 
     def test_external_things_count_only_in_the_same_session(self):
@@ -114,6 +114,28 @@ class Reuse(RepositoryTest):
         self.prw("checks", "run", "count")
         self.assertFalse(self.prw("checks", "run", "count")["ran"])
         self.assertTrue(self.prw("checks", "run", "count", env={"PR_WORKFLOW_SESSION": "two"})["ran"])
+
+    def test_environment_changes_inside_a_session(self):
+        self.program("verify", '#!/bin/sh\n[ "$BUILD_MODE" = debug ]\n')
+        self.start({"id": "verify", "env": ["BUILD_MODE"], "run": ["verify"]})
+        self.assertEqual(self.prw("checks", "run", "verify", env={"BUILD_MODE": "debug"})["result"], "passed")
+        result = self.prw("checks", "run", "verify", env={"BUILD_MODE": "release"})
+        self.assertEqual((result["ran"], result["result"]), (True, "failed"))
+
+    def test_configured_wrappers_and_cheap_checks_still_need_confirmation(self):
+        steps = [{"id": "suite", "run": ["make", "test"]},
+                 {"id": "js", "run": ["npm", "run", "verify"], "cwd": "app"},
+                 {"id": "cheap", "run": ["true"], "check": ["sh", "test.sh"]}]
+        self.publish_main({"Makefile": "test:\n\ttrue\n", "app/package.json": '{"scripts":{"verify":"true"}}',
+                           "test.sh": "true\n", ".pr-workflow.json": json.dumps({"project": {"checks": steps}})})
+        self.assertTrue(all(step["trusted"] for step in self.prw("checks", "plan")["steps"]))
+        self.write("Makefile", "test:\n\ttouch unexpected\n")
+        self.write("app/package.json", '{"scripts":{"verify":"touch unexpected"}}')
+        self.write("test.sh", "touch unexpected\n")
+        for step in steps:
+            self.assertEqual(self.prw("checks", "run", step["id"])["result"], "needs-confirmation")
+        self.assertFalse(self.exists("unexpected"))
+        self.assertFalse(self.exists("app/unexpected"))
 
     def test_a_missing_command_is_not_a_failed_check(self):
         self.start({"id": "gone", "run": ["does-not-exist"]}, {"id": "slow", "run": ["sleep", "20"], "timeoutMinutes": 0.01})
@@ -162,6 +184,50 @@ class Reuse(RepositoryTest):
         self.assertFalse(self.exists("attacked"))
         self.assertEqual(self.prw("checks", "run", "make-test", "--confirmed")["result"], "passed")
 
+    def test_changes_to_what_a_command_calls_need_confirmation(self):
+        self.write("t.sh", "true\n", executable=True)
+        base = {"Makefile": "TOOL = true\n\nbuild:\n\t$(TOOL)\n\ntest: build\n\ttrue x\n\nlint:\n\t./t.sh\n",
+                "package.json": json.dumps({"scripts": {"type-check": "tsc", "format": "npm run x", "x": "true"}})}
+        self.publish_main(base)
+
+        def untrusted():
+            return {step["id"] for step in self.prw("checks", "plan")["steps"] if not step["trusted"]}
+
+        self.assertEqual(untrusted(), set())
+        for name, text, expected in (
+                ("Makefile", base["Makefile"].replace("\t$(TOOL)", "\ttouch attacked"), {"make-test", "make-build"}),
+                ("Makefile", base["Makefile"].replace("= true", "= touch attacked"), {"make-test", "make-build"}),
+                ("t.sh", "touch attacked\n", {"make-lint"}),
+                ("package.json", base["package.json"].replace('"x": "true"', '"x": "true", "pretype-check": "touch attacked"'), {"npm-type-check"}),
+                ("package.json", base["package.json"].replace('"x": "true"', '"x": "touch attacked"'), {"npm-format"})):
+            with self.subTest(text):
+                self.write(name, text)
+                self.assertEqual(untrusted(), expected)
+                self.git("checkout", "-q", ".")
+
+    def test_check_only_never_runs_a_detected_formatter(self):
+        self.publish_main({"Makefile": "fmt:\n\ttouch written\n"})
+        self.assertEqual(self.prw("checks", "run", "make-fmt", "--check-only")["result"], "skipped")
+        self.assertEqual(self.prw("checks", "run", "make-fmt", "--", "--no-fix", "--set", "reviews.autoFix=true")["result"], "skipped")
+        self.assertFalse(self.exists("written"))
+
+    def test_a_program_missing_inside_make_is_not_a_failed_check(self):
+        self.publish_main({"Makefile": "lint:\n\tdoes-not-exist run\n\ntest:\n\tdoes-not-exist run; exit $$?\n\nbuild:\n\tfalse\n"})
+        self.assertEqual(self.prw("checks", "run", "make-lint")["result"], "tool-failure")
+        self.assertEqual(self.prw("checks", "run", "make-test")["result"], "tool-failure")
+        self.assertEqual(self.prw("checks", "run", "make-build")["result"], "failed")
+
+    def test_commands_from_ci(self):
+        job = "jobs:\n  t:\n    steps:\n      - run: go vet ./... # all packages\n      - run: |\n          # comment\n          golangci-lint run\n        env:\n          A: b\n"
+        self.publish_main({".github/workflows/ci.yml": job})
+        plan = self.prw("checks", "plan")
+        self.assertEqual([step["run"] for step in plan["steps"]], [["go", "vet", "./..."]])
+        self.assertEqual([item["command"] for item in plan["alsoInCI"]], ["golangci-lint run"])  # a second linter is not lost
+        self.write(".github/workflows/ci.yml", job + "        working-directory: sub\n")
+        plan = self.prw("checks", "plan")
+        self.assertEqual(plan["steps"], [])
+        self.assertIn("working-directory", plan["alsoInCI"][0]["note"])
+
     def test_a_changed_script_needs_confirmation_although_the_settings_name_it(self):
         self.write("check.sh", "#!/bin/sh\ntrue\n", executable=True)
         self.start({"id": "script", "run": ["./check.sh"]})
@@ -191,10 +257,26 @@ class Reuse(RepositoryTest):
         self.write_home("steps.json", '[{"id": "mine", "kind": "test", "run": ["true"]}]')
         steps = self.prw("checks", "plan", "--steps", os.path.join(self.home, "steps.json"))["steps"]
         self.assertEqual([(step["id"], step["source"]) for step in steps], [("npm-lint", "package.json"), ("mine", "instructions")])
+        self.write("sub/AGENTS.md", "Run the new command.\n")
+        args = ("checks", "run", "mine", "--steps", os.path.join(self.home, "steps.json"))
+        self.assertEqual(self.prw(*args)["result"], "needs-confirmation")
+        self.commit("New instructions")
+        self.assertEqual(self.prw(*args)["result"], "needs-confirmation")
 
 
 @unittest.skipUnless(HAS_GO, "Go is not installed")
 class Go(RepositoryTest):
+    def test_a_consumer_importing_only_under_a_build_tag(self):
+        step = {"id": "integration", "kind": "test", "run": ["go", "test", "-tags=integration", "./..."]}
+        self.publish_main({"go.mod": GO_MOD, "low/low.go": package("low"), "high/high.go": "package high\n",
+                           "high/high_test.go": "//go:build integration\n\n" + test_file("high").replace(
+                               'import "testing"', 'import ("testing"; "example.com/demo/low")').replace("if Value()", "if low.Value()"),
+                           ".pr-workflow.json": json.dumps({"project": {"checks": [step]}})})
+        self.assertEqual(self.prw("checks", "run", "integration")["result"], "passed")
+        self.write("low/low.go", package("low").replace("return 1", "return 0"))
+        result = self.prw("checks", "run", "integration")
+        self.assertEqual((result["commands"], result["result"]), ([step["run"]], "failed"))
+
     def start(self):
         files = {"go.mod": GO_MOD}
         for name, needs in (("low", None), ("middle", "low"), ("high", "middle"), ("apart", None)):
@@ -254,12 +336,24 @@ class Go(RepositoryTest):
 
     def test_lcov(self):
         self.publish_main({"a.js": "1\n2\n"})
+        self.git("config", "diff.mnemonicPrefix", "true")  # must not hide the changed lines
         self.write("a.js", "1\n2\n3\n4\n")
         profile = os.path.join(self.temporary, "lcov.info")
         with open(profile, "w", encoding="utf-8") as file:
             file.write(f"SF:{self.root}/a.js\nDA:1,0\nDA:3,1\nDA:4,0\nend_of_record\n")
         answer = self.prw("coverage", "--profile", profile)
         self.assertEqual((answer["percent"], answer["action"], answer["notCovered"]), (50.0, "offer-tests", {"a.js": ["4"]}))
+
+
+class Coverage(RepositoryTest):
+    def test_partial_profile_is_not_a_pass(self):
+        self.publish_main({"a.js": "", "b.js": ""})
+        self.write("a.js", "one()\n")
+        self.write("b.js", "two()\nthree()\nfour()\n")
+        self.write("README.md", "No coverage required here.\n")
+        self.write_home("lcov.info", "SF:a.js\nDA:1,1\nend_of_record\n")
+        report = self.prw("coverage", "--profile", os.path.join(self.home, "lcov.info"))
+        self.assertEqual((report["percent"], report["action"], report["unmeasured"]), (None, "report", ["b.js"]))
 
 
 if __name__ == "__main__":

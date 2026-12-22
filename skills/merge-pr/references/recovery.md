@@ -7,6 +7,7 @@ Running the same command again is always the way to continue. After a timeout or
 | The branch already has a PR | Update it. Never create a second one. |
 | A PR and still an unnumbered notes file (`rename needed`) | Finish the rename. If both files exist and differ, ask. |
 | A commit that sets the version and deletes this PR's notes file (`prw release find --pr <number>`) | The release was already prepared. If it still fits the target and the number is free, use it. If not, create it anew from the commit before. Never add a second version. |
+| `needsConfirmation` is true | A possible earlier release changed the version or changelog without a committed notes deletion. Show the commit and ask whether it belongs to this PR before reusing or replacing it. Preserve subsequent commits and any human edits. |
 | A refused push | Someone else pushed. Fetch and look at the new commits. Never overwrite them. |
 | A fix was pushed, but the Copilot thread is still open | Reply with the existing commit and resolve it. No second fix. |
 | A reply was posted, but the thread was not resolved | Resolve it. No second reply. |

@@ -13,10 +13,16 @@ def _safe(root, path):
     return os.path.join(root, path)
 
 
-def prepare(root, number, source, changelog, version=None, date=None, manifests=(), body=None):
+def prepare(root, number, source, changelog, version=None, date=None, manifests=(), body=None, *, target):
     """Write the version and the changelog entry, and delete this PR's notes file. Does not commit."""
     changed, warnings = [], []
-    found = notes.find(root, number)
+    if not target or not git_out("merge-base", target, "HEAD", cwd=root):
+        raise Problem("Cannot establish which notes belong to this PR. Check the target branch.")
+    found = notes.find(root, number, target)
+    if found["state"] == "inherited":
+        raise Problem(f"{found['expected']} is inherited. Confirm which notes belong to this PR before preparing a release.")
+    if not found["file"] and found["inherited"] and changelog != "none":
+        raise Problem(f"Found inherited notes. Write this PR's own notes in {notes.file_name(number)} first.")
     if found["state"] == "both, different":
         raise Problem(f"{notes.UNNUMBERED} and {notes.file_name(number)} both exist and differ. Decide which one counts.")
     text = body if body is not None else found["notes"]["body"] if found["file"] else None
@@ -53,13 +59,45 @@ def prepare(root, number, source, changelog, version=None, date=None, manifests=
     return {"changed": changed, "version": version if versioned else None, "warnings": warnings}
 
 
-def find_prepared(root, target, number, head="HEAD"):
-    """The commit of an earlier run that deleted this PR's notes file, or None."""
+def _manual_release(root, target, head, source, changelog):
+    """Earlier runs could consume newly written notes before they were ever committed.
+
+    Only suggest a candidate when the subject and the release files agree.
+    A human must confirm ownership before reusing or replacing this commit.
+    """
+    path = versions.source_file(source or "")
+    log = changelog if changelog != "none" else None
+    paths = [name for name in (path, log) if name]
+    if not paths:
+        return None
+    commits = git_out("log", "--format=%H", f"{target}..{head}", "--", *paths, cwd=root)
+    for commit in (commits or "").splitlines():
+        subject = git_out("log", "-1", "--format=%s", commit, cwd=root)
+        match = re.match(rf"({versions.PATTERN})(?=[:\s]|$)", subject or "")
+        if not match:
+            continue
+        changed = git("diff", "--name-only", "--no-renames", commit + "^", commit, cwd=root).out.splitlines()
+        if any(re.fullmatch(r"_PR\d*_CHANGELOG\.md", name) for name in changed):
+            continue
+        version = versions.Version(match.group(1))
+        if path:
+            actual = versions.read_version(path, show_file(root, commit, path))
+            if path not in changed or not actual or actual.lstrip("v") != version.bare:
+                continue
+        if log and (not notes.section(show_file(root, commit, log), version.text)
+                    or notes.section(show_file(root, commit + "^", log), version.text)):
+            continue
+        return commit
+    return None
+
+
+def find_prepared(root, target, number, head="HEAD", source=None, changelog=None):
+    """Find a committed deletion or a possible earlier release of a manually opened PR."""
     name = notes.file_name(number)
     found = git_out("log", "--diff-filter=D", "--no-renames", "--format=%H", f"{target}..{head}", "--", name, cwd=root)
-    if not found:
+    commit = found.splitlines()[0] if found else _manual_release(root, target, head, source, changelog)
+    if not commit:
         return None
-    commit = found.splitlines()[0]
     before = {version.text for version in versions.heading_versions(_changelogs(root, commit + "^"))}
     after = [version.text for version in versions.heading_versions(_changelogs(root, commit)) if version.text not in before]
     subject = re.search(rf"({versions.PATTERN})", git_out("log", "-1", "--format=%s", commit, cwd=root) or "")
@@ -68,7 +106,7 @@ def find_prepared(root, target, number, head="HEAD"):
         version_file = None
     return {
         "commit": commit, "parent": git_out("rev-parse", commit + "^", cwd=root),
-        "isLatest": commit == resolve(root, head),
+        "isLatest": commit == resolve(root, head), "needsConfirmation": not bool(found),
         "version": version_file or (after[0] if after else subject.group(1) if subject else None),
         "onCurrentTarget": git("merge-base", "--is-ancestor", target, head, cwd=root, check=False).ok,
         "files": git("diff-tree", "--no-commit-id", "--name-status", "--no-renames", "-r", commit, cwd=root).out.splitlines(),
@@ -91,7 +129,7 @@ def check_commit(root, commit, number, allowed):
             "notesFileDeleted": names.get(notes.file_name(number)) == "D"}
 
 
-def verify(root, merged, tested, number, version=None, changelog=None, titles=()):
+def verify(root, merged, tested, number, version=None, changelog=None, titles=(), source=None, manifests=()):
     """Compare the merged commit with the one CI tested. Anything wrong means: no tag and no release."""
     problems = []
     for name, commit in (("merged", merged), ("tested", tested)):
@@ -105,6 +143,15 @@ def verify(root, merged, tested, number, version=None, changelog=None, titles=()
         problems.append(f"{notes.file_name(number)} is still there.")
     if version:
         bare = versions.Version(version).bare
+        if source == "none":
+            problems.append("A version was requested for a repository without versions.")
+        for path in filter(None, [versions.source_file(source or ""), *manifests]):
+            actual = versions.read_version(path, show_file(root, merged, path))
+            expected = version if path == "VERSION" else bare
+            if path != "VERSION" and actual:
+                actual = actual.removeprefix("v")
+            if actual != expected:
+                problems.append(f"{path} contains {actual or 'no version'}, expected {version}.")
         if changelog and changelog != "none":
             count = sum(item.bare == bare for item in versions.heading_versions(show_file(root, merged, changelog)))
             if count != 1:

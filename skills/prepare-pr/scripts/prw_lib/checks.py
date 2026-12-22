@@ -50,6 +50,7 @@ def _make_recipes(text):
 
 def _simple(command):
     """The command as arguments, if it has no shell features that would change its meaning."""
+    command = re.sub(r"\s#.*", "", command)
     if re.search(r"[|&;<>$`(){}*?~\\\n]", command):
         return None
     try:
@@ -58,20 +59,60 @@ def _simple(command):
         return None
 
 
-def _from_make(text):
+def _closure(start, needs):
+    """`start` and everything it needs, directly or not."""
+    result, waiting = [], [start]
+    while waiting:
+        name = waiting.pop(0)
+        if name not in result:
+            result.append(name)
+            waiting += needs(name)
+    return result
+
+
+def _programs(lines):
+    """The first two words of every command: a program, or an interpreter and its script."""
+    parts = [part.replace('"', "").replace("'", "").split() for line in lines for part in re.split(r"[;&|\n]+", line)]
+    return [part[:2] for part in parts if part]
+
+
+def _make_variables(text, lines):
+    """The assignments of all variables that these lines use, directly or not."""
+    assigned = {}
+    for line in text.splitlines():
+        match = re.match(r"(?:(?:export|override)\s+)*([\w.-]+)\s*[:+?!]{0,3}=", line)
+        if match:
+            assigned.setdefault(match.group(1), []).append(line)
+
+    def used(content):
+        return [name for name in re.findall(r"\$[({]([\w.-]+)", "\n".join(content)) if name in assigned]
+
+    names = {name for start in used(lines) for name in _closure(start, lambda name: used(assigned[name]))}
+    return {name: assigned[name] for name in sorted(names)}
+
+
+def _from_make(text, targets=TARGETS):
     recipes, found = _make_recipes(text), {}
-    for kind, names in TARGETS.items():
+
+    def needs(name):
+        called = re.findall(r"(?:\$[({]MAKE[)}]|\bmake)\s+([\w.-]+)", "\n".join(recipes[name]["lines"]))
+        return [other for other in recipes[name]["needs"] + called if other in recipes]
+
+    for kind, names in targets.items():
         for name in names:
             if name in recipes:
                 recipe = recipes[name]
                 resolved = _simple(recipe["lines"][0]) if len(recipe["lines"]) == 1 and not recipe["needs"] else None
-                found[kind] = {"id": f"make-{name}", "kind": kind, "run": ["make", name], "resolved": resolved,
-                               "definition": json.dumps(recipe)}
+                # A changed target that this one needs changes what runs, too.
+                everything = {other: recipes[other] for other in _closure(name, needs)}
+                lines = [line for other in everything.values() for line in other["lines"]]
+                found[kind] = {"id": f"make-{name}", "kind": kind, "run": ["make", name], "resolved": resolved, "programs": _programs(lines),
+                               "definition": json.dumps([everything, _make_variables(text, lines)])}
                 break
     return found
 
 
-def _from_package(root, folder, text):
+def _from_package(root, folder, text, targets=TARGETS):
     try:
         scripts = json.loads(text).get("scripts", {})
     except (ValueError, AttributeError):
@@ -80,36 +121,48 @@ def _from_package(root, folder, text):
     for lock, name in (("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lock", "bun"), ("bun.lockb", "bun")):
         if os.path.exists(os.path.join(root, lock)):
             manager = name
+
+    def needs(name):
+        called = re.findall(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]+)", scripts[name])
+        # Package managers run pre<name> and post<name> by themselves.
+        return [other for other in ("pre" + name, "post" + name, *called) if isinstance(scripts.get(other), str)]
+
     found = {}
-    for kind, names in TARGETS.items():
+    for kind, names in targets.items():
         for name in names:
             if isinstance(scripts.get(name), str) and "no test specified" not in scripts[name]:
-                found[kind] = {"id": f"{manager}-{name}", "kind": kind, "run": [manager, "run", name], "cwd": folder,
-                               "resolved": _simple(scripts[name]), "definition": scripts[name]}
+                everything = {other: scripts[other] for other in _closure(name, needs)}
+                resolved = _simple(scripts[name]) if len(everything) == 1 else None
+                found[kind] = {"id": f"{manager}-{name}", "kind": kind, "run": [manager, "run", name], "cwd": folder, "resolved": resolved,
+                               "programs": _programs(everything.values()), "definition": json.dumps(everything)}
                 break
     return found
 
 
 def _ci_commands(root):
-    """Commands mentioned in CI workflows. Only a hint, because a workflow is not read as YAML here."""
+    """Commands mentioned in CI workflows as (source, command, whether the workflow uses other folders).
+
+    Only a hint, because a workflow is not read as YAML here.
+    """
     folder, commands = os.path.join(root, ".github/workflows"), []
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if not name.endswith((".yml", ".yaml")):
             continue
         with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as file:
             lines = file.read().splitlines()
-        index = 0
+        source, index = f".github/workflows/{name}", 0
+        other_folder = any(re.match(r"\s*(?:-\s+)?working-directory:", line) for line in lines)
         while index < len(lines):
-            match = re.match(r"(\s*)(?:- )?run:\s*(.*)", lines[index])
+            match = re.match(r"(\s*(?:-\s+)?)run:\s*(.*)", lines[index])
             index += 1
             if not match:
                 continue
             if match.group(2) not in ("|", ">", "|-", ">-", "|+", ""):
-                commands.append((f".github/workflows/{name}", match.group(2).strip("\"'")))
+                commands.append((source, match.group(2).strip("\"'"), other_folder))
                 continue
             while index < len(lines) and (not lines[index].strip() or len(lines[index]) - len(lines[index].lstrip()) > len(match.group(1))):
-                if lines[index].strip():
-                    commands.append((f".github/workflows/{name}", lines[index].strip()))
+                if lines[index].strip() and not lines[index].strip().startswith("#"):
+                    commands.append((source, lines[index].strip(), other_folder))
                 index += 1
     return commands
 
@@ -148,12 +201,20 @@ def detect(root):
             break
     if "package.json" in tracked and os.path.isfile(os.path.join(root, "package.json")):
         take(_from_package(root, ".", text_of("package.json")), "package.json")
-    for source, command in _ci_commands(root):
+    for source, command, other_folder in _ci_commands(root):
         kind, argv = _ci_kind(command), _simple(command)
-        if kind and argv:
-            take({kind: {"id": f"ci-{kind}", "kind": kind, "run": argv, "definition": command}}, source)
-        elif not re.match(r"(echo|cd|git|sudo|apt|curl|npm (ci|install)|go (install|mod download))\b", command):
-            hints.append({"source": source, "command": hide_secrets(command)})
+        if kind and argv and not other_folder:
+            if kind not in found:
+                take({kind: {"id": f"ci-{kind}", "kind": kind, "run": argv, "definition": command}}, source)
+                continue
+            if any(argv in (step["run"], step.get("resolved")) for step in found.values()):
+                continue
+        if not re.match(r"(echo|cd|git|sudo|apt|curl|npm (ci|install)|go (install|mod download))\b", command):
+            hint = {"source": source, "command": hide_secrets(command)}
+            if other_folder:
+                hint["note"] = "This workflow sets working-directory, so the command may belong in another folder."
+            if hint not in hints:
+                hints.append(hint)
 
     modules = sorted(os.path.dirname(name) or "." for name in tracked
                      if os.path.basename(name) == "go.mod" and not {"testdata", "vendor"} & set(name.split("/")))
@@ -220,20 +281,66 @@ def collect(root, configured, extra=(), target=None):
             unique[key] = step
     aliases = {item["id"]: item["sameAs"] for item in merged_away}
     steps = list(unique.values())
+    merge_base = git_out("merge-base", target, "HEAD", cwd=root) if target else None
     for step in steps:
         step["after"] = [aliases.get(name, name) for name in step["after"]]
-        _mark_trust(root, step, target)
+        _mark_trust(root, step, merge_base)
     return _ordered(steps), hints, merged_away
 
 
-def _mark_trust(root, step, target):
+def _wrapper(root, folder, argv):
+    """Resolve configured tasks using the same recipe readers as detection."""
+    program = os.path.basename(argv[0])
+    if program in ("make", "gmake"):
+        names = ("GNUmakefile", "makefile", "Makefile")
+    elif program in ("npm", "pnpm", "yarn", "bun"):
+        names = ("package.json",)
+    else:
+        return None, []
+    # Git paths are case-sensitive even on a case-insensitive filesystem.
+    directory = os.path.join(root, folder)
+    entries = set(os.listdir(directory)) if os.path.isdir(directory) else set()
+    for name in names:
+        if name not in entries:
+            continue
+        path = os.path.normpath(os.path.join(folder, name))
+        full = os.path.join(root, path)
+        if not os.path.isfile(full):
+            continue
+        with open(full, encoding="utf-8", errors="replace") as file:
+            text = file.read()
+        targets = {arg: [arg] for arg in argv[1:] if not arg.startswith("-")}
+        tasks = (_from_make(text, targets) if name != "package.json"
+                 else _from_package(root, folder, text, targets))
+        return path, [program for task in tasks.values() for program in task["programs"]]
+    return None, []
+
+
+def _mark_trust(root, step, merge_base):
     """A command counts as trusted unless this branch added or changed it."""
     step["trusted"], step["trustReason"] = True, None
-    if step["source"] in ("settings", "instructions") or not target:
-        pass
+    programs = [step["run"], *step.get("programs", [])]
+    if step["check"]:
+        programs.append(step["check"])
+    if not merge_base:
+        step["trusted"], step["trustReason"] = False, "No common commit is available to verify this command."
+        return
+    if step["source"] in ("settings", "instructions"):
+        if step["source"] == "instructions":
+            files = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "CONTRIBUTING.md")
+            paths = [f":(glob)**/{name}" for name in files]
+            if (not git("diff", "--quiet", merge_base, "--", *paths, cwd=root, check=False).ok or
+                    git_out("ls-files", "--others", "--exclude-standard", "--", *paths, cwd=root)):
+                step["trusted"], step["trustReason"] = False, "This branch changes repository instructions. Confirm the command first."
+                return
+        for argv in programs.copy():
+            path, nested = _wrapper(root, step["cwd"], argv)
+            if path and (show_file(root, merge_base, path) is None or
+                         not git("diff", "--quiet", merge_base, "--", path, cwd=root, check=False).ok):
+                step["trusted"], step["trustReason"] = False, f"This branch adds or changes {path}, which defines this command."
+                return
+            programs.extend(nested)
     elif step["source"] in ("Makefile", "makefile", "GNUmakefile", "package.json") or step["source"].startswith(".github/"):
-        base = resolve(root, f"{target}")
-        merge_base = git_out("merge-base", target, "HEAD", cwd=root) or base
         old = show_file(root, merge_base, step["source"])
         if step["source"].startswith(".github/"):
             same = old is not None and step["definition"] in old
@@ -242,12 +349,11 @@ def _mark_trust(root, step, target):
             same = any(item["definition"] == step["definition"] and item["run"][-1] == step["run"][-1] for item in earlier.values())
         if not same:
             step["trusted"], step["trustReason"] = False, f"This branch adds or changes this command in {step['source']}."
-    if target and step["trusted"]:
-        for argument in step["run"][:2]:
+    if step["trusted"]:
+        for argument in [word for program in programs for word in program[:2]]:
             path = os.path.normpath(os.path.join(step["cwd"], argument))
-            if "/" in argument and not argument.startswith("/") and os.path.isfile(os.path.join(root, path)):
-                merge_base = git_out("merge-base", target, "HEAD", cwd=root)
-                if merge_base and not git("diff", "--quiet", merge_base, "--", path, cwd=root, check=False).ok or \
+            if not argument.startswith(("/", "-")) and os.path.isfile(os.path.join(root, path)):
+                if not git("diff", "--quiet", merge_base, "--", path, cwd=root, check=False).ok or \
                         git_out("ls-files", "--error-unmatch", path, cwd=root) is None:
                     step["trusted"], step["trustReason"] = False, f"This branch adds or changes the script {path}."
 
@@ -280,6 +386,8 @@ def _same_command(record, step):
 
 def _difference(record, state):
     """Why a record does not fit the current state, or None if it fits."""
+    if state["unknownEnvironment"]:
+        return "A relevant environment value cannot be compared safely."
     if record.get("reusable") is False:
         return "Files changed while it ran."
     names = {"sources": "source files", "dependencies": "dependency files", "configuration": "tool configuration", "environment": "environment variables"}
@@ -325,7 +433,9 @@ def decide(root, step, snapshot, stored, retest=False):
 def _narrow(root, step, candidates, state):
     """For Go: only the changed packages and those importing them, if everything passed on a known commit."""
     command = golang.parse_command(step["run"])
-    if not command or command[2] != ["./..."] or step["inputs"] != "auto" or state["sessionOnly"]:
+    # go list below uses the default build context. Flags such as -tags and
+    # -race can select other files and therefore a different import graph.
+    if not command or command[1] or command[2] != ["./..."] or step["inputs"] != "auto" or state["sessionOnly"]:
         return None
     for record in reversed(candidates):
         if (record["result"] != "passed" or record.get("uncommittedChanges") or not record.get("commit") or record.get("reusable") is False
@@ -346,6 +456,12 @@ def _narrow(root, step, candidates, state):
 
 # --- Running ---
 
+def _missing_in_make(result, argv):
+    """make has its own exit code when a program of a recipe is missing, and names the reason only in its output."""
+    return os.path.basename(argv[0]) in ("make", "gmake") and re.search(
+        r"^g?make(\[\d+\])?: (\*\*\* .*\bError 12[67]$|[^*\s]+: (No such file or directory|Command not found)$)", result.err, re.M)
+
+
 def _judge(step, result, argv):
     if result.missing:
         return "tool-failure", f"{argv[0]} cannot start: {result.err.strip()}"
@@ -353,6 +469,8 @@ def _judge(step, result, argv):
         return "tool-failure", f"It did not finish within {step['timeoutMinutes']} minutes."
     if result.code in (126, 127) and re.search(r"not found|cannot execute|No such file", result.err):
         return "tool-failure", f"A command is missing (exit code {result.code})."
+    if not result.ok and _missing_in_make(result, argv):
+        return "tool-failure", f"A command that {' '.join(argv)} uses is missing."
     if not result.ok:
         return "failed", f"exit code {result.code}"
     if step["success"] == "empty-output" and (step["check"] is None or argv is step["check"]) and result.out.strip():
@@ -369,7 +487,8 @@ def _tail(result, count):
 def run_step(root, step, observed_by, retest=False, check_only=False, confirmed=False, force=False):
     """Run one step if it is needed, and store the result."""
     if not step["trusted"] and not confirmed:
-        return {"id": step["id"], "result": "needs-confirmation", "command": hide_secrets(step["run"]), "reason": step["trustReason"]}
+        return {"id": step["id"], "result": "needs-confirmation", "command": hide_secrets(step["run"]),
+                "check": hide_secrets(step["check"]), "reason": step["trustReason"]}
     before = records.files(root)
     decision = {"action": "run", "reason": "Requested."} if force else decide(root, step, before, records.read(root), retest)
     base = {"id": step["id"], "kind": step["kind"], "reason": decision["reason"]}
@@ -397,7 +516,7 @@ def run_step(root, step, observed_by, retest=False, check_only=False, confirmed=
             if result == "passed":
                 result, summary, outcome = execute(step["check"])
                 summary += " after running " + step["run"][0]
-    elif check_only and step["writes"]:
+    elif check_only and (step["writes"] or step["kind"] in ("generate", "format")):
         return {**base, "result": "skipped", "summary": "It writes files, and has no command that only checks."}
     else:
         argv = decision.get("command", step["run"])

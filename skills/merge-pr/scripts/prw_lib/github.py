@@ -91,9 +91,19 @@ def _checks(rollup):
     return groups
 
 
+def _real_reviews(pr):
+    """Reviews that looked at the code. GitHub also stores each reply in a thread as a review, and comments of the PR's own author."""
+    author = _login(pr["author"]) if pr["author"] else None
+    starts = {(thread["comments"]["nodes"][0].get("pullRequestReview") or {}).get("id")
+              for thread in pr["reviewThreads"]["nodes"] if thread["comments"]["nodes"]}
+    return [item for item in pr["reviews"]["nodes"] if item["state"] != "PENDING" and (item["isCopilotCodeReview"] or not (
+        _login(item["author"]) == author or (item["state"] == "COMMENTED" and not (item["body"] or "").strip() and item["id"] not in starts)))]
+
+
 def _reviews(pr):
-    people = [item for item in pr["reviews"]["nodes"] if not item["isCopilotCodeReview"] and item["state"] != "PENDING"]
-    last = max((item for item in pr["reviews"]["nodes"] if item["state"] != "PENDING"), key=lambda item: item["submittedAt"] or "", default=None)
+    real = _real_reviews(pr)
+    people = [item for item in real if not item["isCopilotCodeReview"]]
+    last = max(real, key=lambda item: item["submittedAt"] or "", default=None)
     listed = re.search(r"(?im)^#+\s*.*\breviews?\b.*$", pr["body"] or "")
     open_threads = [{"id": item["id"], "path": item["path"], "line": item["line"], "outdated": item["isOutdated"],
                      "url": item["comments"]["nodes"][0]["url"], "author": _login(item["comments"]["nodes"][0]["author"]),
@@ -106,7 +116,7 @@ def _reviews(pr):
                       "summary": item["body"], "url": item["url"]} for item in people],
         "lastReviewedCommit": (last["commit"] or {}).get("oid") if last else None,
         "reviewSectionInDescription": listed.group(0).strip() if listed else None,
-        "anySign": bool(pr["reviews"]["nodes"] or listed), "openDiscussions": open_threads}
+        "anySign": bool(real or listed), "openDiscussions": open_threads}
 
 
 def merge_message(repo, method, commits=None):

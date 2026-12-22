@@ -56,6 +56,8 @@ prw review adversarial --harness <harness> --base <target> --request <file with 
 
 From Claude Code, Codex reviews. From Codex and Antigravity, Claude does. The program reads the setting `reviewer` and the flag `--adversarial`.
 
+**When merging**, keep `--base` on the real PR target for settings. Pass `--skill merge-pr --patch <temporary file>` to the adversarial reviewer. Give each other reviewer the same isolated changes. Capture fixes with `git diff <before-fix>` including staged and unstaged changes, plus new files. For manual conflict resolutions, save the resolved hunks with their original sides during the rebase and check them against the final diff. Exclude unrelated PR changes. If a reviewer cannot limit itself to that scope, report it as unavailable for this pass. Never substitute the entire PR.
+
 ## Independent contexts
 
 Every reviewer starts with a fresh context. Give it the exact commit, the target branch, the original request and the repository's instructions. Do not give it the conversation, your reasoning, or findings of other reviewers.

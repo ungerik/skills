@@ -2,7 +2,7 @@
 import os
 import re
 
-from .util import Problem, git, git_out, read_text
+from .util import Problem, git, git_out, patch, read_text
 
 
 def changed_lines(root, target):
@@ -11,7 +11,7 @@ def changed_lines(root, target):
     if not base:
         raise Problem(f"There is no common commit with {target}.")
     result, path = {}, None
-    for line in git("diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", base, cwd=root).out.splitlines():
+    for line in patch(root, base, renames=False).splitlines():
         if line.startswith("+++ "):
             path = line[6:].rstrip("\t") if line.startswith("+++ b/") else None
         elif line.startswith("@@") and path:
@@ -97,9 +97,17 @@ def measure(root, target, profiles, minimum, wanted):
     if not report:
         raise Problem("The coverage report is empty or has an unknown format. Known are Go profiles and LCOV.")
     covered, total, gaps, cache = 0, 0, {}, {}
+    unmeasured = []
+    extensions = {os.path.splitext(path)[1] for path in report}
+    if extensions & {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}:
+        extensions.update({".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"})
     for path, numbers in changed_lines(root, target).items():
         table = report.get(path)
-        if not table or not os.path.isfile(os.path.join(root, path)):
+        if not numbers or not os.path.isfile(os.path.join(root, path)):
+            continue
+        if not table:
+            if os.path.splitext(path)[1] in extensions and not path.endswith("_test.go"):
+                unmeasured.append(path)
             continue
         relevant = [number for number in numbers if number in table and (not path.endswith(".go") or _is_code(root, path, number, cache))]
         missing = [number for number in relevant if not table[number]]
@@ -107,6 +115,9 @@ def measure(root, target, profiles, minimum, wanted):
         if missing:
             gaps[path] = _ranges(missing)
     wanted = max(wanted, minimum)
+    if unmeasured:
+        return {"percent": None, "action": "report", "why": "The profile omits changed source files.",
+                "unmeasured": sorted(unmeasured), "notCovered": gaps, "minimum": minimum, "target": wanted}
     if not total:
         return {"percent": None, "action": "report", "why": "No changed line is measured by the report.", "minimum": minimum, "target": wanted}
     percent = round(100 * covered / total, 1)

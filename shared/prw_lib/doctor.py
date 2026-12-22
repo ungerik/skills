@@ -5,7 +5,7 @@ import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from . import settings, skills
+from . import reviewers as reviewer_tools, settings, skills
 from .util import Problem, git_out, hide_secrets, run
 
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
@@ -22,7 +22,8 @@ def _first_line(result):
 
 def tool(name):
     """not installed, installed but not logged in, or ready."""
-    version = run([name, "--version"], timeout=30)
+    env = reviewer_tools.clean_environment()[0] if name in ("claude", "codex") else None
+    version = run([name, "--version"], timeout=30, env=env)
     if version.missing:
         return {"state": "not installed", "fix": f"Install it: {INSTALL_HELP.get(name, 'see its documentation')}"}
     row = {"state": "ready", "version": _first_line(version)}
@@ -33,7 +34,7 @@ def tool(name):
             row.update(state="installed, GitHub not reachable" if network else "installed, not logged in",
                        fix="Check the network, a VPN or its DNS server." if network else "gh auth login")
     elif name == "claude":
-        login = run(["claude", "auth", "status"], timeout=60)
+        login = run(["claude", "auth", "status"], timeout=60, env=env)
         try:
             data = json.loads(login.out)
         except ValueError:
@@ -44,7 +45,7 @@ def tool(name):
         else:
             row["login"] = " via ".join(str(data[key]) for key in ("authMethod", "apiProvider") if data.get(key)) or "unknown kind"
     elif name == "codex":
-        login = run(["codex", "login", "status"], timeout=60)
+        login = run(["codex", "login", "status"], timeout=60, env=env)
         if not login.ok:
             row.update(state="installed, not logged in", fix="codex login")
         else:
@@ -73,9 +74,20 @@ def chosen_skills(values):
     return {"gstackReview": reviews["gstackReview"]["skill"], "mattpocockReview": matt}
 
 
-def dependencies(harness, values, root=None, loaded=None, github=True):
+def dependencies(harness, values, root=None, loaded=None, github=True, invocation=None):
     """The quick check at the start of a run: only what this run uses."""
-    need, found = needed(values, harness), skills.find(harness, root, chosen_skills(values), loaded)
+    if invocation:
+        # A quick run opts into individual reviewers explicitly. A documentation
+        # run never needs them, even if they are enabled for the project.
+        quick = invocation["options"].get("quick")
+        if invocation["skill"] == "document-pr" or quick:
+            explicit = {item["path"] for item in invocation["overrides"]}
+            values = settings.merge({}, values)
+            for name in ("gstackReview", "standards", "spec", "claudeCodeReview", "security", "adversarial"):
+                if not quick or f"reviews.{name}.enabled" not in explicit:
+                    values["reviews"][name]["enabled"] = "never" if name == "adversarial" else False
+    need = needed(values, harness)
+    found = skills.find(harness, root, chosen_skills(values), loaded) if need["gstackReview"] or need["mattpocockReview"] else {}
     names = ["git", *(["gh"] if github else []), *(name for name in ("claude", "codex") if need[name])]
     with ThreadPoolExecutor(len(names)) as pool:
         tools = dict(zip(names, pool.map(tool, names)))
@@ -97,8 +109,7 @@ def dependencies(harness, values, root=None, loaded=None, github=True):
     reviewers["standards"] = skill_state("mattpocockReview", reviews["standards"]["enabled"])
     reviewers["spec"] = skill_state("mattpocockReview", reviews["spec"]["enabled"])
     reviewers["claudeCodeReview"] = tool_state("claude", reviews["claudeCodeReview"]["enabled"])
-    replaced = skills.replaces_official_review(root)
-    if replaced and reviews["claudeCodeReview"]["enabled"]:
+    if reviews["claudeCodeReview"]["enabled"] and (replaced := skills.replaces_official_review(root)):
         reviewers["claudeCodeReview"] = f"not available. Another skill replaces it: {replaced[0]}"
     reviewers["adversarial"] = tool_state(need["adversarialReviewer"], bool(need["adversarialReviewer"]))
     if reviews["security"]["enabled"]:
@@ -173,7 +184,7 @@ def text(harness, overrides=(), base=None, loaded=None):
 def harnesses():
     """Which harnesses are present on this machine."""
     def look(program):
-        version = run([program, "--version"], timeout=15)
+        version = run([program, "--version"], timeout=15, env=reviewer_tools.clean_environment()[0])
         return {"program": program, "state": "not installed" if version.missing else "installed", "version": _first_line(version)}
 
     with ThreadPoolExecutor(len(PROGRAMS)) as pool:

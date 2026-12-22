@@ -42,6 +42,42 @@ def pull_request(**changes):
 
 
 class PullRequest(RepositoryTest):
+    def test_resume_after_creation_timeout_and_numbered_push(self):
+        self.publish_main({"VERSION": "v1.0.0\n"})
+        self.write("_PR_CHANGELOG.md", "- First change.\n")
+        self.commit("feature")
+        self.git("push", "-q", "origin", "feature")
+        existing = {"number": 7, "state": "OPEN", "isCrossRepository": False}
+        self.fake_gh([["pr list", json.dumps([existing])]])
+        for expected in ("rename needed", "ready"):
+            result = self.prw("github", "find")
+            self.assertEqual(result["open"], [existing])
+            state = self.prw("notes", "read", "--pr", str(existing["number"]))
+            self.assertEqual(state["state"], expected)
+            if state["state"] == "rename needed":
+                self.git("mv", state["file"], state["expected"])
+                self.commit("Number the notes")
+                self.git("push", "-q", "origin", "feature")
+        self.assertEqual(self.git("rev-list", "--count", "origin/main..origin/feature"), "2")
+        self.assertEqual([call[:2] for call in self.gh_calls()], [["pr", "list"]] * 2)
+
+    def test_resume_pending_answered_and_resolved_copilot_review(self):
+        bot = comment("copilot", copilot=True, kind="Bot")
+        waiting = [{"requestedReviewer": {"__typename": "Bot", "login": "copilot-pull-request-reviewer"}}]
+        self.assertEqual(self.read_pr(reviewRequests=waiting)["copilot"]["currentCommit"], "pending")
+        replies = [bot]
+        for state in ("new", "answered", "resolved", "resolved"):
+            if state == "answered":
+                replies.append(comment("me", "Fixed in abc"))
+            current = self.read_pr(reviews=[review(True)], reviewThreads=[
+                thread("issue", *replies, resolved=state == "resolved")])["copilot"]
+            self.assertEqual(current["currentCommit"], "finished")
+            if state == "resolved":
+                self.assertEqual(current["openThreads"], [])
+            else:
+                self.assertEqual(current["openThreads"][0]["answeredByYou"], state == "answered")
+        self.assertEqual([call[:2] for call in self.gh_calls()], [["repo", "view"], ["api", "graphql"]] * 5)
+
     def read_pr(self, **changes):
         self.fake_gh([["repo view", "o/r\n"], ["api graphql", pull_request(**changes)]])
         return self.prw("github", "pr", "--pr", "7")
@@ -84,6 +120,17 @@ class PullRequest(RepositoryTest):
         self.assertTrue(self.read_pr(body="## Checks and reviews\nx")["reviews"]["anySign"])
         self.assertFalse(answer["repositorySettings"]["defaultMessage"]["squash"]["clean"])
         self.assertEqual(answer["repositorySettings"]["methods"], ["squash"])
+
+    def test_replies_and_own_comments_are_not_reviews(self):
+        def reply(name, author, **more):
+            return {**review(False, author=author), "id": name, "body": "", "submittedAt": "2026-01-02", **more}
+
+        reviews = self.read_pr(reviews=[review(True, OLD), reply("x", "me"), reply("y", "colleague")])["reviews"]
+        self.assertEqual((reviews["lastReviewedCommit"], reviews["byPeople"]), (OLD, []))
+        self.assertFalse(self.read_pr(reviews=[reply("x", "me", body="done")])["reviews"]["anySign"])
+        # An approval without text, and a review that only started a thread, count.
+        self.assertTrue(self.read_pr(reviews=[reply("x", "colleague", state="APPROVED")])["reviews"]["anySign"])
+        self.assertTrue(self.read_pr(reviews=[reply("r", "colleague")], reviewThreads=[thread("t", comment("colleague"))])["reviews"]["anySign"])
 
     def test_deleted_accounts_and_missing_pr(self):
         self.assertEqual(self.read_pr(author=None)["author"], "deleted account")
@@ -167,6 +214,30 @@ class Reviewers(RepositoryTest):
         call = self.call()
         self.assertEqual(call["stdin"], "/code-review medium origin/main...HEAD")
         self.assertEqual(call["arguments"][call["arguments"].index("--permission-mode") + 1], "plan")
+
+    def test_neither_reviewer_inherits_the_other_login(self):
+        self.fake_claude()
+        env = {"OPENAI_API_KEY": "fake", "CODEX_ACCESS_TOKEN": "fake", "ANTHROPIC_AUTH_TOKEN": "fake", "CLAUDE_CODE_OAUTH_TOKEN": "fake"}
+        self.prw("review", "code-review", env=env)
+        self.assertFalse(set(env) & set(self.call()["variables"]))
+        self.program("codex", """\
+            #!/usr/bin/env python3
+            import os, sys
+            open(sys.argv[sys.argv.index("-o") + 1], "w").write(" ".join(os.environ))
+            """)
+        answer = self.prw("review", "adversarial", "--harness", "claude", env=env)
+        self.assertTrue(answer["usable"])
+        self.assertFalse(set(env) & set(answer["result"].split()))
+
+    def test_merge_reviews_only_the_supplied_resolution(self):
+        self.fake_claude()
+        args = ("review", "adversarial", "--skill", "merge-pr", "--harness", "codex", "--base", "main")
+        self.assertIn("--patch", self.prw_error(*args))
+        self.write("a.txt", "resolution\n")
+        self.write_home("changes.patch", self.git("diff", "HEAD"))
+        self.assertTrue(self.prw(*args, "--patch", os.path.join(self.home, "changes.patch"))["usable"])
+        self.assertIn("+resolution", self.call()["stdin"])
+        self.assertNotIn("origin/main...HEAD", self.call()["stdin"])
 
     def test_failures_are_not_reported_as_no_findings(self):
         for options, words in (({"skills": ["mattpocock-skills:code-review"]}, "does not list"), ({"error": True, "result": "Please run /login"}, "/login"),

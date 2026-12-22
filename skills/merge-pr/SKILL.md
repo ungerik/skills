@@ -40,7 +40,7 @@ Fetch. Read the PR with `prw github pr`, the target's rules with `prw github pro
 | Draft | Ask whether to mark it ready. |
 | Based on another open PR | The parent must be merged first, as its own decision: [references/stacked.md](references/stacked.md). |
 | Uncommitted changes in the folder where it works | Ask whether they belong to the PR. Otherwise propose a temporary worktree, or stop. Never commit, stash or discard them silently. |
-| No notes file | Write the notes from the diff with [references/documentation.md](references/documentation.md), and show them. |
+| No notes file | First check `prw release find --pr <number> --base <target>` and [references/recovery.md](references/recovery.md). Only if no release was prepared and the project needs notes, write and show this PR's numbered notes from the diff. |
 | `reviews.anySign` is false | Warn, see below. |
 | The PR would merge by itself | See "Merging by itself" in [references/situation.md](references/situation.md). |
 | Something from an earlier run | See [references/recovery.md](references/recovery.md), and start with the summary. |
@@ -88,7 +88,7 @@ A rebase without conflicts, formatting, documentation and the release commit nee
 
 ## 5. Prepare the release commit
 
-Commit settings the user chose to save in their own commit first. Then:
+Commit settings the user chose to save in their own commit first. If you created or renamed the notes for a manually opened PR, commit the numbered file before consuming it so a retry can recognize its deletion. Skip preparation when resuming a valid release commit. If the project uses neither versions nor a changelog and no file needs changing, skip the empty commit.
 
 ```sh
 prw release prepare --pr 123 --version v1.3.0 --date <today> --base <target> --own-pr     # without --version: notes go under Unreleased
@@ -144,7 +144,7 @@ If this call is not available, stop and let the user add the PR on GitHub. The q
 
 ```sh
 git fetch --tags origin
-prw release verify --pr 123 --commit <merged commit> --tested <last PR commit that CI tested> --version v1.3.0 --github --base <target>
+prw release verify --pr 123 --commit <merged commit> --tested <last PR commit that CI tested> --version v1.3.0 --github --base <target> [--manifest <each updated mirror> …]
 ```
 
 After a merge queue that combined several PRs, the queue's successful checks take the place of comparing the files.

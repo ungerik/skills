@@ -38,6 +38,16 @@ Intro.
 
 
 class Numbers(unittest.TestCase):
+    def test_lockfile_never_changes_dependency_versions(self):
+        dependency = {"version": "1.2.3"}
+        for root in ({"name": "app"}, {"name": "app", "version": "1.2.3"}):
+            packages = {"node_modules/y": dependency, "": root, "node_modules/z": dependency}
+            text = json.dumps({"version": "1.2.3", "packages": packages}, indent=2)
+            changed = json.loads(versions.replace_version("package-lock.json", text, "1.3.0"))
+            self.assertEqual(changed["packages"]["node_modules/y"], dependency)
+            self.assertEqual(changed["packages"]["node_modules/z"], dependency)
+            self.assertEqual(changed["packages"][""].get("version"), "1.3.0" if "version" in root else None)
+
     def test_table_of_the_plan(self):
         table = {
             "breaking": ("v2.0.0", "2.0.0.0", "v0.3.0"), "feature": ("v1.3.0", "1.3.0.0", "v0.3.0"),
@@ -48,7 +58,7 @@ class Numbers(unittest.TestCase):
                 self.assertEqual(versions.advance(current, versions.step_for(change, current)).text, wanted, (change, text))
 
     def test_order(self):
-        texts = ["v0.9.0", "v1.0.0-alpha", "v1.0.0-beta.2", "v1.0.0-beta.10", "v1.0.0-rc.1", "v1.0.0", "v1.9.0", "v1.10.0", "v1.10.0.1"]
+        texts = ["v0.9.0", "v1.0.0-alpha", "v1.0.0-beta.2", "v1.0.0-beta.10", "v1.0.0-rc.1", "v1.0.0-rc9", "v1.0.0-rc10", "v1.0.0", "v1.9.0", "v1.10.0", "v1.10.0.1"]
         self.assertEqual(sorted(reversed(texts), key=lambda text: versions.Version(text).key), texts)
 
     def test_pre_releases(self):
@@ -94,7 +104,9 @@ class Notes(unittest.TestCase):
 
     def test_heading_styles(self):
         for old, new in (("## [v1.2.3] - 2026-01-01", "## [v1.3.0] - 2026-12-22"), ("## 1.2.3 (2026-01-01)", "## 1.3.0 (2026-12-22)"),
-                         ("# v1.2.3", "# v1.3.0"), ("## [1.2.3] - 2026-01-01", "## [1.3.0] - 2026-12-22"), ("## v1.2.3 – 2026-01-01", "## v1.3.0 – 2026-12-22")):
+                         ("# v1.2.3", "# v1.3.0"), ("## [1.2.3] - 2026-01-01", "## [1.3.0] - 2026-12-22"), ("## v1.2.3 – 2026-01-01", "## v1.3.0 – 2026-12-22"),
+                         ("## [1.2.3](https://x.y/compare/v1.2.2...v1.2.3) (2026-01-01)", "## [1.3.0](https://x.y/compare/v1.2.3...v1.3.0) (2026-12-22)"),
+                         ("## [1.2.3](https://x.y/releases/tag/v1.2.3) - 2026-01-01", "## [1.3.0](https://x.y/releases/tag/v1.3.0) - 2026-12-22")):
             text = notes.insert_version(f"# Changes\n\n{old}\n\n- x\n", "v1.3.0", "2026-12-22", "- new")
             self.assertIn(f"\n{new}\n\n- new\n\n{old}\n", text)
 
@@ -114,6 +126,42 @@ class Notes(unittest.TestCase):
 
 
 class Release(RepositoryTest):
+    def test_inherited_notes_cannot_be_consumed_or_marked(self):
+        self.publish_main({"VERSION": "v1.2.3\n", "CHANGELOG.md": CHANGELOG, "_PR_CHANGELOG.md": NOTES})
+        args = ("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        self.assertIn("inherited", self.prw_error(*args))
+        self.assertIn("does not belong", self.prw_error("notes", "mark", "--bump", "patch"))
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.write("_PR7_CHANGELOG.md", "- Only my change.\n")
+        self.commit("child")
+        self.prw(*args)
+        self.assertEqual(self.read("_PR_CHANGELOG.md"), NOTES)
+        self.assertIn("Only my change.", self.read("CHANGELOG.md"))
+        self.assertNotIn("Markdown files", self.read("CHANGELOG.md"))
+
+    def test_recover_manual_pr_after_release_commit(self):
+        self.publish_main({"VERSION": "v1.2.3\n", "CHANGELOG.md": CHANGELOG})
+        self.write("feature", "new")
+        self.commit("feature")
+        self.write("_PR7_CHANGELOG.md", NOTES)
+        self.prw("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        head = self.commit("v1.3.0: Feature")
+        prepared = self.prw("release", "find", "--pr", "7")["prepared"]
+        self.assertEqual((prepared["commit"], prepared["version"], prepared["needsConfirmation"]), (head, "v1.3.0", True))
+        self.assertEqual(self.read("CHANGELOG.md").count("## [v1.3.0]"), 1)
+
+    def test_matching_trees_are_insufficient_if_the_version_is_wrong(self):
+        self.start({"package.json": '{"version":"1.2.3"}'})
+        self.prw("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        self.write("VERSION", "v1.2.3\n")
+        self.write("package.json", '{"version":"1.2.3"}')
+        head = self.commit("v1.3.0: Feature")
+        args = ("release", "verify", "--pr", "7", "--version", "v1.3.0", "--commit", head, "--tested", head)
+        result = self.prw(*args, "--manifest", "package.json")
+        self.assertFalse(result["ok"])
+        self.assertEqual(len(result["problems"]), 2)
+        self.assertFalse(self.prw(*args, "--", "--set", "project.versionSource=manifest:package.json")["ok"])
+
     def start(self, files=None, tag="v1.2.3"):
         self.publish_main({"VERSION": "v1.2.3\n", "CHANGELOG.md": CHANGELOG, "a.txt": "1", **(files or {})})
         if tag:
@@ -149,6 +197,53 @@ class Release(RepositoryTest):
         self.git("push", "-q", "origin", "main")
         self.git("switch", "-q", "feature")
         self.assertEqual(self.prw("version", "--change", "fix")["next"], "v1.2.5")
+
+    def test_release_regeneration_after_target_moves_during_ci(self):
+        self.start()
+        prepare = ("release", "prepare", "--pr", "7", "--date", "2026-12-22", "--version")
+        self.prw(*prepare, "v1.2.4")
+        first = self.commit("v1.2.4: Feature")
+        self.git("switch", "-q", "main")
+        self.write("VERSION", "v1.2.4\n")
+        self.write("CHANGELOG.md", notes.insert_version(CHANGELOG, "v1.2.4", "2026-12-21", "- Other change."))
+        self.commit("v1.2.4: Other")
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "feature")
+        previous = self.prw("release", "find", "--pr", "7")["prepared"]
+        self.assertEqual((previous["commit"], previous["onCurrentTarget"]), (first, False))
+        self.git("reset", "--keep", previous["parent"])
+        self.git("rebase", "origin/main")
+        proposal = self.prw("version", "--change", "fix")
+        self.assertEqual((proposal["next"], proposal["confirm"]), ("v1.2.5", True))
+        self.prw(*prepare, proposal["next"])
+        second = self.commit("v1.2.5: Feature")
+        self.assertEqual(self.read("CHANGELOG.md").count("Markdown files"), 1)
+        self.assertEqual(self.read("CHANGELOG.md").count("Other change"), 1)
+        self.assertFalse(self.prw("release", "verify", "--pr", "7", "--commit", second, "--tested", first, "--version", "v1.2.5")["ok"])
+        self.assertTrue(self.prw("release", "verify", "--pr", "7", "--commit", second, "--tested", second, "--version", "v1.2.5")["ok"])
+
+    def test_child_after_parent_squash_and_branch_deletion(self):
+        self.start()
+        self.git("push", "-q", "origin", "feature")
+        self.git("switch", "-q", "-c", "child")
+        self.write("_PR8_CHANGELOG.md", "### Fixed\n\n- Child change.\n")
+        self.write("child.txt", "child")
+        self.commit("child")
+        found = self.prw("notes", "read", "--base", "feature", "--pr", "8")
+        self.assertEqual((found["file"], found["others"]), ("_PR8_CHANGELOG.md", ["_PR7_CHANGELOG.md"]))
+        self.git("switch", "-q", "feature")
+        self.prw("release", "prepare", "--pr", "7", "--date", "2026-12-22", "--version", "v1.3.0")
+        parent = self.commit("v1.3.0: Parent")
+        self.git("switch", "-q", "main")
+        self.git("merge", "--squash", "feature")
+        self.commit("v1.3.0: Parent (#7)")
+        self.git("push", "-q", "origin", "main", ":feature")
+        self.git("switch", "-q", "child")
+        self.git("rebase", "--onto", "origin/main", parent)
+        self.assertEqual(self.git("diff", "--name-only", "origin/main").splitlines(), ["_PR8_CHANGELOG.md", "child.txt"])
+        self.assertEqual(self.prw("version", "--pr", "8", "--change", "fix")["next"], "v1.3.1")
+        self.assertFalse(self.exists("_PR7_CHANGELOG.md"))
+        self.assertEqual(self.read("CHANGELOG.md").count("Markdown files"), 1)
 
     def test_versions_only_from_tags(self):
         self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "tag"}}', "CHANGELOG.md": CHANGELOG.replace("v1.2.3", "v1.2.4")})
