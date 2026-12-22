@@ -22,7 +22,10 @@ file with duplicate or unknown keys fails validation. The optional top-level
 The skills warn about proposed settings on the current branch. For your own
 branch before publication or your own PR in the same repository, they can
 reuse two saved answers from it, `project.versionSource` and `project.changelog`.
-Forks get no such exception.
+Forks get no such exception. If a local branch or tag has the same name as the
+fetched target branch (such as `origin/main`), the skills stop with an error
+and ask you to rename it so it cannot take the place of the target branch's
+settings.
 
 To preview a one-run change, pass a dotted key to `--set`. Values are read
 as JSON when possible, otherwise as text. `--no-fix` wins even if a later
@@ -133,7 +136,9 @@ program is missing, not logged in, out of usage, fails, times out or gives
 no answer. Antigravity reports remaining usage in advance; Codex and Claude
 Code report it only when they refuse. Antigravity is skipped in any
 repository containing configuration that it would run without asking, such as
-`.agents/hooks.json` or `.gemini/config.json`, even if Git ignores the file.
+`.agents/hooks.json` or `.gemini/config.json`, even if Git ignores the file or
+it is inside a nested repository. Git hooks are disabled for every
+documentation writer.
 If none can write, the current model writes. This applies
 in quick mode too (at level `essential`), and the final report names who
 wrote and which preferred models could not.

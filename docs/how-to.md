@@ -119,7 +119,8 @@ against GitHub before confirming further work.
   dependencies. If no code review succeeds, preparation asks how to proceed.
 - **A documentation writer was skipped.** Run `/prepare-pr --doctor` to see
   whether a tool is missing, not logged in, out of usage, or blocked by
-  repository configuration such as `.agents/hooks.json`. Change the order or
+  repository configuration such as `.agents/hooks.json` or `.gemini/config.json`
+  (including in nested repositories). Change the order or
   set `[]` in [`documentation.models`](settings.md#documentation-and-preparation).
 - **A new setting seems ignored.** Run `/prepare-pr --config` and check its
   source. Preview a proposed value with [a one-run override](settings.md#precedence-and-scope).
