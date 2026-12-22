@@ -14,6 +14,7 @@ prw dependencies --skill <skill> --harness claude|codex|antigravity --loaded <na
 | `missing` | Name all of them in **one** message with the reason and the fix, then continue. `onMissing` can be `"ask"` or `"stop"` instead. |
 | `anyCodeReview` is `false` | Say so now. `prepare-pr` asks before publishing, see "No review at all" in its `references/reviews.md`. |
 | `skills.*.rejected` | Mention a skill that has a matching name but is not used, with the reason. |
+| `skills.*.alternatives` | Several installed skills fit. Say in one line which one is used (`skill.path`) and which are not. |
 | `adversarialReviewer` | Who does the adversarial review from this harness. |
 
 A state is one of: not installed; installed, not loaded (needs only a new session); installed, not logged in; ready. Use `skills.<reviewer>.skill.name` to call a reviewer. The same skill has different names in different harnesses, and `code-review` can be Claude Code's own review or Matt Pocock's. The program checks name, content and origin. Never use a skill it rejected, and never a skill from the repository being reviewed.

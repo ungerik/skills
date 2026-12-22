@@ -44,6 +44,35 @@ class Situation(RepositoryTest):
         self.git("config", "diff.external", "true")
         self.assertEqual(len(self.prw("situation")["possibleSecrets"]), 2)
 
+    def test_a_secret_removed_by_a_later_commit_is_still_published(self):
+        self.publish_main({"a.txt": "1\n"})
+        invented = "ghp_" + "a1B2" * 10
+        self.write("config.py", f"token = '{invented}'\n")
+        self.write(".env", "A=1")
+        first = self.commit("add")[:7]
+        self.git("rm", "-q", ".env", "config.py")
+        self.commit("remove")
+        result = self.run_prw("situation")
+        self.assertNotIn(invented, result.stdout)
+        found = {(item["file"], item["commit"][:7]) for item in json.loads(result.stdout)["possibleSecrets"]}
+        self.assertEqual(found, {(".env", first), ("config.py", first)})
+
+    def test_an_unreadable_remote_is_not_reported_as_unchanged(self):
+        self.publish_main({"a.txt": "1\n"})
+        snapshot = self.prw("writers", "snapshot")["snapshot"]
+        self.addCleanup(os.unlink, snapshot)
+        self.git("remote", "set-url", "origin", os.path.join(self.temporary, "gone.git"))
+        answer = self.prw("writers", "compare", "--since", snapshot)
+        self.assertFalse(answer["unchanged"])
+        self.assertIn("could not be read", answer["changes"][0])
+
+    def test_without_a_remote_nobody_else_can_push(self):
+        self.publish_main({"a.txt": "1\n"})
+        self.git("remote", "remove", "origin")
+        snapshot = self.prw("writers", "snapshot", "--base", "main")["snapshot"]
+        self.addCleanup(os.unlink, snapshot)
+        self.assertTrue(self.prw("writers", "compare", "--since", snapshot)["unchanged"])
+
     def test_other_writers(self):
         self.publish_main({"a.txt": "1\n"})
         self.git("push", "-q", "-u", "origin", "feature")
@@ -186,6 +215,13 @@ class Install(RepositoryTest):
         self.assertEqual(commands[0][:2], ["git", "clone"])
         self.assertEqual(commands[1][1:], ["--host", "codex", "--prefix"])
         self.assertEqual(missing["mattpocockReview"]["commands"][1], ["codex", "plugin", "add", "mattpocock-skills@mattpocock"])
+
+    def test_an_existing_gstack_keeps_its_names_and_selection(self):
+        checkout = os.path.join(self.home, "gstack")
+        self.git("init", "-q", checkout)
+        self.git("remote", "add", "origin", "https://github.com/garrytan/gstack.git", cwd=checkout)
+        missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}
+        self.assertEqual(missing["gstackReview"]["commands"], [[os.path.join(checkout, "setup"), "--host", "codex", "--add-include", "review"]])
 
 
 if __name__ == "__main__":

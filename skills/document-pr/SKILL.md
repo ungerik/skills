@@ -33,12 +33,12 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 
 ## Steps
 
-1. **Look.** Read [references/settings.md](references/settings.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md). Check with `prw dependencies` ([references/dependencies.md](references/dependencies.md)) only `git` and `gh`: this skill uses no reviewers. Find the PR: the given one, else the PR of the current branch, else work without one.
+1. **Look.** Read [references/settings.md](references/settings.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md). Check with `prw dependencies` ([references/dependencies.md](references/dependencies.md)) only `git` and `gh`: this skill uses no reviewers. Find the PR: the given one, else the PR of the current branch, else work without one. A URL must belong to the repository of this folder, which `prw args` checks.
    - The PR is already merged or closed: say so and stop.
    - The PR's branch is not checked out here: do not switch branches. Read the change with `git fetch origin refs/pull/<number>/head` and `git diff`, update title and description, and report changes to files as proposals, or name the folder in which to run this skill.
    - `branchWarning` in the settings: tell the user prominently that the target branch's settings file is used, not the one in this branch.
    - Version or changelog missing: ask, see [references/versions.md](references/versions.md).
 2. **Read the whole change:** `git diff <merge base>` with the target branch, including uncommitted files that belong to it.
-3. **Document it:** follow [references/documentation.md](references/documentation.md) at the level `documentation.level`, stage `prepare`. If fixes are turned off, only report.
+3. **Document it:** follow [references/documentation.md](references/documentation.md) at the level `documentation.level`, stage `prepare`.
 4. **Update the PR.** Describe only what is already pushed. If your own edits are not pushed yet, say that the description will need them. If the PR would merge by itself, see [references/situation.md](references/situation.md).
 5. **Report:** changed files, new title and description or that they were already right, suggested version step with reason, remaining gaps, questions, and which commit this describes. Say that the files are not committed.

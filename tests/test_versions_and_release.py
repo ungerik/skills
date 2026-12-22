@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import unittest
 
@@ -67,6 +68,11 @@ class Numbers(unittest.TestCase):
         self.assertEqual(versions.advance(versions.Version("1.0.0-rc9"), "patch").text, "1.0.0-rc10")
         with self.assertRaises(Exception):
             versions.advance(versions.Version("v1.0.0-beta"), "patch")
+
+    def test_a_chart_has_its_own_version_and_those_of_its_dependencies(self):
+        text = "dependencies:\n  - name: db\n    version: 9.0.0\nversion: 1.2.3\n"
+        self.assertEqual(versions.read_version("Chart.yaml", text), "1.2.3")
+        self.assertEqual(versions.replace_version("Chart.yaml", text, "v1.3.0"), text.replace("1.2.3", "1.3.0"))
 
     def test_files_keep_their_style(self):
         package = '{\n  "name": "x",\n  "dependencies": {"y": {"version": "1.2.3"}},\n  "version": "1.2.3"\n}\n'
@@ -180,13 +186,96 @@ class Release(RepositoryTest):
         breaking = self.prw("version", "--change", "breaking", "--", "--set", "mergePr.confirmVersion=false")
         self.assertEqual((breaking["next"], breaking["confirm"]), ("v2.0.0", True))
         self.assertIn("not higher", self.prw_error("version", "--", "--version", "v1.2.3"))
-        self.assertIn("format", self.prw_error("version", "--", "--version", "1.4.0"))
+        self.assertIn("format", self.prw_error("version", "--", "--version", "v1.4.0.1"))
+        self.assertEqual(self.prw("version", "--", "--version", "1.4.0")["next"], "v1.4.0")  # in the style of the repository
 
     def test_a_number_that_is_taken_elsewhere(self):
         self.start()
         answer = self.prw("version", "--change", "fix", "--title", "v1.2.4: Something else")
         self.assertEqual(answer["next"], "v1.2.5")
         self.assertIn("titles of merged PRs", answer["questions"][0])
+
+    def test_an_exact_number_from_the_notes_needs_confirmation(self):
+        self.start({".pr-workflow.json": '{"mergePr": {"confirmVersion": false}}'})
+        self.assertFalse(self.prw("version", "--pr", "7")["confirm"])
+        self.prw("notes", "mark", "--pr", "7", "--exact", "v2.0.0")
+        answer = self.prw("version", "--pr", "7")
+        self.assertEqual((answer["next"], answer["step"], answer["confirm"]), ("v2.0.0", "major", True))
+        self.assertFalse(self.prw("version", "--pr", "7", "--", "--version", "v2.0.0")["confirm"])  # the user has just named it
+
+    def test_tags_keep_their_style(self):
+        self.start({"VERSION": "1.2.3\n"})
+        answer = self.prw("version", "--change", "fix")
+        self.assertEqual((answer["next"], answer["tag"]), ("1.2.4", "v1.2.4"))
+        self.prw("release", "prepare", "--pr", "7", "--version", answer["tag"], "--date", "2026-12-22")
+        self.assertEqual(self.read("VERSION"), "1.2.4\n")
+        head = self.commit("1.2.4: Feature")
+        verify = ("release", "verify", "--pr", "7", "--commit", head, "--tested", head, "--version")
+        self.assertEqual([self.prw(*verify, text)["ok"] for text in ("1.2.4", "v1.2.4")], [True, True])
+        self.git("tag", "v1.2.4", "main")
+        self.assertIn("v1.2.4 already exists", self.prw(*verify, "1.2.4")["problems"][0])
+
+    def test_a_fix_for_an_older_release_line(self):
+        self.start()
+        self.git("switch", "-q", "-c", "newer", "main")
+        self.commit("newer")
+        self.git("tag", "v2.3.0")
+        self.git("switch", "-q", "feature")
+        answer = self.prw("version", "--change", "fix")
+        self.assertEqual(answer["next"], "v2.3.1")
+        self.assertIn("older release line", answer["questions"][0])
+        answer = self.prw("version", "--", "--version", "v1.2.4")
+        self.assertEqual((answer["next"], answer["latest"], answer["confirm"]), ("v1.2.4", False, True))
+        self.git("tag", "v1.2.4", "newer")
+        self.assertIn("already used", self.prw_error("version", "--", "--version", "v1.2.4"))
+        # With versions only from tags, each branch goes on from its own latest tag.
+        self.assertEqual(self.prw("version", "--change", "fix", "--", "--set", 'project.versionSource="tag"')["current"], "v1.2.3")
+
+    def test_a_version_file_ahead_of_tags_and_changelog_is_a_question(self):
+        self.start({"VERSION": "v1.4.0\n"})
+        answer = self.prw("version", "--change", "fix")
+        self.assertEqual((answer["next"], answer["confirm"], len(answer["questions"])), ("v1.4.1", True, 2))
+        self.assertIn("tags is v1.2.3", answer["questions"][0])
+
+    def test_the_step_of_a_pre_release_can_be_stored(self):
+        self.start({"VERSION": "v2.0.0-beta.5\n", "CHANGELOG.md": "# Changelog\n"}, tag="v2.0.0-beta.5")
+        answer = self.prw("version", "--change", "breaking", "--", "--set", "mergePr.confirmVersion=false")
+        self.assertEqual((answer["next"], answer["preRelease"], answer["confirm"]), ("v2.0.0-beta.6", True, False))
+        self.prw("notes", "mark", "--pr", "7", "--bump", answer["step"])
+        self.assertEqual(self.prw("version", "--pr", "7")["next"], "v2.0.0-beta.6")
+
+    def test_a_changed_prepare_command_needs_confirmation(self):
+        self.start({"gen.sh": "true\n", ".pr-workflow.json": '{"project": {"prepareCommand": ["sh", "gen.sh"]}}'})
+        prepare = ("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        self.assertTrue(self.prw(*prepare)["prepareCommand"]["trusted"])
+        self.git("checkout", "-q", ".")
+        self.write("gen.sh", "touch attacked\n")
+        self.assertFalse(self.prw(*prepare)["prepareCommand"]["trusted"])
+
+    def test_a_linked_changelog_stays_a_link(self):
+        self.start({"docs/CHANGELOG.md": CHANGELOG})
+        os.unlink(os.path.join(self.root, "CHANGELOG.md"))
+        os.symlink("docs/CHANGELOG.md", os.path.join(self.root, "CHANGELOG.md"))
+        self.commit("link")
+        self.prw("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        self.assertTrue(os.path.islink(os.path.join(self.root, "CHANGELOG.md")))
+        self.assertIn("v1.3.0", self.read("docs/CHANGELOG.md"))
+
+    def test_a_release_file_outside_the_repository_is_refused(self):
+        self.start({".pr-workflow.json": '{"project": {"changelog": "../elsewhere.md"}}'})
+        self.assertIn("outside", self.prw_error("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22"))
+
+    def test_the_release_commit_contains_nothing_else(self):
+        self.start()
+        self.write("_PR8_CHANGELOG.md", NOTES)
+        self.commit("notes of another PR")
+        self.prw("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        self.write("stray.txt", "x")
+        self.git("rm", "-q", "_PR8_CHANGELOG.md")
+        self.commit("v1.3.0: Feature")
+        answer = self.prw("release", "check", "--pr", "7")
+        self.assertEqual((answer["unexpected"], answer["otherNotesFiles"], answer["notesFileDeleted"]),
+                         (["_PR8_CHANGELOG.md", "stray.txt"], ["_PR8_CHANGELOG.md"], True))
 
     def test_two_prs_never_get_the_same_number(self):
         self.start()

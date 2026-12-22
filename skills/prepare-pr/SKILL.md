@@ -38,6 +38,7 @@ Fetch. Find the PR of this branch. Its target is the target branch, unless `--ba
 | Uncommitted changes that belong to this work | Commit them. |
 | Uncommitted changes that look unrelated, or possible secrets | Ask. |
 | `onDefaultBranch` | Propose a new branch named after the change, and move the work there after the user agrees. Do not remove local commits from the default branch without asking. |
+| `--base` differs from the target of the open PR | Ask before the rebase: change the PR's target on GitHub to it (`gh pr edit <number> --base <branch>`, then read it back), or keep the PR's target for this run. Never rebase onto one branch while the PR points to another: a merge would then bring the other branch's commits along. |
 | `unfinished` | Show it, and ask whether to continue or abort it. |
 | The PR of this branch is already merged | Say so. New work needs a new branch. |
 | Nothing to publish | Say so and stop. |
@@ -73,7 +74,7 @@ Compare the name with the change before the first push. Replace a placeholder or
 2. Run the review and fix loop: [references/reviews.md](references/reviews.md). If no code review succeeded, ask before publishing.
 3. Bring documentation, notes, title and description to the final state, and store the version step in the notes file: [references/documentation.md](references/documentation.md), stage `prepare`.
 4. If documentation changed, run only checks that concern documentation. The code reviews do not start again.
-5. Look at the complete diff once more: unrelated files, leftover debugging, secrets, accidental changes. Commit.
+5. Look at the complete diff once more: unrelated files, leftover debugging, accidental changes. Commit. Then read `possibleSecrets` of `prw situation` again. It also covers every single commit, because a push publishes them all ([references/situation.md](references/situation.md)).
 
 ## 5. Publish
 

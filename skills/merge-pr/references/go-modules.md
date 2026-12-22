@@ -6,6 +6,8 @@ Go finds the version of a submodule only through a tag that starts with the subm
 prw go tags --version v1.2.4 [--include <folder confirmed as released>]
 ```
 
+Use the `tag` from `prw version`.
+
 1. `questions` is not empty: it is unclear whether a module is released. Ask. Modules that only pin tools are in `skipped` and get no tag.
 2. `problems` is not empty: stop and explain. From `v2` on, Go requires every module path to end in `/v2`.
 3. Every module gets the same version as the root module, whether or not it changed.

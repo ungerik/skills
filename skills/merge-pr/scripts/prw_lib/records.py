@@ -104,6 +104,12 @@ def files(root):
     return result
 
 
+def ignored(root, snapshot):
+    """One hash of all measured files that Git ignores, because `git diff` never lists them as changed."""
+    known = set(git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=root).out.split("\0"))
+    return _digest((path, value) for path, value in snapshot.items() if path not in known and path + "/" not in known)
+
+
 def languages(snapshot):
     return [name for name, pattern in LANGUAGE_FILES.items() if any(re.search(pattern, path) for path in snapshot)]
 

@@ -31,6 +31,7 @@ Run it in the background if the harness limits the time of a command. The progra
 - `/security-review` always compares with `origin/HEAD`. If the PR has another target, check that its report covers the right files.
 - `ran` is false: the review did not happen, for the shown `reason`. This is not "no findings".
 - `problem` is set: do not use the result. Show the change and ask.
+- `ignoredConfiguration` is not empty: the PR changes files such as `.claude/settings.json`, `.mcp.json` or `.codex/config.toml`, which can start programs on this machine. The reviewer therefore ran without the repository's settings, skills and MCP servers. Name these files to the user. They deserve a look of their own.
 - `deniedTools` is normal: the review may not run project commands. The checks do that afterwards.
 
 ### The adversarial review
@@ -54,7 +55,7 @@ prw review adversarial --harness <harness> --base <target> --request <file with 
   --risk "login: auth/session.go" --risk "…" -- <flags of the call>
 ```
 
-From Claude Code, Codex reviews. From Codex and Antigravity, Claude does. The program reads the setting `reviewer` and the flag `--adversarial`.
+From Claude Code, Codex reviews. From Codex and Antigravity, Claude does. The program reads the setting `reviewer` and the flag `--adversarial`. `usable`, `problem` and `ignoredConfiguration` mean the same as above.
 
 **When merging**, keep `--base` on the real PR target for settings. Pass `--skill merge-pr --patch <temporary file>` to the adversarial reviewer. Give each other reviewer the same isolated changes. Capture fixes with `git diff <before-fix>` including staged and unstaged changes, plus new files. For manual conflict resolutions, save the resolved hunks with their original sides during the rebase and check them against the final diff. Exclude unrelated PR changes. If a reviewer cannot limit itself to that scope, report it as unavailable for this pass. Never substitute the entire PR.
 

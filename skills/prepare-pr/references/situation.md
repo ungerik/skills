@@ -13,6 +13,8 @@ If `incomplete` in the PR output is not empty, read the missing part yourself be
 
 Uncommitted files that belong to this work are committed by `prepare-pr`. Ask about files that look unrelated and about everything in `possibleSecrets`. Never commit, stash or discard those silently. Name file and line, never the secret itself.
 
+An entry with `commit` was added by a commit of this branch and removed by a later one. **A push publishes every commit, so deleting the secret in a new commit does not help.** Before the first push, rewrite the branch without it after the user agrees, and check `possibleSecrets` again. If the commit is already on GitHub, say that the secret counts as published and has to be replaced where it was issued. A new commit or a rewritten branch does not change that.
+
 ## Is the work still needed?
 
 Check this before the first change, and again when an interrupted run continues. `document-pr` only checks whether its PR is merged or closed. Look for:

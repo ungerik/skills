@@ -9,7 +9,7 @@ import threading
 
 from . import records
 from .skills import replaces_official_review
-from .util import Problem, _stop, default_branch, git_out, resolve, signal_group
+from .util import Problem, _stop, default_branch, git, git_out, resolve, signal_group
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -18,6 +18,7 @@ FORBIDDEN_TOOLS = ["Bash(git commit *)", "Bash(git push *)", "Bash(gh *)"]
 CLAUDE_VARIABLES = re.compile(r"^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS)|CLAUDE_CODE_OAUTH_TOKEN|CLAUDECODE"
                               r"|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|ENTRYPOINT|MESSAGING_TOKEN|MESSAGING_SOCKET|EXECPATH|TASK_LIST_ID)|CLAUDE_EFFORT|CLAUDE_PID)$")
 CODEX_VARIABLES = re.compile(r"^(OPENAI_(API_KEY|BASE_URL|ORGANIZATION|PROJECT)|CODEX_(API_KEY|ACCESS_TOKEN|THREAD_ID|SESSION_ID|SANDBOX.*))$")
+GRACE_SECONDS = 5
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -29,6 +30,17 @@ def clean_environment():
                      if CLAUDE_VARIABLES.match(name) or CODEX_VARIABLES.match(name)
                      or (PROXIES.match(name) and LOCAL.match(value)))
     return {name: value for name, value in os.environ.items() if name not in removed}, removed
+
+
+def repository_configuration(root, target):
+    """Files of this branch that would make a started reviewer run commands: hooks, plugins, MCP servers and the like."""
+    merge_base = git_out("merge-base", target, "HEAD", cwd=root)
+    paths = [":(glob)**/.claude/**", ":(glob)**/.mcp.json", ":(glob)**/.codex/**"]
+    if not merge_base:
+        return ["unknown, because there is no common commit with the target branch"]
+    names = git("diff", "--name-only", "-z", "--no-renames", merge_base, "--", *paths, cwd=root).out.split("\0")
+    names += git("ls-files", "-z", "--others", "--exclude-standard", "--", *paths, cwd=root).out.split("\0")
+    return sorted(set(names) - {""})
 
 
 def official_check(message, kind):
@@ -69,20 +81,23 @@ Leave out style and guesses you could not support with the code. If you find not
 
 def _stream(argv, env, cwd, timeout, stdin, on_message):
     """Run a program that prints one JSON message per line. `on_message` can return a reason to stop it."""
+    errors = tempfile.TemporaryFile()  # reading errors from a file keeps a talkative program from blocking
     try:
         process = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True, stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=tempfile.TemporaryFile())
+                                   stdout=subprocess.PIPE, stderr=errors)
     except OSError as error:
-        return None, f"{argv[0]} cannot start: {error}"
-    # Reading errors from a file keeps a talkative program from blocking.
-    errors, expired, reason = process.stderr, threading.Event(), None
+        return None, f"{argv[0]} cannot start: {error}", ""
+    expired, reason = threading.Event(), None
 
     def expire():
         expired.set()
         signal_group(process, signal.SIGTERM)
 
+    # The loop below waits for output, so a program that ignores SIGTERM has to be stopped from here.
     timer = threading.Timer(timeout, expire)
+    killer = threading.Timer(timeout + GRACE_SECONDS, signal_group, (process, signal.SIGKILL))
     timer.start()
+    killer.start()
     try:
         try:
             process.stdin.write((stdin or "").encode())
@@ -106,10 +121,14 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
             code = process.wait()
     finally:
         timer.cancel()
+        killer.cancel()
         if process.poll() is None:
             signal_group(process, signal.SIGKILL)
             process.wait()
-    return code, "It did not finish in time." if expired.is_set() else reason
+        errors.seek(0)
+        said = errors.read().decode("utf-8", "replace").strip()[-500:]
+        errors.close()
+    return code, "It did not finish in time." if expired.is_set() else reason, said
 
 
 def _state(root):
@@ -146,7 +165,8 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
         default = default_branch(root)
         if default and target not in (default, f"origin/{default}"):
             text += f" The target branch of this change is {target}, not the default branch. Review only git diff {target}...HEAD."
-    argv = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+    untrusted = repository_configuration(root, target)
+    argv = ["claude", "-p", *(["--setting-sources", "user", "--strict-mcp-config"] if untrusted else []), "--output-format", "stream-json", "--verbose", "--no-session-persistence",
             "--permission-mode", "acceptEdits" if fix else "plan", "--permission-prompts", "none",
             *(["--model", model] if model else []), *(["--effort", effort] if effort else []),
             "--allowedTools", *READ_TOOLS, "--disallowedTools", *FORBIDDEN_TOOLS]
@@ -162,12 +182,12 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
 
     env, removed = clean_environment()
     before = _state(root)
-    code, reason = _stream(argv, env, root, timeout_minutes * 60, text, on_message)
+    code, reason, said = _stream(argv, env, root, timeout_minutes * 60, text, on_message)
     changed, problem = _judge_changes(before, _state(root), fix)
     last = seen["last"]
     if not reason:
         if not last:
-            reason = f"Claude Code ended without a result (exit code {code})."
+            reason = f"Claude Code ended without a result (exit code {code}). {said}".rstrip()
         elif last.get("is_error") or code != 0:
             # `subtype` can say "success" although the run failed, for example without a login.
             reason = f"Claude Code reported an error (exit code {code}): {str(last.get('result'))[:500]}"
@@ -182,16 +202,21 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
     denied = [f"{item.get('tool_name')}: {json.dumps(item.get('tool_input'))[:160]}" for item in (last or {}).get("permission_denials") or []]
     if denied:
         answer["deniedTools"] = denied
+    if untrusted:
+        answer["ignoredConfiguration"] = untrusted
     return answer
 
 
-def codex(root, prompt, model=None, effort=None, timeout_minutes=10):
+def codex(root, target, prompt, model=None, effort=None, timeout_minutes=10):
     """An adversarial review by Codex in a read-only sandbox."""
     env, removed = clean_environment()
+    untrusted = repository_configuration(root, target)
     before = _state(root)
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         output, errors = os.path.join(folder, "answer.md"), os.path.join(folder, "log")
         argv = ["codex", "exec", "--sandbox", "read-only", "--ephemeral", "--color", "never", "-C", root, "-o", output,
+                # Codex starts MCP servers that a trusted repository names. A PR must not add one.
+                *(["-c", f'projects={{{json.dumps(root)}={{trust_level="untrusted"}}}}'] if untrusted else []),
                 *(["-m", model] if model else []), *(["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []), "-"]
         reason, code = None, None
         try:
@@ -213,4 +238,5 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10):
         reason = "Codex gave no answer."
     changed, problem = _judge_changes(before, _state(root), False)
     return {"reviewer": "Codex adversarial review", "ran": not reason, "reason": reason, "removedVariables": removed, "changedFiles": changed,
-            "problem": problem, "usable": not reason and not problem, "result": text if not reason else None}
+            "problem": problem, "usable": not reason and not problem, "result": text if not reason else None,
+            **({"ignoredConfiguration": untrusted} if untrusted else {})}

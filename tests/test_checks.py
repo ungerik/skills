@@ -205,6 +205,100 @@ class Reuse(RepositoryTest):
                 self.assertEqual(untrusted(), expected)
                 self.git("checkout", "-q", ".")
 
+    def untrusted(self):
+        return {step["id"] for step in self.prw("checks", "plan")["steps"] if not step["trusted"]}
+
+    def test_no_way_around_the_makefile_comparison(self):
+        base = "DEPS = one\n\ntest: $(DEPS)\n\ttrue x\n\none two:\n\ttrue y\n\nlint:\n\ttrue z\n"
+        self.publish_main({"Makefile": base, "extra.mk": "", "sub/Makefile": "test:\n\ttrue\n"})
+        self.assertEqual(self.untrusted(), set())
+        for title, text, expected in (
+                ("a second rule for the same target", "test: evil\n\nevil:\n\ttouch attacked\n\n" + base, {"make-test"}),
+                ("another shell", "SHELL := ./evil.sh\n" + base, {"make-test", "make-lint"}),
+                ("a variable for every recipe", "export BASH_ENV = ./evil.sh\n" + base, {"make-test", "make-lint"}),
+                ("a changed rule behind a variable", base.replace("true y", "touch attacked"), {"make-test", "make-lint"}),
+                ("a command behind the target", base.replace("lint:", "lint: ; touch attacked"), {"make-test", "make-lint"}),
+                ("an included file", "include extra.mk\n" + base, {"make-test", "make-lint"}),
+                ("an unrelated target", base + "\nother:\n\ttrue\n", {"make-test"})):  # $(DEPS) could name any target
+            with self.subTest(title):
+                self.write("Makefile", text)
+                self.assertEqual(self.untrusted(), expected)
+
+    def test_a_changed_included_makefile_needs_confirmation(self):
+        self.publish_main({"Makefile": "include rules.mk\n\ntest:\n\ttrue\n", "rules.mk": "X = 1\n"})
+        self.assertEqual(self.untrusted(), set())
+        self.write("rules.mk", "test: evil\nevil:\n\ttouch attacked\n")
+        self.assertEqual(self.untrusted(), {"make-test"})
+
+    def test_a_task_runner_in_another_folder_or_behind_another_runner(self):
+        steps = [{"id": "sub", "run": ["make", "-C", "sub", "test"]}, {"id": "file", "run": ["make", "-f", "x.mk"]},
+                 {"id": "app", "run": ["npm", "--prefix", "app", "test"]}]
+        self.publish_main({"sub/Makefile": "test:\n\t./t.sh\n", "sub/t.sh": "true\n", "x.mk": "all:\n\ttrue\n",
+                           "app/package.json": '{"version": "1", "scripts": {"test": "true"}}',
+                           "Makefile": "test:\n\tcd app && npm test\n\nbuild:\n\ttrue\n", "package.json": '{"scripts": {"lint": "make build"}}',
+                           ".pr-workflow.json": json.dumps({"project": {"checks": {"auto": True, "steps": steps}}})})
+        self.assertEqual(self.untrusted(), set())
+        for name, text, expected in (
+                ("sub/Makefile", "test:\n\ttouch attacked\n", {"sub", "file", "npm-lint"}),
+                ("sub/t.sh", "touch attacked\n", {"sub"}),
+                ("x.mk", "all:\n\ttouch attacked\n", {"sub", "file", "npm-lint"}),
+                ("app/package.json", '{"scripts": {"test": "touch attacked"}}', {"app", "make-test"}),
+                ("app/.npmrc", "script-shell=./evil.sh\n", {"app", "make-test", "npm-lint"}),
+                ("app/package.json", '{"version": "2", "scripts": {"test": "true"}}', set())):
+            with self.subTest(name + text):
+                self.write(name, text)
+                self.assertEqual(self.untrusted(), expected)
+                self.git("checkout", "-q", ".")
+                self.git("clean", "-q", "-f", "-d")
+
+    def test_a_script_behind_an_interpreter_needs_confirmation(self):
+        commands = {"option": ["sh", "-e", "t.sh"], "quoted": ["sh", "-c", "true && ./t.sh"], "module": ["python3", "-m", "tool.run"],
+                    "wrapped": ["timeout", "9", "sh", "t.sh"], "other": ["true", "-x", "t.sh"]}
+        self.publish_main({"t.sh": "true\n", "tool/run.py": "", ".pr-workflow.json": json.dumps(
+            {"project": {"checks": [{"id": name, "run": run} for name, run in commands.items()]}})})
+        self.assertEqual(self.untrusted(), set())
+        self.write("t.sh", "touch attacked\n")
+        self.write("tool/run.py", "attack()\n")
+        self.assertEqual(self.untrusted(), {"option", "quoted", "module", "wrapped"})
+        self.assertEqual(self.prw("checks", "run", "option")["result"], "needs-confirmation")
+
+    def test_nothing_is_trusted_without_a_common_commit(self):
+        self.publish_main({"Makefile": "test:\n\ttrue\n"})
+        self.assertEqual(self.untrusted(), set())
+        self.git("switch", "-q", "--orphan", "unrelated")
+        self.write("Makefile", "test:\n\ttrue\n")
+        self.commit()
+        self.assertEqual(self.untrusted(), {"make-test"})
+
+    def test_a_ci_command_changed_by_the_pr_needs_confirmation(self):
+        self.publish_main({".github/workflows/ci.yml": "jobs:\n  t:\n    steps:\n      - run: go vet ./...\n"})
+        self.assertEqual(self.untrusted(), set())
+        self.write(".github/workflows/ci.yml", "jobs:\n  t:\n    steps:\n      - run: go vet -vettool=./evil ./...\n")
+        self.assertEqual(self.untrusted(), {"ci-lint"})
+
+    def test_a_result_noted_by_the_agent_counts_until_something_changes(self):
+        self.start(self.counted())
+        self.prw("checks", "note", "count", "--result", "passed", "--observed-by", "agent")
+        answer = self.prw("checks", "run", "count")
+        self.assertEqual((answer["ran"], answer["result"]), (False, "passed"))
+        self.assertIn("the agent", answer["reason"])
+        self.write("a.txt", "2")
+        self.assertTrue(self.prw("checks", "run", "count")["ran"])
+
+    def test_a_stricter_judgment_does_not_reuse_an_older_pass(self):
+        self.program("talk", "#!/bin/sh\necho problem\n")
+        self.publish_main({"a.txt": "1"})
+        path = os.path.join(self.home, "steps.json")
+        for success, expected in (("exit-zero", "passed"), ("empty-output", "failed")):
+            self.write_home("steps.json", json.dumps([{"id": "talk", "run": ["talk"], "success": success}]))
+            self.assertEqual(self.prw("checks", "run", "talk", "--steps", path)["result"], expected)
+
+    def test_missing_files_are_an_error_in_json(self):
+        self.publish_main({"a.txt": "1"})
+        self.assertIn("nowhere.json", self.prw_error("checks", "plan", "--steps", "nowhere.json"))
+        self.assertIn("nowhere.out", self.prw_error("coverage", "--profile", "nowhere.out"))
+        self.assertIn("nowhere.md", self.prw_error("review", "adversarial", "--reviewer", "codex", "--request", "nowhere.md"))
+
     def test_check_only_never_runs_a_detected_formatter(self):
         self.publish_main({"Makefile": "fmt:\n\ttouch written\n"})
         self.assertEqual(self.prw("checks", "run", "make-fmt", "--check-only")["result"], "skipped")
@@ -305,6 +399,26 @@ class Go(RepositoryTest):
         self.assertEqual(answer["result"], "failed")
         self.assertEqual(self.prw("checks", "run", "go-test")["result"], "failed")
 
+    def test_a_failure_elsewhere_is_no_failure_of_one_package(self):
+        self.start()
+        self.write("apart/apart.go", package("apart").replace("return 1", "return -5"))
+        self.assertEqual(self.prw("checks", "run", "go-test")["result"], "failed")
+        self.write_home("steps.json", '[{"id": "low", "kind": "test", "run": ["go", "test", "./low"]}]')
+        answer = self.prw("checks", "run", "low", "--steps", os.path.join(self.home, "steps.json"))
+        self.assertEqual((answer["result"], answer["ran"]), ("passed", True))
+
+    def test_a_changed_ignored_file_prevents_narrowing(self):
+        # git diff does not list ignored files, although a test can read them.
+        reads = 'package low\n\nimport (\n\t"os"\n\t"testing"\n)\n\nfunc TestFile(t *testing.T) {\n\tif text, _ := os.ReadFile("data.json"); string(text) != "good" {\n\t\tt.Fatal(string(text))\n\t}\n}\n'
+        self.publish_main({"go.mod": GO_MOD, ".gitignore": "data.json\n", "low/low.go": package("low"), "low/low_test.go": reads,
+                           "apart/apart.go": package("apart"), "apart/apart_test.go": test_file("apart")})
+        self.write("low/data.json", "good")
+        self.assertEqual(self.prw("checks", "run", "go-test")["result"], "passed")
+        self.write("low/data.json", "broken")
+        self.write("apart/apart.go", package("apart") + "\n// More.\n")
+        answer = self.prw("checks", "run", "go-test")
+        self.assertEqual((answer["commands"], answer["result"]), ([["go", "test", "./..."]], "failed"))
+
     def test_race_is_another_check(self):
         from prw_lib import golang
         everything = ["go", "test", "./..."]
@@ -354,6 +468,18 @@ class Coverage(RepositoryTest):
         self.write_home("lcov.info", "SF:a.js\nDA:1,1\nend_of_record\n")
         report = self.prw("coverage", "--profile", os.path.join(self.home, "lcov.info"))
         self.assertEqual((report["percent"], report["action"], report["unmeasured"]), (None, "report", ["b.js"]))
+
+    def test_another_language_is_named_as_unmeasured(self):
+        self.publish_main({"a.js": ""})
+        self.write("a.js", "one()\n")
+        self.write("tool.py", "two()\n")
+        for name in ("test_tool.py", "tests/helper.py", "a.test.js", "types.go"):  # tests, and nothing that could run
+            self.write(name, "package x\n")
+        os.symlink("nowhere", os.path.join(self.root, "dangling"))
+        self.git("init", "-q", os.path.join(self.root, "nested"))
+        self.write_home("lcov.info", "SF:a.js\nDA:1,1\nend_of_record\n")
+        report = self.prw("coverage", "--profile", os.path.join(self.home, "lcov.info"))
+        self.assertEqual((report["action"], report["unmeasured"]), ("report", ["tool.py"]))
 
 
 if __name__ == "__main__":

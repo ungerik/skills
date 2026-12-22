@@ -52,6 +52,11 @@ def cmd_args(options):
     parsed = flags.parse(options.skill, options.arguments)
     if parsed["mode"] != "help":
         settings._override_tree(parsed["overrides"])  # report a wrong value now, not in the middle of the run
+    if parsed["mode"] in ("run", "dry-run") and (parsed["pr"] or {}).get("repository"):
+        # All later commands use only the number, which exists in this repository, too.
+        here = github.repository(repo_root())
+        if here.lower() != parsed["pr"]["repository"].lower():
+            raise Problem(f"This PR belongs to {parsed['pr']['repository']}, but this folder is {here}. Run the skill in a clone of that repository.")
     return parsed
 
 
@@ -59,7 +64,8 @@ def cmd_settings(options):
     parsed, loaded = _context(options)
     root, target = loaded["root"], loaded["target"]
     if options.action == "questions":
-        versioned = not root or versions.effective_source(root, target, loaded["values"]["project"]["versionSource"]) != "none"
+        versioned = loaded["values"]["mergePr"]["versionPerPr"] and (
+            not root or versions.effective_source(root, target, loaded["values"]["project"]["versionSource"]) != "none")
         return {"questions": settings.merge_questions(loaded, parsed["overrides"], not options.no_race, versioned)}
     source, changelog = _source(options, root, target, loaded) if root else (None, None)
     questions = []
@@ -179,14 +185,16 @@ def cmd_version(options):
     stored = found.get("notes") or {}
     # Flags win, then the notes file, then the setting, then the type of change.
     bump, exact = parsed["options"].get("bump"), parsed["options"].get("version")
-    if not bump and not exact and not options.change:
+    from_notes = not bump and not exact and not options.change
+    if from_notes:
         bump, exact = stored.get("bump"), stored.get("version")
     if not bump and not exact and configured not in ("auto", "smallest"):
         bump = configured
     result = versions.suggest(root, target, source, changelog, titles, options.change, bump, exact, configured == "smallest")
     result["source"] = source
     result["manifests"] = versions.manifests(root, target, result["current"], loaded["values"]["project"]["manifests"], source) if result["current"] else []
-    result["confirm"] = result["confirm"] or loaded["values"]["mergePr"]["confirmVersion"]
+    # The notes file belongs to the PR, so its author cannot decide alone on an exact number.
+    result["confirm"] = result["confirm"] or bool(from_notes and exact) or loaded["values"]["mergePr"]["confirmVersion"]
     if versions.is_shallow(root):
         result["questions"].append("This is a shallow clone, so tags can be missing. Run git fetch --unshallow --tags.")
     return result
@@ -230,7 +238,12 @@ def cmd_release(options):
             manifests = versions.manifests(root, target, current.text, loaded["values"]["project"]["manifests"], source) if current else []
         else:
             manifests = options.manifest
-        return release.prepare(root, options.pr, source, changelog, version, options.date, manifests if version else (), target=target)
+        command = loaded["values"]["project"]["prepareCommand"]
+        trust = checks.mark_trust(root, checks.normalize({"id": "prepareCommand", "run": command}, "settings"), target) if command else None
+        answer = release.prepare(root, options.pr, source, changelog, version, options.date, manifests if version else (), target=target)
+        if trust:
+            answer["prepareCommand"] = {key: hide_secrets(trust[key]) for key in ("run", "trusted", "trustReason")}
+        return answer
     if options.action == "check":
         allowed = [name for name in (versions.source_file(source), changelog if changelog != "none" else None, *options.manifest) if name]
         return release.check_commit(root, options.commit or "HEAD", options.pr, allowed)
@@ -277,7 +290,7 @@ def cmd_review(options):
         request = read_text(options.request) if options.request else None
         prompt = reviewers.adversarial_prompt(target, request, options.risk, patch)
         common = {"model": rules["model"], "effort": rules["effort"], "timeout_minutes": rules["timeoutMinutes"]}
-        return reviewers.codex(root, prompt, **common) if reviewer == "codex" else reviewers.claude(root, "adversarial", target, prompt=prompt, **common)
+        return reviewers.codex(root, target, prompt, **common) if reviewer == "codex" else reviewers.claude(root, "adversarial", target, prompt=prompt, **common)
     rules = reviews["claudeCodeReview" if options.kind == "code-review" else "security"]
     fix = options.kind == "code-review" and loaded["claudeCodeReviewFixes"] and not options.read_only
     return reviewers.claude(root, options.kind, target, level=rules.get("level", "medium"), fix=fix, model=rules["model"],
@@ -410,7 +423,12 @@ def main(argv):
             raise Problem(f"release {options.action} needs --pr.")
         if options.command == "install" and options.action == "copy" and not (options.name and options.folder):
             raise Problem("install copy needs --name and --folder.")
-        answer = options.function(options)
+        try:
+            answer = options.function(options)
+        except OSError as error:
+            raise Problem(f"{error.strerror or error}: {error.filename}" if error.filename else str(error))
+        except UnicodeError as error:
+            raise Problem(f"A file is not valid UTF-8: {error}")
     except Problem as problem:
         json.dump({"error": str(problem), **problem.details}, sys.stdout, indent=2, ensure_ascii=False)
         print()

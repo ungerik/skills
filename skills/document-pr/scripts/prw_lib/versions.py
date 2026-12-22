@@ -49,6 +49,18 @@ def step_for(change, current):
             "internal": "micro" if four else "patch"}[change]
 
 
+def step_between(old, new):
+    """The step that leads from one number to a higher one."""
+    pairs = zip((old.numbers + [0])[:4], (new.numbers + [0])[:4])
+    return next((step for step, (before, after) in zip(STEPS, pairs) if before != after), None)
+
+
+def in_style_of(version, text):
+    """The number with or without `v`, as in the text it replaces."""
+    match = re.fullmatch(PATTERN, text.strip())
+    return ("v" if text.strip().startswith("v") else "") + Version(version).bare if match else version
+
+
 def smallest_step(current):
     return "micro" if len(current.numbers) == 4 else "patch"
 
@@ -120,6 +132,9 @@ def _field(path, text):
                 if match:
                     return [(section.start(2) + match.start(1), section.start(2) + match.end(1))]
         return []
+    if name.endswith((".yaml", ".yml")):  # indented versions belong to dependencies
+        match = re.search(r"^version\s*:\s*[\"']?([^\"'\s,]+)", text, re.M)
+        return [match.span(1)] if match else []
     match = re.search(r"^\s*\.?version\s*[:=]\s*[\"']?([^\"'\s,]+)", text, re.M)
     if match:
         return [match.span(1)]
@@ -165,9 +180,9 @@ def effective_source(root, ref, source):
     return "VERSION" if text is not None else None
 
 
-def tag_versions(root):
-    """Root tags with a version. Tags of submodules contain a slash and do not count."""
-    names = git("tag", "--list", cwd=root).out.split()
+def tag_versions(root, merged=None):
+    """Root tags with a version, only those on the branch `merged` if given. Tags of submodules contain a slash and do not count."""
+    names = git("tag", "--list", *(["--merged", merged] if merged else []), cwd=root).out.split()
     return [Version(name) for name in names if re.fullmatch(PATTERN, name)]
 
 
@@ -206,10 +221,17 @@ def survey(root, ref, source, changelog=None, titles=()):
         current = Version(found)
     tags = tag_versions(root)
     if source == "tag" and tags:
-        current = max(tags, key=lambda item: item.key)
+        # The latest one of this branch: a release branch goes on from its own number.
+        current = max((ref and tag_versions(root, ref)) or tags, key=lambda item: item.key)
     headings = heading_versions(show_file(root, ref, changelog)) if changelog and changelog != "none" and ref else []
     titled = [Version(match.group(1)) for title in titles for match in [re.match(rf"\s*({PATTERN})\b", title)] if match]
     return {"current": current, "tags": tags, "headings": headings, "titles": titled}
+
+
+def _tag_name(root, version, tags):
+    """The version as a tag, in the style of the existing tags. Go needs the `v`."""
+    prefix = max(tags, key=lambda item: item.key).prefix if tags else version.prefix or ("v" if os.path.isfile(os.path.join(root, "go.mod")) else "")
+    return prefix + version.bare
 
 
 def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None, version=None, smallest=False):
@@ -220,30 +242,47 @@ def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None
     current, questions = found["current"], []
     if current is None and not everything:
         first = Version(version or "v0.1.0")
-        return {"current": None, "next": first.text, "step": None, "confirm": True, "taken": False,
+        return {"current": None, "next": first.text, "tag": _tag_name(root, first, []), "step": None, "confirm": True, "taken": False, "latest": True,
                 "questions": [] if version else ["There is no version yet. Start with v0.1.0?"]}
-    base = max([item for item in [current, *everything] if item], key=lambda item: item.key)
-    if current is None or base.key > current.key:
-        places = [name for name, group in used.items() if any(item.key == base.key for item in group)]
-        questions.append(f"The number {base.text} is already used ({', '.join(places)}), but {source} says "
-                         f"{current.text if current else 'nothing'}. The next number is counted from {base.text}. Is that right?")
-        if current is not None:
-            base = Version(current.prefix + base.bare)
+    highest = max([item for item in [current, *everything] if item], key=lambda item: item.key)
+    base = highest
+    if current is not None:
+        base = Version(current.prefix + highest.bare)
     if version:
-        chosen, step = Version(version), None
-        if len(chosen.numbers) != len(base.numbers) or chosen.prefix != base.prefix:
+        chosen = Version(version)
+        if len(chosen.numbers) != len(base.numbers):
             raise Problem(f"{version} does not have the format of {base.text}.")
-        if chosen.key <= base.key:
-            raise Problem(f"{version} is not higher than {base.text}, which already exists.")
+        chosen = Version(base.prefix + chosen.bare)
+        own = current or base
+        if chosen.key <= own.key:
+            raise Problem(f"{version} is not higher than {own.text}, which already exists.")
+        places = [name for name, group in used.items() if any(item.key == chosen.key for item in group)]
+        if places:
+            raise Problem(f"{version} is already used ({', '.join(places)}).")
+        step = step_between(own, chosen)
+        if chosen.key < highest.key:
+            questions.append(f"{chosen.text} is lower than {highest.text}, which already exists. Is this a fix for an older release line? "
+                             "Its GitHub release is then not marked as the latest.")
     else:
+        if current is None or highest.key > current.key:
+            places = [name for name, group in used.items() if any(item.key == highest.key for item in group)]
+            older = f" For a fix of an older release line, give the exact number after {current.text} instead." if current else ""
+            questions.append(f"The number {highest.text} is already used ({', '.join(places)}), but {source} says "
+                             f"{current.text if current else 'nothing'}. The next number is counted from {base.text}. Is that right?{older}")
+        else:
+            for name in ("tags", "changelog"):
+                latest = max(used[name], key=lambda item: item.key, default=None)
+                if latest and latest.key < current.key:
+                    questions.append(f"{source} says {current.text}, but the latest number in {'the ' if name == 'changelog' else ''}{name} is "
+                                     f"{latest.text}. The next number is counted from {current.text}. Is that right?")
         step = bump or (smallest_step(base) if smallest else step_for(change, base) if change else None)
         if step is None:
             raise Problem("Give the type of change, a step, or an exact version.")
         chosen = advance(base, step)
-        if base.pre:
-            step = "pre-release"
-    return {"current": current.text if current else None, "countedFrom": base.text, "next": chosen.text, "step": step,
-            "confirm": step == "major" or bool(questions), "questions": questions}
+    return {"current": current.text if current else None, "countedFrom": base.text if not version else None, "next": chosen.text,
+            "tag": _tag_name(root, chosen, found["tags"]), "step": step, "preRelease": bool(chosen.pre), "latest": chosen.key > highest.key,
+            # The next pre-release has the same three numbers, whatever the step.
+            "confirm": (step == "major" and not base.pre and not version) or bool(questions), "questions": questions}
 
 
 def is_shallow(root):

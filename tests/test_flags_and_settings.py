@@ -1,7 +1,9 @@
 import json
 import os
 import re
+import shutil
 import subprocess
+import sys
 import unittest
 
 from helpers import ROOT, RepositoryTest
@@ -216,6 +218,12 @@ class Settings(RepositoryTest):
         self.assertFalse({"mergePr.tag", "mergePr.release", "mergePr.confirmVersion"} & set(names))
         self.assertEqual(self.prw("settings", "show")["missing"], [])
 
+    def test_collected_versions_leave_nothing_to_ask_about_tags(self):
+        self.publish_main({"VERSION": "v1.0.0\n", ".pr-workflow.json": '{"mergePr": {"versionPerPr": false}}'})
+        names = [item["setting"] for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"]]
+        self.assertFalse({"mergePr.tag", "mergePr.release", "mergePr.confirmVersion"} & set(names))
+        self.assertIsNone(self.prw("version", "--change", "fix")["next"])
+
     def test_missing_version_and_changelog_are_two_questions(self):
         self.publish_main({"README.md": "x"})
         self.assertEqual(len(self.prw("settings", "show")["missing"]), 2)
@@ -238,6 +246,19 @@ class Settings(RepositoryTest):
         self.assertNotIn("hunter2", result.stdout)
         self.assertIn("(hidden)", result.stdout)
 
+    def test_saving_through_a_link_keeps_the_link(self):
+        self.publish_main({"README.md": "x"})
+        self.write_home("dotfiles/settings.json", "{}")
+        os.symlink("dotfiles/settings.json", os.path.join(self.home, ".pr-workflow.json"))
+        self.prw("save", "--to", "home", "verbose=true")
+        self.assertTrue(os.path.islink(os.path.join(self.home, ".pr-workflow.json")))
+        with open(os.path.join(self.home, "dotfiles/settings.json"), encoding="utf-8") as file:
+            self.assertTrue(json.load(file)["verbose"])
+
+    def test_a_step_outside_the_repository_is_refused(self):
+        self.publish_main({".pr-workflow.json": '{"project": {"checks": [{"id": "x", "run": ["true"], "cwd": "../other"}]}}'})
+        self.assertIn("outside the repository", self.prw_error("checks", "plan"))
+
     def test_base_from_the_settings_decides_whose_file_counts(self):
         self.publish_main({"README.md": "x"})
         self.git("switch", "-q", "-c", "develop", "main")
@@ -247,6 +268,19 @@ class Settings(RepositoryTest):
         self.git("switch", "-q", "feature")
         self.assertTrue(self.prw("settings", "show", "--", "--base", "develop")["values"]["verbose"])
         self.assertIn("nothere", self.prw_error("settings", "show", "--", "--base", "nothere"))
+
+    def test_the_test_runner_hides_no_mistake(self):
+        folder = os.path.join(self.temporary, "tests")
+        os.makedirs(folder)
+        shutil.copy(os.path.join(ROOT, "tests/run.py"), folder)
+        for name, text in (("test_good.py", "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_x(self):\n        pass\n"),
+                           ("test_broken.py", "import does_not_exist\n")):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as file:
+                file.write(text)
+        for filters, words in ((["test_good.py"], "does_not_exist"), (["test_good.py", "test_brokn.py"], "test_brokn")):
+            result = subprocess.run([sys.executable, os.path.join(folder, "run.py"), *filters], env=self.env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(words, result.stdout + result.stderr)
 
     def test_works_with_the_oldest_supported_python(self):
         if not os.path.exists("/usr/bin/python3"):

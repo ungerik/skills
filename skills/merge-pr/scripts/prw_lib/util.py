@@ -164,6 +164,7 @@ def split_command(command):
 
 
 def write_atomic(path, text):
+    path = os.path.realpath(path)  # a symbolic link stays one, and the file it points to is written
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     mode = os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o644
     handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path) or ".", prefix=".prw-")

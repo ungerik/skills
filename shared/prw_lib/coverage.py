@@ -5,6 +5,19 @@ import re
 from .util import Problem, git, git_out, patch, read_text
 
 
+# Languages whose tests can measure coverage.
+SOURCE = {".go", ".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".rs", ".java", ".kt", ".scala", ".rb", ".php",
+          ".cs", ".swift", ".c", ".cc", ".cpp", ".zig", ".ex", ".dart"}
+TESTS = re.compile(r"(^|/)(tests?|__tests__|testdata|spec)/|_test\.\w+$|[._-](test|spec)\.\w+$|(^|/)(test_[^/]*|conftest)\.py$|\.d\.ts$")
+
+
+def _can_be_measured(root, path):
+    if os.path.splitext(path)[1] not in SOURCE or TESTS.search(path):
+        return False
+    # A Go profile has no entry for a file that only declares types or constants.
+    return not path.endswith(".go") or bool(re.search(r"^func ", read_text(os.path.join(root, path)), re.M))
+
+
 def changed_lines(root, target):
     """Added and changed lines per file, compared with the merge base. Includes uncommitted changes."""
     base = git_out("merge-base", target, "HEAD", cwd=root)
@@ -18,8 +31,9 @@ def changed_lines(root, target):
             start, count = re.search(r"\+(\d+)(?:,(\d+))?", line).groups()
             result.setdefault(path, set()).update(range(int(start), int(start) + int(count if count is not None else 1)))
     for name in git("ls-files", "-z", "--others", "--exclude-standard", cwd=root).out.split("\0"):
-        if name:
-            with open(os.path.join(root, name), encoding="utf-8", errors="replace") as file:
+        full = os.path.join(root, name)
+        if os.path.isfile(full):  # not a nested repository or a link that leads nowhere
+            with open(full, encoding="utf-8", errors="replace") as file:
                 result[name] = set(range(1, len(file.readlines()) + 1))
     return result
 
@@ -98,15 +112,12 @@ def measure(root, target, profiles, minimum, wanted):
         raise Problem("The coverage report is empty or has an unknown format. Known are Go profiles and LCOV.")
     covered, total, gaps, cache = 0, 0, {}, {}
     unmeasured = []
-    extensions = {os.path.splitext(path)[1] for path in report}
-    if extensions & {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}:
-        extensions.update({".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"})
     for path, numbers in changed_lines(root, target).items():
         table = report.get(path)
         if not numbers or not os.path.isfile(os.path.join(root, path)):
             continue
         if not table:
-            if os.path.splitext(path)[1] in extensions and not path.endswith("_test.go"):
+            if _can_be_measured(root, path):
                 unmeasured.append(path)
             continue
         relevant = [number for number in numbers if number in table and (not path.endswith(".go") or _is_code(root, path, number, cache))]

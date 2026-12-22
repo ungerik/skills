@@ -29,11 +29,12 @@ def commands(reviewer, harness):
     if reviewer == "gstackReview":
         checkout = _gstack_checkout()
         host = {"claude": "claude", "codex": "codex", "antigravity": "agy"}[harness]
-        steps = []
+        steps, selection = [], ["--add-include", "review"]  # keeps the names and skills of an existing installation
         if not checkout:
+            selection = ["--prefix"]
             checkout = os.path.expanduser("~/.claude/skills/gstack" if harness == "claude" else "~/gstack")
             steps.append(["git", "clone", "--single-branch", "--depth", "1", GSTACK + ".git", checkout])
-        steps.append([os.path.join(checkout, "setup"), "--host", host, "--prefix"])
+        steps.append([os.path.join(checkout, "setup"), "--host", host, *selection])
         return {"source": GSTACK, "folder": checkout, "commands": steps, "sideEffects": [
             "It needs Bun.", "It links more skills than the review.", "By default it adds hooks to ~/.claude/settings.json."]}
     if harness == "claude":

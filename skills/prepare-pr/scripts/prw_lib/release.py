@@ -38,7 +38,7 @@ def prepare(root, number, source, changelog, version=None, date=None, manifests=
         if path == "VERSION":
             full = _safe(root, path)
             old = read_text(full) if os.path.isfile(full) else "\n"
-            writes[path] = version + ("\n" if old.endswith("\n") else "")
+            writes[path] = versions.in_style_of(version, old) + ("\n" if old.endswith("\n") else "")
         elif path:
             writes[path] = versions.replace_version(path, read_text(_safe(root, path)), version)
         for name in manifests:
@@ -147,10 +147,7 @@ def verify(root, merged, tested, number, version=None, changelog=None, titles=()
             problems.append("A version was requested for a repository without versions.")
         for path in filter(None, [versions.source_file(source or ""), *manifests]):
             actual = versions.read_version(path, show_file(root, merged, path))
-            expected = version if path == "VERSION" else bare
-            if path != "VERSION" and actual:
-                actual = actual.removeprefix("v")
-            if actual != expected:
+            if (actual or "").removeprefix("v") != bare:
                 problems.append(f"{path} contains {actual or 'no version'}, expected {version}.")
         if changelog and changelog != "none":
             count = sum(item.bare == bare for item in versions.heading_versions(show_file(root, merged, changelog)))
@@ -159,7 +156,8 @@ def verify(root, merged, tested, number, version=None, changelog=None, titles=()
         same = [title for title in titles if re.match(rf"\s*v?{re.escape(bare)}(?![\w.-])", title)]
         if same:
             problems.append(f"Another merged PR uses {version} too: {same[0]}")
-        commit = git_out("rev-list", "-n1", f"refs/tags/{version}", cwd=root)
-        if commit and commit != resolve(root, merged):
-            problems.append(f"The tag {version} already exists and points to {commit[:12]}.")
+        for tag in ("v" + bare, bare):
+            commit = git_out("rev-list", "-n1", f"refs/tags/{tag}", cwd=root)
+            if commit and commit != resolve(root, merged):
+                problems.append(f"The tag {tag} already exists and points to {commit[:12]}.")
     return {"ok": not problems, "problems": problems, "mergedTree": trees[0], "testedTree": trees[1], "differentFiles": difference[:50]}

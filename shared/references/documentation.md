@@ -6,7 +6,7 @@ These rules are the whole of `document-pr`. `prepare-pr` and `merge-pr` contain 
 
 **Result to the parent:** files changed or proposed changes, title, description, notes, suggested bump with reason, open documentation gaps, questions, and which commit it describes. The parent checks the result before using it.
 
-In the stage `audit`, and with fixes turned off, only report. Edit nothing.
+In the stage `audit`, only report. Edit nothing. `--no-fix` and `reviews.autoFix: false` are about findings of reviews: the audit's findings are then listed, not fixed. In the stages `prepare` and `release`, release notes, title, description and the documentation of this change are still written.
 
 ## Documentation
 
@@ -72,7 +72,7 @@ prw notes read [--pr <number>]
 
 ## Version step
 
-Suggest the step from the whole change: `breaking`, `feature`, `fix` or `internal`. The highest applicable one counts. `prw version --change <type>` translates it into a step for the repository's format.
+Suggest the step from the whole change: `breaking`, `feature`, `fix` or `internal`. The highest applicable one counts. `prw version --change <type>` translates it into a step for the repository's format. Store its `step`, also for a pre-release.
 
 ## Title
 

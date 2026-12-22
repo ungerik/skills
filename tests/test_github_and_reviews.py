@@ -2,6 +2,7 @@ import json
 import os
 import signal
 import subprocess
+import time
 import unittest
 
 from helpers import RepositoryTest
@@ -156,8 +157,18 @@ class PullRequest(RepositoryTest):
         answer = self.protection(rules, none)
         self.assertEqual((answer["race"], answer["requiredChecks"], answer["requiredApprovals"], answer["pushDismissesApprovals"]), ("protected", ["test"], 1, True))
         self.assertEqual(self.protection(json.dumps([{"type": "merge_queue"}]), none)["race"], "queue")
+        # Classic protection does not bind administrators, who are the only ones that can read it, unless it says so.
+        classic = {"required_status_checks": {"strict": True, "contexts": ["test"]}, "enforce_admins": {"enabled": False}}
+        self.assertEqual(self.protection("[]", {"out": classic})["race"], "gap")
+        self.assertEqual(self.protection("[]", {"out": {**classic, "enforce_admins": {"enabled": True}}})["race"], "protected")
         # Without a required check, GitHub ignores "up to date".
         self.assertEqual(self.protection("[]", {"out": {"required_status_checks": {"strict": True, "contexts": []}}})["race"], "gap")
+
+    def test_a_pr_of_another_repository_is_refused(self):
+        self.publish_main({"a.txt": "1"})
+        self.fake_gh([["repo view", "o/r\n"]])
+        self.assertEqual(self.prw("args", "--skill", "merge-pr", "--", "https://github.com/O/r/pull/5")["pr"]["number"], 5)
+        self.assertIn("other/repo", self.prw_error("args", "--skill", "merge-pr", "--", "https://github.com/other/repo/pull/5"))
 
     def test_the_program_only_reads(self):
         self.publish_main({"VERSION": "v1.0.0\n"})
@@ -252,6 +263,38 @@ class Reviewers(RepositoryTest):
                 answer = self.prw("review", "code-review")
                 self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
                 self.assertIn(words, answer["reason"])
+        self.fake_claude(action='sys.stderr.write("no network"); sys.stderr.flush(); os._exit(3)')
+        self.assertIn("no network", self.prw("review", "code-review")["reason"])
+
+    def test_a_pr_cannot_make_the_reviewer_run_its_hooks(self):
+        self.fake_claude()
+        self.program("codex", """\
+            #!/usr/bin/env python3
+            import sys
+            open(sys.argv[sys.argv.index("-o") + 1], "w").write(" ".join(sys.argv))
+            """)
+        codex = ("review", "adversarial", "--reviewer", "codex")
+        self.assertNotIn("ignoredConfiguration", self.prw("review", "code-review"))
+        self.assertNotIn("--setting-sources", self.call()["arguments"])
+        self.assertNotIn("untrusted", self.prw(*codex)["result"])
+        self.write(".claude/settings.json", '{"hooks": {}}')
+        for commit in (False, True):
+            if commit:
+                self.commit("hooks")
+            self.assertEqual(self.prw("review", "code-review")["ignoredConfiguration"], [".claude/settings.json"])
+            arguments = self.call()["arguments"]
+            self.assertEqual(arguments[arguments.index("--setting-sources") + 1], "user")
+            self.assertIn("--strict-mcp-config", arguments)
+            self.assertIn(f'projects={{"{self.root}"={{trust_level="untrusted"}}}}', self.prw(*codex)["result"])
+
+    def test_codex_failures_are_not_reported_as_no_findings(self):
+        write = 'open(sys.argv[sys.argv.index("-o") + 1], "w").write("fine")'
+        for action, words in (('sys.exit("no login")', "no login"), ("pass", "no answer"), (write + '; open("a.txt", "w").write("x")', "Files changed")):
+            with self.subTest(action):
+                self.program("codex", "#!/usr/bin/env python3\nimport sys\n" + action + "\n")
+                answer = self.prw("review", "adversarial", "--reviewer", "codex")
+                self.assertFalse(answer["usable"])
+                self.assertIn(words, answer["reason"] or answer["problem"])
 
     def test_a_program_that_has_just_ended_can_be_stopped(self):
         process = subprocess.Popen(["true"], start_new_session=True)
@@ -271,13 +314,16 @@ class Reviewers(RepositoryTest):
         self.assertIn("commit", self.prw("review", "code-review")["problem"])
 
     def test_timeout(self):
-        self.fake_claude(action="import time; time.sleep(60)")
+        # This one ignores the first, polite signal.
+        self.fake_claude(action="import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)")
         self.program("codex", "#!/bin/sh\nsleep 60\n")
         from unittest import mock
         from prw_lib import reviewers
-        with mock.patch.dict(os.environ, self.env):
-            for answer in (reviewers.claude(self.root, "code-review", "origin/main", timeout_minutes=0.02), reviewers.codex(self.root, "x", timeout_minutes=0.02)):
+        started = time.monotonic()
+        with mock.patch.dict(os.environ, self.env), mock.patch.object(reviewers, "GRACE_SECONDS", 1):
+            for answer in (reviewers.claude(self.root, "code-review", "origin/main", timeout_minutes=0.02), reviewers.codex(self.root, "origin/main", "x", timeout_minutes=0.02)):
                 self.assertEqual((answer["ran"], answer["reason"]), (False, "It did not finish in time."))
+        self.assertLess(time.monotonic() - started, 50)  # the programs would need 60 seconds each
 
     def test_a_personal_skill_replaces_the_official_one(self):
         self.write_home(".claude/skills/code-review/SKILL.md", "---\nname: code-review\n---\n")

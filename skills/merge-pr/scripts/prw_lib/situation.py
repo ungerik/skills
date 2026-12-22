@@ -46,41 +46,77 @@ def worktrees(root, branch):
 
 
 def remote_head(root, branch):
+    if git_out("remote", "get-url", "origin", cwd=root) is None:
+        return {"known": True, "commit": None}  # without a remote, nobody else can push
     result = git("ls-remote", "origin", f"refs/heads/{branch}", cwd=root, check=False, timeout=60)
     if not result.ok:
         return {"known": False, "error": result.err.strip()}
     return {"known": True, "commit": result.out.split()[0] if result.out.strip() else None}
 
 
+def _secret_lines(text):
+    """(commit, file, line number, text) of every added line of a patch that looks like it contains a secret."""
+    commit, path, line = None, None, 0
+    for row in text.split("\n"):
+        if row.startswith("\0"):
+            commit = row[1:]
+        elif row.startswith("+++ "):
+            path = row[6:].rstrip("\t")
+        elif row.startswith("@@"):
+            line = int(re.search(r"\+(\d+)", row).group(1)) - 1
+        elif row.startswith("+"):
+            line += 1
+            if _SECRET_VALUE.search(row):
+                yield commit, path, line, row[1:]
+
+
+def _secret_file(name):
+    return SECRET_FILES.search(name) and not HARMLESS_FILES.search(name)
+
+
+def _earlier_secrets(root, target, known):
+    """Secrets that a commit of this branch added and a later one removed. A push publishes them all the same."""
+    found, why = [], "A later commit removed it, but pushing this commit still publishes it."
+    log = ("log", "--format=%x00%h", "--no-renames")
+    commit = None
+    for row in re.split(r"[\0\n]", git(*log, "--name-only", "--diff-filter=d", f"{target}..HEAD", cwd=root).out.replace("\0", "\n\0commit ")):
+        if row.startswith("commit "):
+            commit = row[7:]
+        elif row and _secret_file(row) and (row, None) not in known:
+            known.add((row, None))
+            found.append({"file": row, "commit": commit, "why": "The file name is typical for secrets. " + why})
+    text = git("-c", "core.quotePath=false", *log, "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
+               "--src-prefix=a/", "--dst-prefix=b/", f"{target}..HEAD", cwd=root).out
+    for commit, path, line, content in _secret_lines(text):
+        if (path, content) not in known:
+            known.add((path, content))
+            found.append({"file": path, "line": line, "commit": commit, "why": "The line looks like it contains a secret. " + why})
+    return found
+
+
 def possible_secrets(root, target):
     """Files and added lines that look like secrets. Shows where they are, never what they are."""
-    found = []
+    found, known, why = [], set(), "The line looks like it contains a secret."
     names = {entry["path"] for entry in status(root)}
     merge_base = git_out("merge-base", target, "HEAD", cwd=root) if target else None
     if merge_base:
         names.update(name for name in git("diff", "--name-only", "-z", "--diff-filter=d", merge_base, "HEAD", cwd=root).out.split("\0") if name)
     for name in sorted(names):
-        if SECRET_FILES.search(name) and not HARMLESS_FILES.search(name) and os.path.exists(os.path.join(root, name)):
+        if _secret_file(name) and os.path.exists(os.path.join(root, name)):
+            known.add((name, None))
             found.append({"file": name, "why": "The file name is typical for secrets."})
     base = merge_base or resolve(root, "HEAD")
-    path, line = None, 0
-    for text in patch(root, base).splitlines() if base else []:
-        if text.startswith("+++ "):
-            path = text[6:].rstrip("\t")
-        elif text.startswith("@@"):
-            line = int(re.search(r"\+(\d+)", text).group(1)) - 1
-        elif text.startswith("+"):
-            line += 1
-            if _SECRET_VALUE.search(text):
-                found.append({"file": path, "line": line, "why": "The line looks like it contains a secret."})
+    for _, path, line, text in _secret_lines(patch(root, base)) if base else []:
+        known.add((path, text))
+        found.append({"file": path, "line": line, "why": why})
     for name in git("ls-files", "-z", "--others", "--exclude-standard", cwd=root).out.split("\0"):
         full = os.path.join(root, name)
         if name and os.path.isfile(full) and os.path.getsize(full) < 1 << 20:
             with open(full, encoding="utf-8", errors="replace") as file:
                 for number, text in enumerate(file, 1):
                     if _SECRET_VALUE.search(text):
-                        found.append({"file": name, "line": number, "why": "The line looks like it contains a secret."})
-    return found
+                        found.append({"file": name, "line": number, "why": why})
+    return found + (_earlier_secrets(root, target, known) if merge_base else [])
 
 
 def conflicts(root, target):
@@ -130,7 +166,9 @@ def compare(root, before, mine=()):
         changes.append(f"The checked-out branch is now {after['branch'] or 'none'}, was {before['branch'] or 'none'}.")
     if after["head"] != before["head"]:
         changes.append(f"The latest local commit is now {str(after['head'])[:12]}, was {str(before['head'])[:12]}.")
-    if (after["remote"] or {}).get("known") and (before["remote"] or {}).get("known") and after["remote"] != before["remote"]:
+    if not all((state["remote"] or {"known": True})["known"] for state in (before, after)):
+        changes.append("The latest commit on GitHub could not be read, so changes there would go unnoticed. Try again.")
+    elif after["remote"] != before["remote"] and after["remote"] and before["remote"]:
         changes.append(f"The latest commit on GitHub is now {str(after['remote']['commit'])[:12]}, was {str(before['remote']['commit'])[:12]}.")
     if after["unfinished"] != before["unfinished"]:
         changes.append(f"A {after['unfinished']} is in progress." if after["unfinished"] else f"The {before['unfinished']} was finished.")

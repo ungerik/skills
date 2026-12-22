@@ -31,7 +31,7 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 
 Read [references/settings.md](references/settings.md), [references/dependencies.md](references/dependencies.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md).
 
-Fetch. Read the PR with `prw github pr`, the target's rules with `prw github protection --branch <target>`, and then settings, dependencies and situation with the PR's target as `--base`. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
+Fetch. The PR is the given one, else the only open one of the current branch (`prw github find`). A URL must belong to the repository of this folder: `prw args` refuses another one, because all later commands use only the number. Read the PR with `prw github pr`, the target's rules with `prw github protection --branch <target>`, and then settings, dependencies and situation with the PR's target as `--base`. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
 
 | Situation | Action |
 | --- | --- |
@@ -60,7 +60,7 @@ Also warn if code changed after `lastReviewedCommit`, other than through a rebas
 
 ## 2. Ask everything at once
 
-Collect, before changing anything: `prw settings questions` ([references/settings.md](references/settings.md)), a missing version source or changelog, and the number from `prw version --github --pr <number>` ([references/versions.md](references/versions.md)). For Go repositories, also run `prw go tags --version <number>`: its problems and questions belong here. Then ask in one batch, for example:
+Collect, before changing anything: `prw settings questions` ([references/settings.md](references/settings.md)), a missing version source or changelog, and the number from `prw version --github --pr <number>` ([references/versions.md](references/versions.md)). For Go repositories, also run `prw go tags --version <tag>`: its problems and questions belong here. Then ask in one batch, for example:
 
 > **PR #123 "Serve Markdown documents" can be prepared for merging.** It adds a feature. No review has run on it.
 >
@@ -94,7 +94,7 @@ Commit settings the user chose to save in their own commit first. If you created
 prw release prepare --pr 123 --version v1.3.0 --date <today> --base <target> --own-pr     # without --version: notes go under Unreleased
 ```
 
-Leave out `--own-pr` unless the PR is the user's and in this repository. The program writes the number into the version file and the files that repeat it, moves this PR's notes into the changelog in its own style, and deletes this PR's notes file and no other. Then run `project.prepareCommand` as the last edit, and look at `git diff`.
+Leave out `--own-pr` unless the PR is the user's and in this repository. The program writes the number into the version file and the files that repeat it, moves this PR's notes into the changelog in its own style, and deletes this PR's notes file and no other. Then run `project.prepareCommand` as the last edit, and look at `git diff`. If `prepareCommand.trusted` in the answer is false, the PR changed what this command runs: show the command and `trustReason`, and ask first.
 
 Make one separate commit of exactly these files. The title is the PR's title with the version, such as `v1.3.0: Serve Markdown documents`, unless the repository's history shows another style. Check it with `prw release check --pr 123 [--manifest <file> …]`: files in `unexpected` can come only from `prepareCommand`.
 
@@ -125,8 +125,10 @@ If `pushDismissesApprovals` removed approvals, say who needs to approve again, a
    - **Elsewhere, or after the user agreed to `gh`:**
 
      ```sh
-     gh pr merge 123 --squash --match-head-commit <sha> --subject "<title>" --body-file <notes>
+     gh pr merge 123 --squash --match-head-commit <sha> --subject "$(cat <title file>)" --body-file <notes>
      ```
+
+     Write the title to a temporary file with your file tool, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
 
 4. Read back that GitHub reports the PR as merged, and get the actual commit (`mergeCommit`).
 
@@ -157,10 +159,11 @@ Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Withou
 
 - The tag goes on the merged commit that was checked in step 8. Go repositories need one tag per module: [references/go-modules.md](references/go-modules.md).
 - The release text is this version's notes: `prw release text --version v1.3.0 --commit <merged commit>`, or the notes themselves if there is no changelog.
-- `gh release create v1.3.0 --verify-tag --title <title> --notes-file <file>`. Without `--verify-tag`, GitHub creates a missing tag by itself. Mark a pre-release with `--prerelease`.
+- Tag and release use `tag` from `prw version`, which can differ from the number in the version file by its `v`.
+- `gh release create v1.3.0 --verify-tag --title "$(cat <title file>)" --notes-file <file>`, with the title from a file as in step 7. Add `--latest=false` if `latest` was false. Without `--verify-tag`, GitHub creates a missing tag by itself. Mark a pre-release with `--prerelease`.
 - Read back every tag's target and the release text.
 
-**If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. Run its dry run first if it has one. Run it in a temporary clone of the target branch. If one script does both and the user wants only the tag or only the release, ask rather than running it.
+**If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. If the PR changed that script, show the change and ask first. Run its dry run first if it has one. Run it in a temporary clone of the target branch. If one script does both and the user wants only the tag or only the release, ask rather than running it.
 
 ## 10. Finish
 

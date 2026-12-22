@@ -13,7 +13,11 @@ The same wizard in all three skills. It is the only place where anything is inst
    ```
 
    Claude Code reads `~/.claude/skills` or `.claude/skills`. Codex reads `~/.agents/skills` or `.agents/skills`. Antigravity reads `~/.gemini/config/skills` or `.agents/skills`. `--replace` replaces another version of the same skill, only after the user agreed. If the other two skills are not next to this one, clone `https://github.com/ungerik/skills` and copy from its `skills` folder.
-6. **Verify.** Run `prw doctor …` again. If the harness loads skills only at the start of a session, say that a new session is needed, and what to run there.
+6. **Verify.** Run `prw doctor …` again. If the harness loads skills only at the start of a session, say that a new session is needed, and what to run there. In Claude Code, the first line that this short call prints lists the loaded skills (`skills`). It sends one short request to the provider, so say so first:
+
+   ```sh
+   claude -p "Answer only: ok" --output-format stream-json --verbose --no-session-persistence --permission-mode plan
+   ```
 
 On a feature branch, offer to commit the files added to the repository. On the default branch, leave them uncommitted.
 
@@ -21,5 +25,5 @@ On a feature branch, offer to commit the files added to the repository. On the d
 
 - A second run changes nothing that is already right.
 - Never overwrite or remove existing files, folders, links, skill selections or settings.
-- Never switch an existing gstack installation between long and short names. `--prefix` is only for new installations. `<gstack>/setup --add-include review` adds a missing skill without changing the selection.
+- Never switch an existing gstack installation between long and short names. `--prefix` is only for new installations. For an existing one, the shown command contains `--add-include review`, which adds the missing skill without changing the selection.
 - Never link to temporary or cache folders of a harness.

@@ -210,6 +210,7 @@ def protection(root, branch, repo=None):
         elif rule["type"] == "pull_request":
             approvals = max(approvals, parameters.get("required_approving_review_count") or 0)
             dismiss = dismiss or bool(parameters.get("dismiss_stale_reviews_on_push"))
+    by_rules = current
     if classic:
         checks = classic.get("required_status_checks") or {}
         current = current or bool(checks.get("strict"))
@@ -217,6 +218,8 @@ def protection(root, branch, repo=None):
         reviews = classic.get("required_pull_request_reviews") or {}
         approvals = max(approvals, reviews.get("required_approving_review_count") or 0)
         dismiss = dismiss or bool(reviews.get("dismiss_stale_reviews"))
+        if not by_rules and not (classic.get("enforce_admins") or {}).get("enabled"):
+            current = False  # only administrators can read this, and the protection does not bind them
     # "Up to date" protects only if at least one check is required: GitHub ignores it otherwise.
     kind = "queue" if queue else "protected" if current and required else "gap"
     return {"branch": branch, "race": kind, "mergeQueue": queue, "mustBeUpToDate": current, "requiredChecks": sorted(required),

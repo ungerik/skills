@@ -31,9 +31,12 @@ def run(test):
 
 def main(filters):
     filters = [os.path.basename(name)[:-3] + "." if name.endswith(".py") else name for name in filters]
-    tests = [test for test in flatten(unittest.defaultTestLoader.discover(HERE)) if not filters or any(part in test.id() for part in filters)]
-    if not tests:
-        sys.exit("No test has such a name.")
+    everything = list(flatten(unittest.defaultTestLoader.discover(HERE)))
+    unknown = [part for part in filters if not any(part in test.id() + "." for test in everything)]
+    if unknown or not everything:
+        sys.exit(f"No test has such a name: {', '.join(unknown)}")
+    # A test file that cannot be imported becomes a failing test, which no filter may hide.
+    tests = [test for test in everything if not filters or type(test).__name__ == "_FailedTest" or any(part in test.id() + "." for part in filters)]
     started, failed, skipped, slowest = time.time(), 0, 0, []
     with concurrent.futures.ThreadPoolExecutor(max(2, (os.cpu_count() or 4) // 2)) as pool:
         for test, result, seconds in pool.map(run, tests):
