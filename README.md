@@ -16,6 +16,7 @@ They support GitHub only. You can install and run each skill on its own.
 - [Publish, document or merge a PR](docs/how-to.md) and resume an interrupted run.
 - Look up [commands and flags](docs/commands.md) or [settings and custom checks](docs/settings.md).
 - Learn [why the version waits until merge](docs/release-notes.md) and where each PR's notes go.
+- See [what changed in each version](CHANGELOG.md).
 
 [PLAN.md](PLAN.md) describes the full design.
 
