@@ -12,7 +12,7 @@ from .util import Problem, git_out, hide_secrets, run
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
 INSTALL_HELP = {
     "git": "https://git-scm.com/downloads", "gh": "https://cli.github.com", "claude": "https://code.claude.com/docs/en/setup",
-    "codex": "https://developers.openai.com/codex/cli",
+    "codex": "https://developers.openai.com/codex/cli", "agy": "https://antigravity.google/docs/getting-started/?tab=cli",
 }
 
 
@@ -237,7 +237,8 @@ def text(harness, overrides=(), base=None, loaded=None):
 def harnesses():
     """Which harnesses are present on this machine."""
     def look(program):
-        version = run([program, "--version"], timeout=15, env=reviewer_tools.clean_environment()[0])
+        with tempfile.TemporaryDirectory(prefix="prw-") as folder:  # not in the repository, as in `tool`
+            version = run([program, "--version"], cwd=folder, timeout=15, env=reviewer_tools.clean_environment()[0])
         return {"program": program, "state": "not installed" if version.missing else "installed", "version": _first_line(version)}
 
     with ThreadPoolExecutor(len(PROGRAMS)) as pool:

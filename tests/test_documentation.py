@@ -59,6 +59,8 @@ class Writers(RepositoryTest):
         super().setUp()
         self.publish_main({"README.md": "old\n"})
         self.write("a.py", "new = 1\n")
+        with open(os.path.join(self.root, "picture.png"), "wb") as file:
+            file.write(bytes(range(256)))
         self.commit()
         self.write_home("brief.md", "Adds the flag --new.")
         self.agy()
@@ -93,6 +95,7 @@ class Writers(RepositoryTest):
         # git diff, log and show could write any file with --output.
         self.assertEqual(allowed, ["command(git status)", "command(git ls-files)"])
         self.assertIn("+new = 1", call["change"])
+        self.assertNotIn("GIT binary patch", call["change"])  # nobody can read it
         self.assertFalse({"ANTIGRAVITY_CSRF_TOKEN", "ANTHROPIC_API_KEY"} & set(call["variables"]))
         prompt = call["prompt"]
         self.assertNotIn("Adds the flag", " ".join(arguments))  # other users of the computer can read arguments
@@ -173,7 +176,8 @@ class Writers(RepositoryTest):
     def test_a_pr_cannot_make_antigravity_run_its_hooks(self):
         for name, found in ((".agents/hooks.json", ".agents/hooks.json"), ("app/_agent/plugins/x/plugin.json", "app/_agent/plugins"),
                             (".Agents/plugins.json", ".Agents/plugins.json"), (".agent/mcp_config.json", ".agent/mcp_config.json"),
-                            (".agents/agents/docs.md", ".agents/agents"), (".agents/agents.json", ".agents/agents.json")):
+                            (".agents/agents/docs.md", ".agents/agents"), (".agents/agents.json", ".agents/agents.json"),
+                            (".gemini/config.json", ".gemini/config.json")):
             with self.subTest(name):
                 self.write(name, "{}")
                 answer = self.document()
@@ -244,6 +248,7 @@ class Writers(RepositoryTest):
         self.assertEqual((answer["written"], answer["changedFiles"]), (True, ["README.md"]))
         self.assertIn("--permission-mode acceptEdits", answer["result"])
         self.assertIn("--model opus", answer["result"])
+        self.assertRegex(answer["result"], r"--disallowedTools .*Bash\(git \*--output\*\)")  # git diff could write any file with it
 
     def test_quick_mode_writes_only_the_essential(self):
         self.document("--", "--quick")
@@ -310,6 +315,20 @@ class Writers(RepositoryTest):
         self.assertIn("did not finish in time", answer["skipped"][0]["reason"])
         time.sleep(3)
         self.assertFalse(os.path.exists(os.path.join(self.root, "late.md")))
+
+    def test_nothing_goes_on_after_a_writer_has_ended(self):
+        child = "import time; time.sleep(2); open('late.md', 'w')"
+        start = f"import subprocess; subprocess.Popen([sys.executable, '-c', {child!r}], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)"
+        for harness, program in (("antigravity", self.agy), ("codex", self.codex)):
+            with self.subTest(harness):
+                program(action=start)
+                self.assertTrue(self.document("--", "--set", f'documentation.models=[{{"harness": "{harness}", "model": "m"}}]')["written"])
+                time.sleep(2.5)
+                self.assertFalse(os.path.exists(os.path.join(self.root, "late.md")))
+
+    def test_the_installation_does_not_start_programs_inside_the_repository(self):
+        self.assertEqual(self.prw("install", "status")["harnesses"]["antigravity"]["state"], "installed")
+        self.assertEqual(self.calls(), [])
 
     def test_a_stopped_run_stops_its_writer(self):
         for harness, program in (("antigravity", self.agy), ("codex", self.codex)):

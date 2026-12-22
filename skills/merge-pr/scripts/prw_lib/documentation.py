@@ -13,7 +13,7 @@ RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../referenc
 # Not `git diff`, `git log` and `git show`: with `--output=<file>` they write any file, also outside the repository.
 COMMANDS = ("git status", "git ls-files")
 # Whatever diff tool, colors or prefixes the user has set in Git.
-PLAIN_DIFF = ("diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/")
+PLAIN_DIFF = ("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/")
 
 
 def writing_prompt(root, start, harness, stage, level, brief, unfinished=()):
@@ -131,7 +131,7 @@ def propose(root, commit, *arguments):
     with _copy(root, found) as copy:
         answer = write(copy, *arguments)
         git("add", "--all", "--force", cwd=copy)  # also new files that git ignores
-        return {**answer, "commit": found, "proposal": git(*PLAIN_DIFF, "--cached", found, cwd=copy).out}
+        return {**answer, "commit": found, "proposal": git(*PLAIN_DIFF, "--binary", "--cached", found, cwd=copy).out}
 
 
 def write(root, target, models, stage, level, brief, timeout_minutes=30):

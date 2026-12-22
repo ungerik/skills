@@ -13,7 +13,8 @@ from .util import Problem, _stop, default_branch, git, git_out, resolve, signal_
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
-FORBIDDEN_TOOLS = ["Bash(git commit *)", "Bash(git push *)", "Bash(gh *)"]
+# With `--output=<file>`, git diff, log and show write any file, also outside the repository.
+FORBIDDEN_TOOLS = ["Bash(git commit *)", "Bash(git push *)", "Bash(gh *)", "Bash(git *--output*)"]
 # Set by a calling harness for itself. The started program uses its own login and provider.
 CLAUDE_VARIABLES = re.compile(r"^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_HEADERS)|CLAUDE_CODE_OAUTH_TOKEN|CLAUDECODE"
                               r"|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|ENTRYPOINT|MESSAGING_TOKEN|MESSAGING_SOCKET|EXECPATH|TASK_LIST_ID)|CLAUDE_EFFORT|CLAUDE_PID)$")
@@ -22,9 +23,10 @@ ANTIGRAVITY_VARIABLES = re.compile(r"^ANTIGRAVITY_")
 GRACE_SECONDS = 5
 CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
 # Antigravity runs these files of a repository without asking, and has no option to leave them out.
-# A listed `.agents` without a file in it is a link or another repository, which can lead to them, too.
+# `.gemini/config.json` can set environment variables, and name another folder with such files.
+# A listed `.agents` or `.gemini` without a file in it is a link or another repository, which can lead to them, too.
 ANTIGRAVITY_CONFIGURATION = re.compile(
-    r"(.*?/)?[._]agents?(/?$|/(hooks|mcp|mcp_config|plugins|agents)\.json$|/(plugins|agents)(?=/|$))", re.I | re.S)
+    r"(.*?/)?([._]agents?(/?$|/(hooks|mcp|mcp_config|plugins|agents)\.json$|/(plugins|agents)(?=/|$))|\.gemini(/?$|/config\.json$))", re.I | re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -236,6 +238,8 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False)
                 except BaseException:
                     _stop(process)
                     raise
+                # Also after its end, because something it started could go on editing.
+                signal_group(process, signal.SIGKILL)
                 code = process.returncode
         except OSError as error:
             reason = f"codex cannot start: {error}"
