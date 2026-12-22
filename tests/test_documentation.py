@@ -101,20 +101,30 @@ class Writers(RepositoryTest):
     def test_the_limit_of_other_models_does_not_count(self):
         self.agy(left=usage(0.5, others=0))
         self.assertEqual(self.document()["writer"]["harness"], "antigravity")
+        # Models of other vendors in Antigravity have a limit of their own.
+        claude = ("--", "--set", 'documentation.models=[{"harness": "antigravity", "model": "claude-opus"}]')
+        self.assertIn("No usage left", json.dumps(self.document(*claude)["skipped"]))
+        self.agy(left=usage(0))
+        self.assertEqual(self.document(*claude)["writer"]["model"], "claude-opus")
         self.agy(left="sys.exit(print('unreadable'))")  # then only the real run can tell
         self.assertEqual(self.document()["writer"]["harness"], "antigravity")
 
     def test_a_model_that_stops_halfway_is_replaced(self):
-        for result, code, words in (({"status": "ERROR", "error": "You have exhausted your quota on this model."}, 1, "exhausted your quota"),
-                                    ({"status": "SUCCESS", "response": ""}, 0, "no answer")):
+        for result, code, action, words in (({"status": "ERROR", "error": "You have exhausted your quota on this model."}, 1, EDIT, "exhausted your quota"),
+                                            ({"status": "SUCCESS", "response": ""}, 0, EDIT, "no answer"),
+                                            (None, 0, EDIT + '; sys.exit("connection lost")', "without a result (exit code 1). connection lost")):
             with self.subTest(words):
-                self.agy(result=result, code=code)
+                self.agy(result=result, code=code, action=action)
                 answer = self.document()
                 self.assertEqual(answer["writer"]["harness"], "codex")
                 self.assertIn(words, answer["skipped"][0]["reason"])
                 self.assertEqual(answer["changedFiles"], ["README.md"])
                 self.assertRegex(self.calls()[-1]["stdin"], r"stopped before it was finished[^\n]*\n- README\.md\n")
                 self.git("checkout", "-q", ".")
+        # If the last one fails, too, the caller has to know which files are unfinished.
+        self.codex(action='sys.exit("You have hit your usage limit.")')
+        answer = self.document()
+        self.assertEqual((answer["written"], answer["changedFiles"], answer["problem"]), (False, ["README.md"], None))
 
     def test_a_refused_command_is_named(self):
         step = {"state": "ERROR", "tool_name": "run_command", "tool_info": {"parameters": {"CommandLine": "touch x"}, "error": {"message": "permission check failed"}}}
@@ -130,7 +140,9 @@ class Writers(RepositoryTest):
         for item in answer["skipped"]:
             self.assertIn("not logged in", item["reason"])
         self.assertIn("current model", answer["next"])
+        self.assertRegex(self.run_prw("doctor", "--harness", "claude").stdout, r"\nNeeds attention: .*gemini-4-neon, gpt-6\.3-astra")
         self.codex(action='sys.exit("You have hit your usage limit.")')
+        self.assertNotRegex(self.run_prw("doctor", "--harness", "claude").stdout, r"\nNeeds attention: .*gemini-4-neon")  # one that works is enough
         self.assertIn("usage limit", self.document()["skipped"][1]["reason"])
 
     def test_a_pr_cannot_make_antigravity_run_its_hooks(self):
@@ -163,6 +175,13 @@ class Writers(RepositoryTest):
         self.assertEqual(self.calls(), [])
         answer = self.document("--", "--set", models + '[{"harness": "codex", "model": "other"}]')
         self.assertEqual(answer["writer"], {"harness": "codex", "model": "other"})
+        arguments = self.calls()[-1]["arguments"]
+        self.assertEqual(arguments[arguments.index("-m") + 1], "other")
+        self.assertNotIn("model_reasoning_effort", " ".join(arguments))
+        self.document("--", "--set", models + '[{"harness": "codex", "model": "other", "effort": "low"}]')
+        self.assertIn('model_reasoning_effort="low"', self.calls()[-1]["arguments"])
+        self.document("--", "--set", models + '[{"harness": "antigravity", "model": "other", "effort": null}]')
+        self.assertNotIn("--effort", self.calls()[-1]["arguments"])
         self.assertIn("harness", self.prw_error("settings", "show", "--", "--set", models + '[{"harness": "gemini", "model": "x"}]'))
         # A PR cannot decide who gets the code.
         self.write(".pr-workflow.json", '{"documentation": {"models": [{"harness": "codex", "model": "mine"}]}}')
@@ -184,7 +203,10 @@ class Writers(RepositoryTest):
 
     def test_quick_mode_writes_only_the_essential(self):
         self.document("--", "--quick")
-        self.assertIn("Level: essential", self.calls()[0]["arguments"][0])
+        self.document("--stage", "release", "--", "--set", "documentation.level=essential")
+        quick, release = self.calls()
+        self.assertIn("Stage: prepare\nLevel: essential\n", quick["arguments"][0])
+        self.assertIn("Stage: release\nLevel: essential\n", release["arguments"][0])
 
     def test_dependencies_and_doctor_name_the_writers(self):
         self.agy(left=usage(0))
