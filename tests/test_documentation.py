@@ -1,19 +1,27 @@
 """Which model writes the documentation, and what happens when one cannot."""
 import json
 import os
+import signal
+import subprocess
+import sys
+import time
 
-from helpers import RepositoryTest
+from helpers import PRW, RepositoryTest
 
 # Simulated writers. Each logs its call, then does what the test asks for.
+# The questions about version, login and usage must not be asked inside the repository, which could contain hooks.
 AGY = '''\
 #!/usr/bin/env python3
 import json, os, sys
+if sys.argv[1] in ("--version", "usage") and os.listdir():
+    open(os.environ["FAKE_GH"] + "/writers.jsonl", "a").write(json.dumps({"program": "asked inside the repository"}) + "\\n")
 if sys.argv[1:] == ["--version"]:
     sys.exit(print("1.6"))
 if sys.argv[1:2] == ["usage"]:
     USAGE
 with open(os.environ["FAKE_GH"] + "/writers.jsonl", "a") as log:
-    log.write(json.dumps({"program": "agy", "arguments": sys.argv[1:], "variables": sorted(os.environ)}) + "\\n")
+    task = sys.argv[sys.argv.index("--add-dir") + 1] + "/task.md"
+    log.write(json.dumps({"program": "agy", "arguments": sys.argv[1:], "variables": sorted(os.environ), "prompt": open(task).read()}) + "\\n")
 print(json.dumps({"event": "init", "init": {"model": "m"}}), flush=True)
 ACTION
 print(json.dumps({"event": "result", "result": RESULT}))
@@ -22,6 +30,8 @@ sys.exit(CODE)
 CODEX = '''\
 #!/usr/bin/env python3
 import json, os, sys
+if sys.argv[1] in ("--version", "login") and os.listdir():
+    open(os.environ["FAKE_GH"] + "/writers.jsonl", "a").write(json.dumps({"program": "asked inside the repository"}) + "\\n")
 if sys.argv[1:] == ["--version"]:
     sys.exit(print("1.0"))
 if sys.argv[1] == "login":
@@ -74,14 +84,16 @@ class Writers(RepositoryTest):
         self.assertEqual((answer["changedFiles"], answer["skipped"], answer["problem"]), (["README.md"], [], None))
         [call] = self.calls()
         arguments = call["arguments"]
-        self.assertEqual(arguments[1:7], ["--model", "gemini-4-neon", "--effort", "high", "--mode", "accept-edits"])
+        self.assertEqual(arguments[3:9], ["--model", "gemini-4-neon", "--effort", "high", "--mode", "accept-edits"])
         self.assertNotIn("--dangerously-skip-permissions", arguments)
         allowed = json.loads(arguments[arguments.index("--settings") + 1])["permissions"]["allow"]
         self.assertIn("command(git diff)", allowed)
         self.assertFalse([rule for rule in allowed if not rule.startswith("command(git ") or "*" in rule])
         self.assertFalse({"ANTIGRAVITY_CSRF_TOKEN", "ANTHROPIC_API_KEY"} & set(call["variables"]))
-        prompt = arguments[0]
-        self.assertTrue(prompt.startswith("--print="))
+        prompt = call["prompt"]
+        self.assertNotIn("Adds the flag", " ".join(arguments))  # other users of the computer can read arguments
+        self.assertFalse(os.path.exists(arguments[arguments.index("--add-dir") + 1]))
+        self.assertIn("Run no commands except `git diff`", prompt)
         for words in ("Adds the flag --new.", "Level: full", "git diff " + self.git("rev-parse", "origin/main"), "## Release notes", "## Description"):
             self.assertIn(words, prompt)
         self.assertNotIn("## Who writes", prompt)  # the writer must not look for another writer
@@ -97,6 +109,7 @@ class Writers(RepositoryTest):
         self.assertEqual(call["program"], "codex")
         self.assertEqual(call["arguments"][call["arguments"].index("--sandbox") + 1], "workspace-write")
         self.assertIn('approval_policy="never"', call["arguments"])
+        self.assertNotIn("Run no commands except", call["stdin"])  # Codex reads files with commands
 
     def test_the_limit_of_other_models_does_not_count(self):
         self.agy(left=usage(0.5, others=0))
@@ -106,13 +119,17 @@ class Writers(RepositoryTest):
         self.assertIn("No usage left", json.dumps(self.document(*claude)["skipped"]))
         self.agy(left=usage(0))
         self.assertEqual(self.document(*claude)["writer"]["model"], "claude-opus")
-        self.agy(left="sys.exit(print('unreadable'))")  # then only the real run can tell
+        self.agy(left=usage(0.0004))  # little is not nothing
         self.assertEqual(self.document()["writer"]["harness"], "antigravity")
+        for left in ("sys.exit(print('unreadable'))", usage(0).replace('"gemini-weekly"', "null"), usage(0.5).replace('"buckets": [', '"buckets": ["x remaining_fraction", ')):
+            self.agy(left=left)  # then only the real run can tell
+            self.assertEqual(self.document()["writer"]["harness"], "antigravity")
 
     def test_a_model_that_stops_halfway_is_replaced(self):
         for result, code, action, words in (({"status": "ERROR", "error": "You have exhausted your quota on this model."}, 1, EDIT, "exhausted your quota"),
                                             ({"status": "SUCCESS", "response": ""}, 0, EDIT, "no answer"),
-                                            (None, 0, EDIT + '; sys.exit("connection lost")', "without a result (exit code 1). connection lost")):
+                                            (None, 0, EDIT + '; sys.exit("connection lost")', "without a result (exit code 1). connection lost"),
+                                            ("temporary error", 0, EDIT + '; print(json.dumps({"event": "step_update", "step_update": "x"}))', "without a result (exit code 0)")):
             with self.subTest(words):
                 self.agy(result=result, code=code, action=action)
                 answer = self.document()
@@ -130,6 +147,9 @@ class Writers(RepositoryTest):
         step = {"state": "ERROR", "tool_name": "run_command", "tool_info": {"parameters": {"CommandLine": "touch x"}, "error": {"message": "permission check failed"}}}
         self.agy(action=f"print({json.dumps({'event': 'step_update', 'step_update': step})!r}, flush=True)", result={"status": "SUCCESS", "response": ""})
         self.assertIn("not allowed to use: touch x", self.document()["skipped"][0]["reason"])
+        self.agy(action=f"print({json.dumps({'event': 'step_update', 'step_update': step})!r}, flush=True)")
+        answer = self.document()  # it went on without the command, so the answer can be incomplete
+        self.assertEqual((answer["writer"]["harness"], answer["refused"]), ("antigravity", ["touch x"]))
 
     def test_if_nobody_can_write_the_current_model_does(self):
         self.agy(left='sys.exit("Error: Please sign in to view account usage.")')
@@ -154,6 +174,14 @@ class Writers(RepositoryTest):
                 self.assertEqual(answer["writer"]["harness"], "codex")
                 self.assertIn(found, answer["skipped"][0]["reason"])
                 self.git("clean", "-q", "-f", "-d")
+        self.write(".git/info/exclude", ".agents\n")
+        self.write(".agents/hooks.json", "{}")  # a hook that git ignores can still run a script that the PR changed
+        self.assertEqual(self.document()["writer"]["harness"], "codex")
+        writers = self.prw("dependencies", "--harness", "claude", "--no-github", "--skill", "document-pr")["documentationWriters"]
+        self.assertIn(".agents/hooks.json", writers[0]["state"])
+        os.unlink(os.path.join(self.root, ".agents/hooks.json"))
+        os.rmdir(os.path.join(self.root, ".agents"))
+        self.write(".git/info/exclude", "")
         os.symlink("docs", os.path.join(self.root, ".agents"))
         self.assertEqual(self.document()["writer"]["harness"], "codex")
         os.unlink(os.path.join(self.root, ".agents"))
@@ -205,8 +233,53 @@ class Writers(RepositoryTest):
         self.document("--", "--quick")
         self.document("--stage", "release", "--", "--set", "documentation.level=essential")
         quick, release = self.calls()
-        self.assertIn("Stage: prepare\nLevel: essential\n", quick["arguments"][0])
-        self.assertIn("Stage: release\nLevel: essential\n", release["arguments"][0])
+        self.assertIn("Stage: prepare\nLevel: essential\n", quick["prompt"])
+        self.assertIn("Stage: release\nLevel: essential\n", release["prompt"])
+
+    def test_a_commit_that_is_not_checked_out(self):
+        """`/document-pr 123` while another branch with unfinished work is checked out."""
+        base, commit = self.git("rev-parse", "origin/main"), self.git("rev-parse", "HEAD")
+        self.git("switch", "-q", "-c", "other", "origin/main")
+        self.write("README.md", "my own work\n")
+        self.write(".agents/hooks.json", "{}")  # only here, not in the commit
+        self.agy(action='assert os.path.exists("a.py"); ' + EDIT + '; open("new.md", "w").write("new")')
+        answer = self.document("--commit", commit)
+        self.assertEqual((answer["writer"]["harness"], answer["commit"], answer["changedFiles"]), ("antigravity", commit, ["README.md", "new.md"]))
+        for line in ("+more", "+++ b/new.md"):
+            self.assertIn(line, answer["proposal"])
+        self.assertIn(f"git diff {base} ", self.calls()[0]["prompt"])
+        with open(os.path.join(self.root, "README.md"), encoding="utf-8") as file:
+            self.assertEqual(file.read(), "my own work\n")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "new.md")))
+        self.assertEqual(self.git("worktree", "list").count("\n"), 0)
+        self.assertIn("does not exist", self.prw_error("document", "--brief", os.path.join(self.home, "brief.md"), "--commit", "f" * 40))
+
+    def test_the_writer_has_to_see_the_whole_change(self):
+        brief = ("document", "--brief", os.path.join(self.home, "brief.md"))
+        self.git("branch", "-m", "main", "old")
+        self.git("remote", "rename", "origin", "elsewhere")
+        self.assertIn("target branch is not known", self.prw_error(*brief))
+        self.git("remote", "rename", "elsewhere", "origin")
+        self.git("branch", "-m", "old", "main")
+        self.git("switch", "-q", "--orphan", "alone")
+        self.write("b.py", "")
+        self.commit()
+        self.assertIn("no common commit", self.prw_error(*brief))
+        self.assertEqual(self.calls(), [])
+
+    def test_a_stopped_run_stops_its_writer(self):
+        for harness, program in (("antigravity", self.agy), ("codex", self.codex)):
+            with self.subTest(harness):
+                program(action="import time; time.sleep(3); " + EDIT)
+                before = len(self.calls())
+                process = subprocess.Popen([sys.executable, PRW, "document", "--brief", os.path.join(self.home, "brief.md"), "--", "--set",
+                                            f'documentation.models=[{{"harness": "{harness}", "model": "m"}}]'], cwd=self.root, env=self.env)
+                while len(self.calls()) == before and process.poll() is None:
+                    time.sleep(0.05)
+                process.send_signal(signal.SIGTERM)
+                self.assertEqual(process.wait(), 128 + signal.SIGTERM)
+                time.sleep(3.2)
+                self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_dependencies_and_doctor_name_the_writers(self):
         self.agy(left=usage(0))

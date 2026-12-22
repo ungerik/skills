@@ -304,8 +304,8 @@ def cmd_document(options):
     parsed, loaded = _context(options)
     rules = loaded["values"]["documentation"]
     level = "essential" if parsed["options"].get("quick") else rules["level"]
-    return documentation.write(loaded["root"] or repo_root(), loaded["target"], rules["models"], options.stage, level,
-                               read_text(options.brief), rules["timeoutMinutes"])
+    root, how = loaded["root"] or repo_root(), (loaded["target"], rules["models"], options.stage, level, read_text(options.brief), rules["timeoutMinutes"])
+    return documentation.propose(root, options.commit, *how) if options.commit else documentation.write(root, *how)
 
 
 def cmd_install(options):
@@ -416,6 +416,7 @@ def _parser():
     command = add("document", cmd_document, "let the first working model of documentation.models write the documentation")
     command.add_argument("--stage", choices=("prepare", "release"), default="prepare")
     command.add_argument("--brief", required=True, help="file that describes the change for the writer")
+    command.add_argument("--commit", help="document this commit in a temporary copy, and return the changes instead of editing files here")
     command = add("install", cmd_install, "facts for the wizard, or copy one skill", ("status", "copy"))
     command.add_argument("--name")
     command.add_argument("--folder")

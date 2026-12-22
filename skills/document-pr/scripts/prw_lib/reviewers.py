@@ -21,6 +21,10 @@ CODEX_VARIABLES = re.compile(r"^(OPENAI_(API_KEY|BASE_URL|ORGANIZATION|PROJECT)|
 ANTIGRAVITY_VARIABLES = re.compile(r"^ANTIGRAVITY_")
 GRACE_SECONDS = 5
 CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
+# Antigravity runs these files of a repository without asking, and has no option to leave them out.
+# A listed `.agents` without a file in it is a link, which can lead to them, too.
+ANTIGRAVITY_CONFIGURATION = re.compile(
+    r"(.*?/)?[._]agents?($|/(hooks\.json|mcp(_config)?\.json|plugins\.json)$|/plugins(?=/|$))", re.I | re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -37,9 +41,9 @@ def clean_environment():
 def repository_configuration(root, pattern=CONFIGURATION):
     """Files and folders of the repository that could make a started program run commands: hooks, plugins, MCP servers and the like.
 
-    It does not matter whether the PR changes them, because an unchanged hook can run a changed script.
+    It does not matter whether the PR changes them or git ignores them, because an unchanged hook can run a changed script.
     """
-    names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=root).out.split("\0")
+    names = git("ls-files", "-z", "--cached", "--others", cwd=root).out.split("\0")
     # Some file systems ignore case, and `.claude` can also be a link.
     return sorted({match.group() for name in names for match in [pattern.match(name)] if match})
 
@@ -229,6 +233,9 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False)
                 except subprocess.TimeoutExpired:
                     _stop(process)
                     reason = "It did not finish in time."
+                except BaseException:
+                    _stop(process)
+                    raise
                 code = process.returncode
         except OSError as error:
             reason = f"codex cannot start: {error}"

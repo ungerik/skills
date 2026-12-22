@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 from . import reviewers as reviewer_tools, settings, skills
@@ -22,19 +23,25 @@ def _first_line(result):
 
 def tool(name):
     """not installed, installed but not logged in, or ready."""
+    # In an empty folder, because a repository can contain configuration that makes some of these programs run commands.
+    with tempfile.TemporaryDirectory(prefix="prw-") as folder:
+        return _tool(name, folder)
+
+
+def _tool(name, folder):
     env = reviewer_tools.clean_environment()[0] if name in PROGRAMS.values() else None
-    version = run([name, "--version"], timeout=30, env=env)
+    version = run([name, "--version"], cwd=folder, timeout=30, env=env)
     if version.missing:
         return {"state": "not installed", "fix": f"Install it: {INSTALL_HELP.get(name, 'see its documentation')}"}
     row = {"state": "ready", "version": _first_line(version)}
     if name == "gh":
-        login = run(["gh", "auth", "status", "--active"], timeout=60)
+        login = run(["gh", "auth", "status", "--active"], cwd=folder, timeout=60)
         if not login.ok:
             network = re.search(r"(?i)error connecting|dial tcp|no such host|timeout", login.out + login.err)
             row.update(state="installed, GitHub not reachable" if network else "installed, not logged in",
                        fix="Check the network, a VPN or its DNS server." if network else "gh auth login")
     elif name == "claude":
-        login = run(["claude", "auth", "status"], timeout=60, env=env)
+        login = run(["claude", "auth", "status"], cwd=folder, timeout=60, env=env)
         try:
             data = json.loads(login.out)
         except ValueError:
@@ -45,13 +52,13 @@ def tool(name):
         else:
             row["login"] = " via ".join(str(data[key]) for key in ("authMethod", "apiProvider") if data.get(key)) or "unknown kind"
     elif name == "codex":
-        login = run(["codex", "login", "status"], timeout=60, env=env)
+        login = run(["codex", "login", "status"], cwd=folder, timeout=60, env=env)
         if not login.ok:
             row.update(state="installed, not logged in", fix="codex login")
         else:
             row["login"] = _first_line(login).replace("Logged in using ", "")
     elif name == "agy":
-        usage = run(["agy", "usage", "--json"], timeout=60, env=env)
+        usage = run(["agy", "usage", "--json"], cwd=folder, timeout=60, env=env)
         if not usage.ok and re.search(r"(?i)sign in|log in", usage.out + usage.err):
             row.update(state="installed, not logged in", fix="Start agy and sign in.")
         else:
@@ -63,13 +70,14 @@ def _limits(text):
     """What is left of Antigravity's usage limits. Empty if it does not say, so that only the real run can tell."""
     try:
         groups = json.loads(text)["command"]["data"]["groups"]
-        return [{"id": bucket["id"], "name": f"{group['name']}: {bucket['window']}", "percent": round(bucket["remaining_fraction"] * 100, 1), "resets": bucket.get("reset_time")}
+        return [{"id": str(bucket["id"]), "name": f"{group['name']}: {bucket['window']}", "percent": round(bucket["remaining_fraction"] * 100, 1),
+                 "usedUp": bucket["remaining_fraction"] <= 0, "resets": bucket.get("reset_time")}
                 for group in groups for bucket in group["buckets"] if "remaining_fraction" in bucket]
     except (ValueError, KeyError, TypeError):
         return []
 
 
-def writer(item, row=None):
+def writer(item, row=None, root=None):
     """Whether a model of `documentation.models` can write now: ready, or the reason why not.
 
     Only Antigravity tells its remaining usage without a request. The others are found out when they refuse to write.
@@ -78,9 +86,12 @@ def writer(item, row=None):
     row = row or tool(program)
     if row["state"] != "ready":
         return f"{program} {row['state']}. {row.get('fix', '')}".strip()
+    found = reviewer_tools.repository_configuration(root, reviewer_tools.ANTIGRAVITY_CONFIGURATION) if root and program == "agy" else []
+    if found:
+        return f"Antigravity would run configuration of this repository without asking: {', '.join(found)}."
     family = "gemini-" if item["model"].lower().startswith("gemini") else "3p-"
     for limit in row.get("limits", ()):
-        if limit["id"].startswith(family) and limit["percent"] <= 0:
+        if limit["id"].startswith(family) and limit["usedUp"]:
             return f"No usage left ({limit['name']} limit)" + (f" until {limit['resets']}." if limit["resets"] else ".")
     return "ready"
 
@@ -126,7 +137,7 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
     with ThreadPoolExecutor(len(everything)) as pool:
         rows = dict(zip(everything, pool.map(tool, everything)))
     tools = {name: rows[name] for name in names}
-    writers = [{**item, "state": writer(item, rows[PROGRAMS[item["harness"]]])} for item in models]
+    writers = [{**item, "state": writer(item, rows[PROGRAMS[item["harness"]]], root)} for item in models]
     reviewers, reviews = {}, values["reviews"]
 
     def skill_state(key, wanted):

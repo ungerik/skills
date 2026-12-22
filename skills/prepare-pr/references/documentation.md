@@ -19,12 +19,16 @@ In the stage `audit`, only report. Edit nothing. `--no-fix` and `reviews.autoFix
    prw document --skill <skill> --stage prepare|release --base <target> --brief <file> -- <flags of the call>
    ```
 
-   It can take as long as `documentation.timeoutMinutes` for each model, so run it in the background if your harness limits the time of a command. Nobody else edits meanwhile.
+   It can take as long as `documentation.timeoutMinutes` for each model, one after the other. If your harness limits the time of a command, run it in the background with a limit above the sum. Nobody else edits meanwhile.
+
+   Add `--commit <commit>` if the change is not checked out here, or if files must not change any more because the final commit is already pushed. The writer then works in a temporary copy of that commit, and `proposal` contains its changes to files. Nothing changes here.
 3. **Only if `written` is false and `problem` is empty,** no listed model could write. Then write with the current model.
 
 | Field | What to do |
 | --- | --- |
 | `written`, `writer`, `result` | The answer of the writer, with title, description, gaps and questions. **Check it like a finding:** read `git diff` of `changedFiles`, compare the facts with the code, and undo changes that are not documentation. Send wrong or unclear text back with a new brief that says what is wrong, instead of writing it anew yourself. |
+| `refused` | Commands or tools the writer was not allowed to use. Check whether something is missing because of that. |
+| `proposal` | Only with `--commit`: the changes to files as a patch. Never apply it to another branch. Show it, or list what it corrects as a documentation gap. |
 | `skipped` | Models that could not write, with the reason. **Name them in the report to the user,** together with the model that did write. |
 | `changedFiles` when `written` is false | Files that a model left unfinished. Check and complete them. |
 | `problem` | Something was committed or the branch was switched. Show it, and ask. |
