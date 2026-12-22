@@ -1,8 +1,12 @@
 import json
 import os
+import signal
+import subprocess
 import unittest
 
 from helpers import RepositoryTest
+
+from prw_lib.util import signal_group
 
 HEAD, OLD = "a" * 40, "b" * 40
 
@@ -248,6 +252,13 @@ class Reviewers(RepositoryTest):
                 answer = self.prw("review", "code-review")
                 self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
                 self.assertIn(words, answer["reason"])
+
+    def test_a_program_that_has_just_ended_can_be_stopped(self):
+        process = subprocess.Popen(["true"], start_new_session=True)
+        while not subprocess.run(["ps", "-o", "stat=", "-p", str(process.pid)], capture_output=True, text=True).stdout.startswith("Z"):
+            pass
+        signal_group(process, signal.SIGTERM)  # on macOS, os.killpg raises PermissionError here
+        self.assertEqual(process.wait(), 0)
 
     def test_a_reviewer_that_changes_something_is_not_used(self):
         self.fake_claude(action='open("a.txt", "w").write("changed")')

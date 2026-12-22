@@ -66,12 +66,17 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     return Result(process.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), timed_out)
 
 
+def signal_group(process, sign):
+    """Signal a program and everything it started. macOS refuses this if the program has just ended by itself."""
+    try:
+        os.killpg(process.pid, sign)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
 def _stop(process):
     for sign in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(process.pid, sign)
-        except (ProcessLookupError, PermissionError):
-            pass
+        signal_group(process, sign)
         try:
             return process.communicate(timeout=5)
         except subprocess.TimeoutExpired:

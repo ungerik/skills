@@ -9,7 +9,7 @@ import threading
 
 from . import records
 from .skills import replaces_official_review
-from .util import Problem, _stop, default_branch, git_out, resolve
+from .util import Problem, _stop, default_branch, git_out, resolve, signal_group
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -79,10 +79,7 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
 
     def expire():
         expired.set()
-        try:
-            os.killpg(process.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        signal_group(process, signal.SIGTERM)
 
     timer = threading.Timer(timeout, expire)
     timer.start()
@@ -99,27 +96,20 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
                 continue
             reason = on_message(message) if isinstance(message, dict) else None
             if reason:
-                os.killpg(process.pid, signal.SIGTERM)
+                signal_group(process, signal.SIGTERM)
                 break
         process.stdout.close()
         try:
             code = process.wait(timeout=10)
         except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
+            signal_group(process, signal.SIGKILL)
             code = process.wait()
     finally:
         timer.cancel()
         if process.poll() is None:
-            _kill(process)
+            signal_group(process, signal.SIGKILL)
+            process.wait()
     return code, "It did not finish in time." if expired.is_set() else reason
-
-
-def _kill(process):
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-    process.wait()
 
 
 def _state(root):
