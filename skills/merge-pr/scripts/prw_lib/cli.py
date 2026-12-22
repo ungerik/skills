@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 from . import checks, coverage, doctor, flags, github, golang, install, notes, records, release, reviewers, settings, situation, skills, versions
-from .util import Problem, hide_secrets, read_text, repo_root, resolve, show_file, target_ref, write_atomic
+from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, write_atomic
 
 SKILLS = ("prepare-pr", "document-pr", "merge-pr")
 
@@ -96,7 +96,7 @@ def cmd_save(options):
     if options.to == "home":
         path, name = settings.home_path(), "~/" + settings.FILE
     else:
-        path, name = os.path.join(repo_root(), settings.FILE), settings.FILE
+        path, name = inside(repo_root(), settings.FILE), settings.FILE
     return settings.save(path, settings.parse_assignments(options.assignments), name)
 
 
@@ -209,7 +209,7 @@ def cmd_notes(options):
     name = options.file or found["file"] or found["expected"]
     if name in found["inherited"] or name not in (found["expected"], found["file"]):
         raise Problem(f"{name} does not belong to this PR.")
-    path = os.path.join(root, name)
+    path = inside(root, name)
     text = notes.set_header(path, options.bump, options.reason, options.exact)
     if not os.path.isfile(path):
         raise Problem(f"{os.path.basename(path)} does not exist. Write the notes first.")
@@ -290,7 +290,7 @@ def cmd_review(options):
         request = read_text(options.request) if options.request else None
         prompt = reviewers.adversarial_prompt(target, request, options.risk, patch)
         common = {"model": rules["model"], "effort": rules["effort"], "timeout_minutes": rules["timeoutMinutes"]}
-        return reviewers.codex(root, target, prompt, **common) if reviewer == "codex" else reviewers.claude(root, "adversarial", target, prompt=prompt, **common)
+        return reviewers.codex(root, prompt, **common) if reviewer == "codex" else reviewers.claude(root, "adversarial", target, prompt=prompt, **common)
     rules = reviews["claudeCodeReview" if options.kind == "code-review" else "security"]
     fix = options.kind == "code-review" and loaded["claudeCodeReviewFixes"] and not options.read_only
     return reviewers.claude(root, options.kind, target, level=rules.get("level", "medium"), fix=fix, model=rules["model"],

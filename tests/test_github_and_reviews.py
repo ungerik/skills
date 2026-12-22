@@ -122,7 +122,10 @@ class PullRequest(RepositoryTest):
         answer = self.read_pr(autoMergeRequest={"enabledAt": "x", "mergeMethod": "SQUASH", "enabledBy": {"login": "bot"}}, author={"login": "other"})
         self.assertEqual((answer["mergesByItself"]["autoMerge"], answer["mergesByItself"]["turnedOnBy"], answer["yours"]), (True, "bot", False))
         self.assertFalse(answer["reviews"]["anySign"])
-        self.assertTrue(self.read_pr(body="## Checks and reviews\nx")["reviews"]["anySign"])
+        self.assertTrue(self.read_pr(body="## Pre-landing review\nx")["reviews"]["anySign"])
+        # prepare-pr writes this part always, also for a PR without a review.
+        self.assertFalse(self.read_pr(body="## Checks and reviews\nNo review has run.")["reviews"]["anySign"])
+        self.assertTrue(self.read_pr(body="## Checks and reviews\n<!-- pr-workflow:reviewed 1a2b3c4 -->\nx")["reviews"]["anySign"])
         self.assertFalse(answer["repositorySettings"]["defaultMessage"]["squash"]["clean"])
         self.assertEqual(answer["repositorySettings"]["methods"], ["squash"])
 
@@ -281,11 +284,26 @@ class Reviewers(RepositoryTest):
         for commit in (False, True):
             if commit:
                 self.commit("hooks")
-            self.assertEqual(self.prw("review", "code-review")["ignoredConfiguration"], [".claude/settings.json"])
+            self.assertEqual(self.prw("review", "code-review")["ignoredConfiguration"], [".claude"])
             arguments = self.call()["arguments"]
             self.assertEqual(arguments[arguments.index("--setting-sources") + 1], "user")
             self.assertIn("--strict-mcp-config", arguments)
             self.assertIn(f'projects={{"{self.root}"={{trust_level="untrusted"}}}}', self.prw(*codex)["result"])
+
+    def test_every_place_for_configuration_of_a_reviewer_is_found(self):
+        from prw_lib.reviewers import repository_configuration
+        for name in ("a.claude/x", "docs/claude", "b.mcp.json"):
+            self.write(name, "")
+        self.commit()
+        self.assertEqual(repository_configuration(self.root), [])
+        # On macOS, `.Claude` is the same folder as `.claude`. An unchanged hook can also run a changed script.
+        for name, expected in ((".Claude/settings.json", ".Claude"), ("app/.codex/config.toml", "app/.codex"), (".MCP.json", ".MCP.json")):
+            with self.subTest(name):
+                self.write(name, "{}")
+                self.assertEqual(repository_configuration(self.root), [expected])
+                self.git("clean", "-q", "-f", "-d")
+        os.symlink("docs", os.path.join(self.root, ".claude"))
+        self.assertEqual(repository_configuration(self.root), [".claude"])
 
     def test_codex_failures_are_not_reported_as_no_findings(self):
         write = 'open(sys.argv[sys.argv.index("-o") + 1], "w").write("fine")'

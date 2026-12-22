@@ -31,7 +31,7 @@ Run it in the background if the harness limits the time of a command. The progra
 - `/security-review` always compares with `origin/HEAD`. If the PR has another target, check that its report covers the right files.
 - `ran` is false: the review did not happen, for the shown `reason`. This is not "no findings".
 - `problem` is set: do not use the result. Show the change and ask.
-- `ignoredConfiguration` is not empty: the PR changes files such as `.claude/settings.json`, `.mcp.json` or `.codex/config.toml`, which can start programs on this machine. The reviewer therefore ran without the repository's settings, skills and MCP servers. Name these files to the user. They deserve a look of their own.
+- `ignoredConfiguration` is not empty: the repository has a `.claude` or `.codex` folder or a `.mcp.json`, which can start programs on this machine, also scripts that the PR changes. The reviewer therefore ran without the repository's settings, skills and MCP servers. If the PR itself changes these files, name them to the user. They deserve a look of their own.
 - `deniedTools` is normal: the review may not run project commands. The checks do that afterwards.
 
 ### The adversarial review

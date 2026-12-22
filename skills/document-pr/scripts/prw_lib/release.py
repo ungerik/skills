@@ -3,14 +3,7 @@ import os
 import re
 
 from . import notes, versions
-from .util import Problem, git, git_out, read_text, resolve, show_file, write_atomic
-
-
-def _safe(root, path):
-    full = os.path.realpath(os.path.join(root, path))
-    if not full.startswith(os.path.realpath(root) + os.sep):
-        raise Problem(f"{path} is outside the repository.")
-    return os.path.join(root, path)
+from .util import Problem, git, git_out, inside, read_text, resolve, show_file, write_atomic
 
 
 def prepare(root, number, source, changelog, version=None, date=None, manifests=(), body=None, *, target):
@@ -36,22 +29,22 @@ def prepare(root, number, source, changelog, version=None, date=None, manifests=
     if versioned:
         path = versions.source_file(source)
         if path == "VERSION":
-            full = _safe(root, path)
+            full = inside(root, path)
             old = read_text(full) if os.path.isfile(full) else "\n"
             writes[path] = versions.in_style_of(version, old) + ("\n" if old.endswith("\n") else "")
         elif path:
-            writes[path] = versions.replace_version(path, read_text(_safe(root, path)), version)
+            writes[path] = versions.replace_version(path, read_text(inside(root, path)), version)
         for name in manifests:
-            writes[name] = versions.replace_version(name, read_text(_safe(root, name)), version)
+            writes[name] = versions.replace_version(name, read_text(inside(root, name)), version)
     if changelog != "none":
-        full = _safe(root, changelog)
+        full = inside(root, changelog)
         old = read_text(full) if os.path.isfile(full) else ""
         writes[changelog] = notes.insert_version(old, version, date, text) if versioned else notes.insert_unreleased(old, text)
         if versioned and re.search(r"^\[v?\d[^\]]*\]:\s", old, re.M):
             warnings.append(f"{changelog} has a list of links for versions at the end. Add one for {version}.")
     # Everything is computed before the first write, so that an error leaves no half-prepared release.
     for name, content in writes.items():
-        write_atomic(_safe(root, name), content)
+        write_atomic(inside(root, name), content)
         changed.append(name)
     for name in {found["file"], notes.UNNUMBERED if found["state"].startswith("both") else None} - {None}:
         os.unlink(os.path.join(root, name))

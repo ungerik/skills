@@ -179,6 +179,14 @@ def write_atomic(path, text):
         raise
 
 
+def inside(root, path):
+    """The full path of a file of the repository. A PR can contain a link that leads to another file of the user, or into .git."""
+    real_root, full = os.path.realpath(root), os.path.realpath(os.path.join(root, path))
+    if not full.startswith(real_root + os.sep) or ".git" in os.path.relpath(full, real_root).lower().split(os.sep):
+        raise Problem(f"{path} is outside the repository.")
+    return os.path.join(root, path)
+
+
 def read_text(path):
     with open(path, encoding="utf-8", newline="") as file:
         return file.read()

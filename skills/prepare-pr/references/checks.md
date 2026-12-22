@@ -31,7 +31,7 @@ Follow the order of the plan. Steps with `writes` run alone. Steps that only rea
 | `passed`, with `ran` false | Reused. In verbose mode, say why (`reason`). |
 | `failed` | A failed check. See below. |
 | `tool-failure` | The command is missing, cannot start or took too long. This says nothing about the code. Report it as "not run". |
-| `needs-confirmation` | The PR adds or changes this command, or a file that can define what it runs, such as a Makefile, a script or `package.json`. Show the command, the `reason` and the change of that file, and ask. Then repeat with `--confirmed`. |
+| `needs-confirmation` | The PR adds or changes this command, or a file that can define what it runs, such as a script or `package.json`. In a Makefile, any change outside the rule of an unrelated target counts, because `make` reads the whole file first. Show the command, the `reason` and the change of that file, and ask. Then repeat with `--confirmed`. |
 | `skipped` | It writes files and has no command that only checks. |
 
 - `changedOutsideWrites` is not empty: report these files and do not commit them without asking.
@@ -84,6 +84,6 @@ prw coverage --profile <file> --base <target> -- <flags of the call>        # Go
 | `continue` | Continue. |
 | `list-gaps` | Continue, and list `notCovered` in the PR. |
 | `offer-tests` | Show `notCovered` and offer: **write more tests** (recommended), publish anyway with the gap named in the PR, or stop. |
-| `report`, or the report cannot be produced | If `unmeasured` lists changed source files, collect their missing profiles and measure again with all profiles. This also applies to languages that the first profile does not cover. Otherwise report why coverage is unavailable. Never present a partial percentage as coverage of the whole change. |
+| `report`, or the report cannot be produced | If `unmeasured` lists changed source files (also with `offer-tests`), collect their missing profiles and measure again with all profiles. This also applies to languages that the first profile does not cover. Otherwise report why coverage is unavailable. Never present a partial percentage as coverage of the whole change. |
 
 After writing tests, measure again. If coverage is still below the minimum, explain why and offer the same choice. New tests must check real behavior, not just execute lines.

@@ -19,6 +19,7 @@ CLAUDE_VARIABLES = re.compile(r"^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_
                               r"|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|ENTRYPOINT|MESSAGING_TOKEN|MESSAGING_SOCKET|EXECPATH|TASK_LIST_ID)|CLAUDE_EFFORT|CLAUDE_PID)$")
 CODEX_VARIABLES = re.compile(r"^(OPENAI_(API_KEY|BASE_URL|ORGANIZATION|PROJECT)|CODEX_(API_KEY|ACCESS_TOKEN|THREAD_ID|SESSION_ID|SANDBOX.*))$")
 GRACE_SECONDS = 5
+CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -32,15 +33,14 @@ def clean_environment():
     return {name: value for name, value in os.environ.items() if name not in removed}, removed
 
 
-def repository_configuration(root, target):
-    """Files of this branch that would make a started reviewer run commands: hooks, plugins, MCP servers and the like."""
-    merge_base = git_out("merge-base", target, "HEAD", cwd=root)
-    paths = [":(glob)**/.claude/**", ":(glob)**/.mcp.json", ":(glob)**/.codex/**"]
-    if not merge_base:
-        return ["unknown, because there is no common commit with the target branch"]
-    names = git("diff", "--name-only", "-z", "--no-renames", merge_base, "--", *paths, cwd=root).out.split("\0")
-    names += git("ls-files", "-z", "--others", "--exclude-standard", "--", *paths, cwd=root).out.split("\0")
-    return sorted(set(names) - {""})
+def repository_configuration(root):
+    """Files and folders of the repository that could make a started reviewer run commands: hooks, plugins, MCP servers and the like.
+
+    It does not matter whether the PR changes them, because an unchanged hook can run a changed script.
+    """
+    names = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", cwd=root).out.split("\0")
+    # Some file systems ignore case, and `.claude` can also be a link.
+    return sorted({match.group() for name in names for match in [CONFIGURATION.match(name)] if match})
 
 
 def official_check(message, kind):
@@ -165,7 +165,7 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
         default = default_branch(root)
         if default and target not in (default, f"origin/{default}"):
             text += f" The target branch of this change is {target}, not the default branch. Review only git diff {target}...HEAD."
-    untrusted = repository_configuration(root, target)
+    untrusted = repository_configuration(root)
     argv = ["claude", "-p", *(["--setting-sources", "user", "--strict-mcp-config"] if untrusted else []), "--output-format", "stream-json", "--verbose", "--no-session-persistence",
             "--permission-mode", "acceptEdits" if fix else "plan", "--permission-prompts", "none",
             *(["--model", model] if model else []), *(["--effort", effort] if effort else []),
@@ -207,15 +207,15 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
     return answer
 
 
-def codex(root, target, prompt, model=None, effort=None, timeout_minutes=10):
+def codex(root, prompt, model=None, effort=None, timeout_minutes=10):
     """An adversarial review by Codex in a read-only sandbox."""
     env, removed = clean_environment()
-    untrusted = repository_configuration(root, target)
+    untrusted = repository_configuration(root)
     before = _state(root)
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         output, errors = os.path.join(folder, "answer.md"), os.path.join(folder, "log")
         argv = ["codex", "exec", "--sandbox", "read-only", "--ephemeral", "--color", "never", "-C", root, "-o", output,
-                # Codex starts MCP servers that a trusted repository names. A PR must not add one.
+                # Codex starts MCP servers that a trusted repository names.
                 *(["-c", f'projects={{{json.dumps(root)}={{trust_level="untrusted"}}}}'] if untrusted else []),
                 *(["-m", model] if model else []), *(["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []), "-"]
         reason, code = None, None

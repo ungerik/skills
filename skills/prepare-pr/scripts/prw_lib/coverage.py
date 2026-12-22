@@ -127,7 +127,9 @@ def measure(root, target, profiles, minimum, wanted):
             gaps[path] = _ranges(missing)
     wanted = max(wanted, minimum)
     if unmeasured:
-        return {"percent": None, "action": "report", "why": "The profile omits changed source files.",
+        low = minimum and total and 100 * covered / total < minimum  # the other files cannot make up for these
+        return {"percent": None, "action": "offer-tests" if low else "report", "why": "The profile omits changed source files."
+                + (f" Of the measured lines, only {100 * covered / total:.1f}% are covered." if low else ""),
                 "unmeasured": sorted(unmeasured), "notCovered": gaps, "minimum": minimum, "target": wanted}
     if not total:
         return {"percent": None, "action": "report", "why": "No changed line is measured by the report.", "minimum": minimum, "target": wanted}

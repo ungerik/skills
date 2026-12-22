@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from .util import Problem, git_out, markdown_headings, read_text, show_file
+from .util import Problem, git_out, inside, markdown_headings, read_text, show_file
 from .versions import PATTERN, STEPS, Version
 
 UNNUMBERED = "_PR_CHANGELOG.md"
@@ -56,14 +56,14 @@ def find(root, number=None, target=None):
         return result
     has_plain = UNNUMBERED not in inherited and os.path.isfile(plain)
     if number and os.path.isfile(path) and has_plain:
-        same = parse(read_text(path)) == parse(read_text(plain))
+        same = parse(read_text(inside(root, file_name(number)))) == parse(read_text(inside(root, UNNUMBERED)))
         result.update(file=file_name(number), state="both, identical" if same else "both, different")
     elif os.path.isfile(path):
         result.update(file=file_name(number), state="ready")
     elif number and has_plain:
         result.update(file=UNNUMBERED, state="rename needed")
     if result["file"]:
-        result["notes"] = parse(read_text(os.path.join(root, result["file"])))
+        result["notes"] = parse(read_text(inside(root, result["file"])))
     return result
 
 

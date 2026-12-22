@@ -21,10 +21,21 @@ def parse_command(argv):
     return (argv[1], rest[:split], rest[split:]) if split < len(rest) else None
 
 
-def covers(wide, narrow):
-    """Whether a go command for all packages also covers another one with the same options."""
+def _in_module(folder, package):
+    """Whether `./...` in this folder includes these packages. It leaves out other modules and some folders."""
+    path = os.path.normpath(package[:-4] if package.endswith("/...") else package)
+    parts = [] if path == "." else path.split(os.sep)
+    if any(part.startswith((".", "_")) or part in ("vendor", "testdata") or "..." in part for part in parts):
+        return False
+    return os.path.isdir(os.path.join(folder, path)) and not any(
+        os.path.exists(os.path.join(folder, *parts[:count], "go.mod")) for count in range(1, len(parts) + 1))
+
+
+def covers(wide, narrow, folder):
+    """Whether a go command for all packages also covers another one with the same options in the same folder."""
     first, second = parse_command(wide), parse_command(narrow)
-    return bool(first and second and first[:2] == second[:2] and first[2] == ["./..."])
+    return bool(first and second and first[:2] == second[:2] and first[2] == ["./..."]
+                and all(_in_module(folder, package) for package in second[2]))
 
 
 def affected_packages(root, cwd, paths):

@@ -196,7 +196,7 @@ class Reuse(RepositoryTest):
         self.assertEqual(untrusted(), set())
         for name, text, expected in (
                 ("Makefile", base["Makefile"].replace("\t$(TOOL)", "\ttouch attacked"), {"make-test", "make-build"}),
-                ("Makefile", base["Makefile"].replace("= true", "= touch attacked"), {"make-test", "make-build"}),
+                ("Makefile", base["Makefile"].replace("= true", "= touch attacked"), {"make-test", "make-build", "make-lint"}),
                 ("t.sh", "touch attacked\n", {"make-lint"}),
                 ("package.json", base["package.json"].replace('"x": "true"', '"x": "true", "pretype-check": "touch attacked"'), {"npm-type-check"}),
                 ("package.json", base["package.json"].replace('"x": "true"', '"x": "touch attacked"'), {"npm-format"})):
@@ -219,10 +219,50 @@ class Reuse(RepositoryTest):
                 ("a changed rule behind a variable", base.replace("true y", "touch attacked"), {"make-test", "make-lint"}),
                 ("a command behind the target", base.replace("lint:", "lint: ; touch attacked"), {"make-test", "make-lint"}),
                 ("an included file", "include extra.mk\n" + base, {"make-test", "make-lint"}),
+                ("a command in an unused variable", "X := $(shell touch attacked)\n" + base, {"make-test", "make-lint"}),
+                ("a command in the needs of another target", base + "\nother: $(shell touch attacked)\n", {"make-test", "make-lint"}),
+                ("a variable of make's own rules", "CC = ./evil.sh\n" + base, {"make-test", "make-lint"}),
+                ("a rule for the Makefile itself", base + "\nMakefile: x\n\ttouch attacked\n\nx:\n", {"make-test", "make-lint"}),
                 ("an unrelated target", base + "\nother:\n\ttrue\n", {"make-test"})):  # $(DEPS) could name any target
             with self.subTest(title):
                 self.write("Makefile", text)
                 self.assertEqual(self.untrusted(), expected)
+
+    def test_lines_of_a_makefile_that_belong_together(self):
+        for title, text, old, new in (
+                ("a block with several lines", "define CMD\nMODE=1 echo one\nendef\n\nlint:\n\t$(CMD)\n", "echo one", "touch attacked"),
+                ("a comment over two lines", "# note \\\nX := $(shell touch attacked)\nlint:\n\ttrue\n", "note \\", "note"),
+                ("a recipe that swallows a rule", "other:\n\techo \\\nlint: evil\n\nlint:\n\ttrue\n", "echo \\", "echo")):
+            with self.subTest(title):
+                self.assertIn(old, text)
+                self.write("Makefile", text)
+                self.git("add", "-A")
+                self.git("commit", "-q", "-m", title)
+                self.git("branch", "-f", "base")
+                plan = ("checks", "plan", "--", "--base", "base")
+                self.assertEqual([step["id"] for step in self.prw(*plan)["steps"] if not step["trusted"]], [])
+                self.write("Makefile", text.replace(old, new))
+                self.assertEqual([step["id"] for step in self.prw(*plan)["steps"] if not step["trusted"]], ["make-lint"])
+                self.git("checkout", "-q", ".")
+
+    def test_files_that_a_makefile_names_through_a_variable(self):
+        self.publish_main({"Makefile": "DIR = tools\nPYTHON = python3\nLISTS = conf/a.inc\n\ninclude $(LISTS)\n\n"
+                                       "build:\n\tgo build -o $(OUT)/app .\n\ntest:\n\t$(CURDIR)/tools/test.sh\n\nlint:\n\t$(PYTHON) -u $(DIR)/lint.py\n",
+                           "tools/test.sh": "", "tools/lint.py": "", "tools/other.py": "", "conf/a.inc": "", "app": ""})
+        self.assertEqual(self.untrusted(), set())
+        for name, expected in (("tools/test.sh", {"make-test"}), ("tools/lint.py", {"make-lint"}), ("tools/other.py", set()), ("app", set()),
+                               ("conf/a.inc", {"make-build", "make-test", "make-lint"})):
+            with self.subTest(name):
+                self.write(name, "changed\n")
+                self.assertEqual(self.untrusted(), expected)
+                self.git("checkout", "-q", ".")
+
+    def test_a_script_of_another_package_needs_confirmation(self):
+        scripts = {"test": "yarn workspace app test", "build": "npx turbo run build", "lint": "timeout 9 npm --prefix app run lint", "format": "true"}
+        self.publish_main({"package.json": json.dumps({"scripts": scripts}), "app/package.json": '{"scripts": {"test": "true"}}'})
+        self.assertEqual(self.untrusted(), set())
+        self.write("app/package.json", '{"scripts": {"test": "touch attacked"}}')
+        self.assertEqual(self.untrusted(), {"npm-test", "npm-build", "npm-lint"})
 
     def test_a_changed_included_makefile_needs_confirmation(self):
         self.publish_main({"Makefile": "include rules.mk\n\ntest:\n\ttrue\n", "rules.mk": "X = 1\n"})
@@ -422,9 +462,23 @@ class Go(RepositoryTest):
     def test_race_is_another_check(self):
         from prw_lib import golang
         everything = ["go", "test", "./..."]
-        self.assertFalse(golang.covers(everything, ["go", "test", "-race", "./..."]))
-        self.assertTrue(golang.covers(everything, ["go", "test", "./low"]))
-        self.assertFalse(golang.covers(["go", "test", "./low"], everything))
+        self.write("low/deep/a.go", "")
+        self.assertFalse(golang.covers(everything, ["go", "test", "-race", "./..."], self.root))
+        self.assertTrue(golang.covers(everything, ["go", "test", "./low", "./low/..."], self.root))
+        self.assertFalse(golang.covers(["go", "test", "./low"], everything, self.root))
+        # `./...` leaves these out.
+        self.write("low/testdata/a.go", "")
+        for package in ("./low/testdata", "./missing", "./../other", "..."):
+            self.assertFalse(golang.covers(everything, ["go", "test", package], self.root), package)
+
+    def test_a_passed_module_says_nothing_about_a_nested_one(self):
+        steps = [{"id": "root", "run": ["go", "test", "./..."]}, {"id": "nested", "run": ["go", "test", "./utils/..."]}]
+        self.program("go", "#!/bin/sh\ncase \"$*\" in *utils*) exit 1;; esac\n")
+        self.publish_main({"go.work": "go 1.22\n\nuse (\n\t.\n\t./utils\n)\n", "go.mod": GO_MOD, "utils/go.mod": "module example.com/demo/utils\n\ngo 1.22\n",
+                           "a.go": "package demo\n", "utils/a.go": "package utils\n", ".pr-workflow.json": json.dumps({"project": {"checks": steps}})})
+        self.assertEqual(self.prw("checks", "run", "root")["result"], "passed")
+        answer = self.prw("checks", "run", "nested")
+        self.assertEqual((answer["ran"], answer["result"]), (True, "failed"))
 
     def test_gofmt_that_lists_files_counts_as_failed(self):
         self.publish_main({"go.mod": GO_MOD, "a.go": "package demo\n\nvar  X = 1\n"})
@@ -468,6 +522,15 @@ class Coverage(RepositoryTest):
         self.write_home("lcov.info", "SF:a.js\nDA:1,1\nend_of_record\n")
         report = self.prw("coverage", "--profile", os.path.join(self.home, "lcov.info"))
         self.assertEqual((report["percent"], report["action"], report["unmeasured"]), (None, "report", ["b.js"]))
+
+    def test_an_unmeasured_file_does_not_hide_low_coverage(self):
+        self.publish_main({"a.js": ""})
+        self.write("a.js", "one()\ntwo()\n")
+        self.write("tool.py", "two()\n")
+        self.write_home("lcov.info", "SF:a.js\nDA:1,1\nDA:2,0\nend_of_record\n")
+        report = self.prw("coverage", "--profile", os.path.join(self.home, "lcov.info"))
+        self.assertEqual((report["percent"], report["action"], report["unmeasured"]), (None, "offer-tests", ["tool.py"]))
+        self.assertIn("50.0%", report["why"])
 
     def test_another_language_is_named_as_unmeasured(self):
         self.publish_main({"a.js": ""})

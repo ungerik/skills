@@ -145,6 +145,22 @@ class Release(RepositoryTest):
         self.assertIn("Only my change.", self.read("CHANGELOG.md"))
         self.assertNotIn("Markdown files", self.read("CHANGELOG.md"))
 
+    def test_a_link_never_leads_to_a_file_outside_the_repository(self):
+        self.publish_main({"a.txt": "1"})
+        self.write_home("private", "mine\n")
+        private = os.path.join(self.home, "private")
+        for name, call in (("_PR7_CHANGELOG.md", ("notes", "mark", "--pr", "7", "--bump", "minor")), ("_PR7_CHANGELOG.md", ("notes", "read", "--pr", "7")),
+                           (".pr-workflow.json", ("save", "--to", "repository", "language=de"))):
+            for goal in (private, ".git/config"):
+                with self.subTest(call=call, goal=goal):
+                    os.symlink(goal, os.path.join(self.root, name))
+                    result = self.run_prw(*call)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertNotIn("mine", result.stdout + result.stderr)
+                    os.unlink(os.path.join(self.root, name))
+        with open(private, encoding="utf-8") as file:
+            self.assertEqual(file.read(), "mine\n")
+
     def test_recover_manual_pr_after_release_commit(self):
         self.publish_main({"VERSION": "v1.2.3\n", "CHANGELOG.md": CHANGELOG})
         self.write("feature", "new")

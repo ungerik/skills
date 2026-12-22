@@ -44,6 +44,17 @@ class Situation(RepositoryTest):
         self.git("config", "diff.external", "true")
         self.assertEqual(len(self.prw("situation")["possibleSecrets"]), 2)
 
+    def test_a_removed_secret_file_is_found_whatever_its_name(self):
+        self.publish_main({"a.txt": "1\n"})
+        names = ["schl\u00fcssel/server.p12", 'a "b"/server.p12', "plain.p12"]
+        for name in names:
+            self.write(name, "x")
+        first = self.commit("add")[:7]
+        self.git("rm", "-q", *names)
+        self.commit("remove")
+        found = self.prw("situation")["possibleSecrets"]
+        self.assertEqual({(item["file"], item["commit"][:7]) for item in found}, {(name, first) for name in names})
+
     def test_a_secret_removed_by_a_later_commit_is_still_published(self):
         self.publish_main({"a.txt": "1\n"})
         invented = "ghp_" + "a1B2" * 10

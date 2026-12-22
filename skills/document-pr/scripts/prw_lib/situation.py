@@ -79,10 +79,13 @@ def _earlier_secrets(root, target, known):
     found, why = [], "A later commit removed it, but pushing this commit still publishes it."
     log = ("log", "--format=%x00%h", "--no-renames")
     commit = None
-    for row in re.split(r"[\0\n]", git(*log, "--name-only", "--diff-filter=d", f"{target}..HEAD", cwd=root).out.replace("\0", "\n\0commit ")):
-        if row.startswith("commit "):
-            commit = row[7:]
-        elif row and _secret_file(row) and (row, None) not in known:
+    # The names are separated by zero bytes, because Git otherwise changes names with special characters.
+    names = git("log", "--format=//%h", "--no-renames", "-z", "--name-only", "--diff-filter=d", f"{target}..HEAD", cwd=root).out
+    for row in names.split("\0"):
+        if row.startswith("//"):
+            commit, _, row = row[2:].partition("\n")
+        row = row.lstrip("\n")  # stands before the first name of a commit
+        if row and _secret_file(row) and (row, None) not in known:
             known.add((row, None))
             found.append({"file": row, "commit": commit, "why": "The file name is typical for secrets. " + why})
     text = git("-c", "core.quotePath=false", *log, "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",

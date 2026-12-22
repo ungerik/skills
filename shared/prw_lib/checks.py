@@ -1,4 +1,5 @@
 """Detect, plan and run the project's checks, and decide which earlier results still count."""
+import fnmatch
 import json
 import os
 import re
@@ -20,18 +21,23 @@ TARGETS = {  # names of Makefile targets and package.json scripts, by kind, best
 }
 # Programs that run tasks from a file of the repository, and the kind of that file.
 RUNNERS = {"make": "make", "gmake": "make", "npm": "node", "pnpm": "node", "yarn": "node", "bun": "node"}
+# These run scripts that no argument of the command names, often of several packages.
+RUNNERS.update({name: "node" for name in ("turbo", "nx", "lerna", "npm-run-all", "run-s", "run-p")})
+OTHER_PACKAGES = {"workspace", "workspaces", "recursive", "exec", "dlx"}
 MAKE_FILES = re.compile(r"(^|/)(GNU|gnu)?[Mm]akefile[^/]*$|\.(mk|mak|make)$")
-NODE_CONFIGURATION = re.compile(r"(^|/)(\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs|pnpm-workspace\.yaml|bunfig\.toml)$")
+NODE_CONFIGURATION = re.compile(r"(^|/)(\.npmrc|\.yarnrc(\.yml)?|\.pnpmfile\.cjs|pnpm-workspace\.yaml|bunfig\.toml|turbo\.json|nx\.json|lerna\.json)$")
 INSTRUCTIONS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "CONTRIBUTING.md")
 # Programs that run a script, or another command, that is one of their arguments.
-INTERPRETERS = re.compile(r"((ba|da|z|k|fi)?sh|python[\d.]*|node|deno|bun|npx|bunx|tsx|ts-node|ruby|perl|php|timeout|nice|xargs|source|\.)$")
+INTERPRETERS = re.compile(r"((ba|da|z|k|fi)?sh|python[\d.]*|node|deno|bun|npx|bunx|tsx|ts-node|ruby|perl|php|timeout|nice|xargs|source|\.|-?s?include)$")
 # Words before the program itself, such as in `if ! CI=1 ./check.sh`.
 BEFORE_PROGRAM = re.compile(r"(if|then|else|elif|do|while|until|!|exec|time|command|env|cross-env|sudo|nohup|[A-Za-z_]\w*=.*)$")
-# These variables change how make runs every recipe.
-ASSIGNMENT = re.compile(r"((?:(?:export|override)\s+)*)([\w.-]+)\s*[:+?!]{0,3}=(.*)")
-# The name of a variable or target that only make itself can work out.
-COMPUTED = re.compile(r"\$[({]\s*(\$|(eval|value|foreach)\b)")
-MAKE_SETTINGS = {"SHELL", ".SHELLFLAGS", "MAKEFLAGS", "GNUMAKEFLAGS", "MAKEFILES", "PATH", "BASH_ENV", "ENV"}
+ASSIGNMENT = re.compile(r"(?:(?:export|override)\s+)*[\w.-]+\s*[:+?!]{0,3}=")
+RULE = re.compile(r"([A-Za-z0-9_-][\w.-]*)\s*::?(?!=)([^=]*)$")
+INCLUDE = re.compile(r"\s*-?s?include\s(.*)")
+# With these, a line of a Makefile can belong to something else than the rule it seems to belong to.
+ENTANGLED = re.compile(r"\bdefine\b|\$[({]\s*eval\b|\\\n[^\t]|(^|\n)[^\t\n][^\n]*\\\n")
+# A variable in a path or a command. Its value is only known to make or the shell.
+VARIABLE = re.compile(r"\$(?:\{[^}]*\}|\$?\w+)")
 GOFMT = {"id": "gofmt", "kind": "format", "run": ["gofmt", "-w", "."], "check": ["gofmt", "-l", "."],
          "success": "empty-output", "inputs": ["**/*.go"], "writes": ["**/*.go"], "quick": True}
 
@@ -49,10 +55,10 @@ def normalize(step, source):
 # --- Detection ---
 
 def _make_recipes(text):
-    """The rules by target, and all other lines that could change what any rule does."""
+    """The rules by target, and all other lines. Make reads those for every target, and can run commands while doing so."""
     recipes, rest, target = {}, [], None
-    for line in text.splitlines():
-        match = re.match(r"([A-Za-z0-9_-][\w.-]*)\s*::?(?!=)([^=]*)$", line)
+    for line in text.split("\n"):
+        match = RULE.match(line)
         if match:
             target = match.group(1)
             # make joins several rules for the same target.
@@ -61,11 +67,13 @@ def _make_recipes(text):
             recipe["needs"] += needs.split()
             if command.strip():
                 recipe["lines"].append(command.strip())
+            if "$" in line:
+                rest.append(line)
         elif line.startswith("\t") and target:
             recipes[target]["lines"].append(line.strip().lstrip("@-+"))
         elif line.strip() and not line.startswith("#"):
             target = None
-            if not re.match(r"\.PHONY\s*:", line) and not (ASSIGNMENT.match(line) and not line.endswith("\\")):
+            if "$" in line or not re.match(r"\.PHONY\s*:", line):
                 rest.append(line)
     return recipes, rest
 
@@ -82,8 +90,8 @@ def _simple(command):
 
 
 def _closure(start, needs):
-    """`start` and everything it needs, directly or not."""
-    result, waiting = [], [start]
+    """The names in `start` and everything they need, directly or not."""
+    result, waiting = [], list(start)
     while waiting:
         name = waiting.pop(0)
         if name not in result:
@@ -92,12 +100,18 @@ def _closure(start, needs):
     return result
 
 
+def _plain_variable(match):
+    """`$(NAME)` without parentheses, or the task runner that it usually stands for."""
+    name = match.group(1)
+    return name.lower() if name.lower() in RUNNERS else "${" + name + "}"
+
+
 def _programs(lines, folder="."):
     """Every command in these lines as (folder, words), as far as it can be read without a shell."""
     result = []
     for line in lines:
         here = folder
-        line = re.sub(r"\$[({]MAKE[)}]", "make", line)
+        line = re.sub(r"\$[({](\w+)[)}]", _plain_variable, line)
         for part in re.split(r"[;&|\n()`]+", line):
             words = part.replace('"', " ").replace("'", " ").split()
             while words and BEFORE_PROGRAM.match(words[0]):
@@ -111,9 +125,11 @@ def _programs(lines, folder="."):
 
 def _tasks(argv):
     """The tasks that a command such as `make test` or `npm run test` names, or None if it does more than that."""
-    names = []
+    names, runner = [], os.path.basename(argv[0])
+    if RUNNERS[runner] == "node" and (runner not in ("npm", "pnpm", "yarn", "bun") or OTHER_PACKAGES & set(argv)):
+        return None
     for word in argv[1:]:
-        if word == "--" and RUNNERS[os.path.basename(argv[0])] == "node":
+        if word == "--" and RUNNERS[runner] == "node":
             break
         if re.fullmatch(r"-[jksB]\d*|--(silent|no-print-directory|if-present)", word):
             continue
@@ -130,28 +146,16 @@ def _calls(kind, lines, known):
             for name in _tasks(argv) or [] if name in known]
 
 
-def _make_variables(text, lines):
-    """The assignments of all variables that these lines use, directly or not, and of those that every recipe uses."""
-    assigned, always = {}, set()
-    for line in text.splitlines():
-        match = ASSIGNMENT.match(line)
-        if match:
-            assigned.setdefault(match.group(2), []).append(line)
-            if "export" in match.group(1) or match.group(2) in MAKE_SETTINGS:
-                always.add(match.group(2))
-
-    def used(content):
-        content = "\n".join(content)
-        if COMPUTED.search(content):
-            return list(assigned)
-        return [name for found in re.findall(r"\$(?:[({](?:call\s+)?([\w.-]+)|(\w))", content) for name in found if name in assigned]
-
-    names = {name for start in [*used(lines), *always] for name in _closure(start, lambda name: used(assigned[name]))}
-    return {name: assigned[name] for name in sorted(names)}
-
-
 def _from_make(text, targets=TARGETS):
+    text = text.replace("\r\n", "\n")
     (recipes, rest), found = _make_recipes(text), {}
+    included = [word for line in rest for match in [INCLUDE.match(line)] if match for word in match.group(1).split()]
+    others = [line for line in rest if not RULE.match(line) and not ASSIGNMENT.match(line)]
+    read = [line.split("=", 1)[-1] if not INCLUDE.match(line) else line for line in rest if not RULE.match(line)]
+    computed = any("$" in word for word in included)
+    # Before anything else, make updates the Makefile and the included files, if there are rules for them.
+    files = {*included, *(word for line in read if computed for word in line.split())}
+    always = [name for name in recipes if name in files or MAKE_FILES.search(name)]
 
     def needs(name):
         words = [*recipes[name]["needs"], *_calls("make", recipes[name]["lines"], recipes)]
@@ -162,16 +166,16 @@ def _from_make(text, targets=TARGETS):
         for name in names:
             if name in recipes:
                 recipe = recipes[name]
-                resolved = _simple(recipe["lines"][0]) if len(recipe["lines"]) == 1 and not recipe["needs"] and not rest else None
+                resolved = _simple(recipe["lines"][0]) if len(recipe["lines"]) == 1 and not recipe["needs"] and not others else None
                 # A changed target that this one needs changes what runs, too.
-                everything = {other: recipes[other] for other in _closure(name, needs)}
-                lines = [line for other in everything.values() for line in [*other["lines"], *other["needs"]]]
-                variables = _make_variables(text, lines)
-                values = [ASSIGNMENT.match(line).group(3) for group in variables.values() for line in group]
+                everything = {other: recipes[other] for other in _closure([name, *always], needs)}
+                programs = [(*item, True) for item in _programs([line for other in everything.values() for line in other["lines"]])]
+                programs += [(*item, False) for item in _programs(read)]
+                if computed:
+                    programs += [(folder, ["include", *words], False) for folder, words in _programs(read)]
                 found[kind] = {"id": f"make-{name}", "kind": kind, "run": ["make", name], "resolved": resolved,
-                               "programs": _programs([line for other in everything.values() for line in other["lines"]] + values),
-                               "includes": [line for line in rest if re.match(r"\s*-?s?include\b", line)],
-                               "definition": json.dumps([everything, variables, rest])}
+                               "programs": programs, "includes": bool(included),
+                               "definition": text if ENTANGLED.search(text) else json.dumps([everything, rest])}
                 break
     return found
 
@@ -195,10 +199,10 @@ def _from_package(root, folder, text, targets=TARGETS):
     for kind, names in targets.items():
         for name in names:
             if isinstance(scripts.get(name), str) and "no test specified" not in scripts[name]:
-                everything = {other: scripts[other] for other in _closure(name, needs)}
+                everything = {other: scripts[other] for other in _closure([name], needs)}
                 resolved = _simple(scripts[name]) if len(everything) == 1 else None
                 found[kind] = {"id": f"{manager}-{name}", "kind": kind, "run": [manager, "run", name], "cwd": folder, "resolved": resolved,
-                               "programs": _programs(everything.values(), folder), "definition": json.dumps(everything)}
+                               "programs": [(*item, True) for item in _programs(everything.values(), folder)], "definition": json.dumps(everything)}
                 break
     return found
 
@@ -381,8 +385,8 @@ def _wrapped(root, folder, argv):
                 tasks = _from_make(text, {target: [target] for target in wanted})
             else:
                 tasks = _from_package(root, folder, text, {target: [target] for target in targets})
-            return [(os.path.normpath(os.path.join(folder, inner)), words) if kind == "make" else (inner, words)
-                    for task in tasks.values() for inner, words in task["programs"]]
+            return [(os.path.normpath(os.path.join(folder, inner)) if kind == "make" else inner, words, ran)
+                    for task in tasks.values() for inner, words, ran in task["programs"]]
     return []
 
 
@@ -407,15 +411,40 @@ def _changed_task_file(root, kind, merge_base, changed, known=()):
     return None
 
 
-def _script_paths(folder, argv):
-    """Paths in a command that could be a script of the repository."""
-    words = argv if INTERPRETERS.match(os.path.basename(argv[0])) else argv[:2]
+def _changed_script(root, folder, argv, ran, changed):
+    """A file named in this command that this branch adds or changes, and that could be a script. `ran` is false for text that make only reads."""
+    program = os.path.basename(argv[0])
+    includes = program.endswith("include")
+    # A variable can stand for an interpreter, but these compile or test what follows.
+    unknown = argv[0].startswith("$") and argv[0] not in ("${CC}", "${CXX}", "${LD}", "${AR}", "${GO}")
+    words, paths = argv if INTERPRETERS.match(program) or unknown else argv[:2], []
     for index, word in enumerate(words):
         if index and words[index - 1] == "-m":  # python -m package.module
             module = word.replace(".", "/")
-            yield from (os.path.normpath(os.path.join(folder, module + end)) for end in (".py", "/__init__.py", "/__main__.py"))
+            paths += [module + end for end in (".py", "/__init__.py", "/__main__.py")]
         if not word.startswith(("/", "-")):
-            yield os.path.normpath(os.path.join(folder, word))
+            paths.append(word)
+    for path in paths:
+        path = os.path.join(folder, path)
+        known = VARIABLE.split(path)[-1]  # the end of a path that starts with a variable
+        if known != path:
+            known = "/" + os.path.basename(known) if ".." in known else known
+            found = next((name for name in changed if known.strip("/") and ("/" + name).endswith(known)), None)
+            if found:
+                return found
+            continue
+        path = os.path.normpath(path)
+        if includes and re.search(r"[*?[]", path):
+            found = next((name for name in changed if fnmatch.fnmatch(name, path)), None)
+            if found:
+                return found
+        full = os.path.join(root, path)
+        real = os.path.relpath(os.path.realpath(full), os.path.realpath(root))
+        # A program that Git ignores is not in the PR, but nothing shows where it comes from.
+        unverified = ran and not includes and os.path.isfile(full) and git_out("ls-files", "--error-unmatch", path, cwd=root) is None
+        if path in changed or real in changed or unverified:
+            return path
+    return None
 
 
 def _why_untrusted(root, step, merge_base, changed):
@@ -433,18 +462,17 @@ def _why_untrusted(root, step, merge_base, changed):
         if not any(item["definition"] == step["definition"] and item["run"][-1] == step["run"][-1] for item in earlier.values()):
             return f"This branch adds or changes this command in {source}."
         if own == "make" and step["includes"]:
-            path = _changed_task_file(root, own, merge_base, changed, (source,)) or next(
-                (path for path in changed if any(path in line for line in step["includes"])), None)
+            path = _changed_task_file(root, own, merge_base, changed, (source,))
             if path:
                 return f"This branch adds or changes {path}, which {source} can include."
 
-    waiting = [(step["cwd"], argv) for argv in (step["run"], step["check"]) if argv] + list(step.get("programs", []))
+    waiting = [(step["cwd"], argv, True) for argv in (step["run"], step["check"]) if argv] + list(step.get("programs", []))
     seen = []
     while waiting:
-        folder, argv = waiting.pop(0)
-        if (folder, argv) in seen:
+        folder, argv, ran = waiting.pop(0)
+        if (folder, argv, ran) in seen:
             continue
-        seen.append((folder, argv))
+        seen.append((folder, argv, ran))
         kind = RUNNERS.get(os.path.basename(argv[0]))
         # Tasks of the step's own file were compared above, with everything they call.
         if kind and kind == own and folder == step["cwd"] and _tasks(argv) is not None:
@@ -457,12 +485,11 @@ def _why_untrusted(root, step, merge_base, changed):
         if path:
             return f"This branch adds or changes {path}, which can define this command."
         if INTERPRETERS.match(os.path.basename(argv[0])):
-            waiting += _programs([word for word in argv[1:] if re.search(r"\s", word)], folder)  # sh -c "…"
-        for path in _script_paths(folder, argv):
-            real = os.path.relpath(os.path.realpath(os.path.join(root, path)), os.path.realpath(root))
-            if os.path.isfile(os.path.join(root, path)) and (
-                    path in changed or real in changed or git_out("ls-files", "--error-unmatch", path, cwd=root) is None):
-                return f"This branch adds or changes the script {path}."
+            waiting += [(*item, ran) for item in _programs([word for word in argv[1:] if re.search(r"\s", word)], folder)]  # sh -c "…"
+            waiting += [(folder, argv[index:], ran) for index, word in enumerate(argv) if index and os.path.basename(word) in RUNNERS]
+        path = _changed_script(root, folder, argv, ran, changed)
+        if path:
+            return f"This branch adds or changes the script {path}."
     return None
 
 
@@ -501,13 +528,13 @@ def _ordered(steps):
 
 # --- Reuse ---
 
-def _same_command(record, step):
+def _same_command(root, record, step):
     if os.path.normpath(record.get("cwd", ".")) != step["cwd"]:
         return False
     if record["command"] in (step["run"], step["check"], step.get("resolved")):
         return True
     # One failed package says nothing about the others.
-    return record["result"] == "passed" and golang.covers(record["command"], step["run"])
+    return record["result"] == "passed" and golang.covers(record["command"], step["run"], os.path.join(root, step["cwd"]))
 
 
 def _difference(record, state):
@@ -540,7 +567,7 @@ def decide(root, step, snapshot, stored, retest=False):
     if retest:
         return {"action": "run", "reason": "--retest ignores earlier results."}
     state = {**records.measure(root, step, snapshot), "success": step["success"]}
-    candidates = [record for record in stored if _same_command(record, step)]
+    candidates = [record for record in stored if _same_command(root, record, step)]
     if not candidates:
         return {"action": "check" if step["check"] else "run", "reason": "No earlier result."}
     reason = None
