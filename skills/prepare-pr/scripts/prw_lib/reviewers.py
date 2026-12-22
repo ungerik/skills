@@ -2,14 +2,13 @@
 import json
 import os
 import re
-import signal
 import subprocess
 import tempfile
 import threading
 
 from . import records
 from .skills import replaces_official_review
-from .util import Problem, _stop, default_branch, git, git_out, resolve, signal_group
+from .util import Problem, _stop, default_branch, end_group, git, git_out, resolve, start
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -50,7 +49,7 @@ def repository_configuration(root, pattern=CONFIGURATION):
     for folder, folders, files in os.walk(root):
         folders[:] = [name for name in folders if name != ".git"]
         links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
-        names += [os.path.relpath(os.path.join(folder, name), root) for name in files + links]
+        names += [os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/") for name in files + links]
     # Some file systems ignore case, and `.claude` can also be a link.
     return sorted({match.group() for name in names for match in [pattern.match(name)] if match})
 
@@ -95,19 +94,19 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
     """Run a program that prints one JSON message per line. `on_message` can return a reason to stop it."""
     errors = tempfile.TemporaryFile()  # reading errors from a file keeps a talkative program from blocking
     try:
-        process = subprocess.Popen(argv, cwd=cwd, env=env, start_new_session=True, stdin=subprocess.PIPE,
-                                   stdout=subprocess.PIPE, stderr=errors)
+        process = start(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE, stderr=errors)
     except OSError as error:
         return None, f"{argv[0]} cannot start: {error}", ""
     expired, reason = threading.Event(), None
 
     def expire():
         expired.set()
-        signal_group(process, signal.SIGTERM)
+        end_group(process)
 
-    # The loop below waits for output, so a program that ignores SIGTERM has to be stopped from here.
+    # The loop below waits for output, so a program that ignores the first signal has to be stopped from here.
     timer = threading.Timer(timeout, expire)
-    killer = threading.Timer(timeout + GRACE_SECONDS, signal_group, (process, signal.SIGKILL))
+    killer = threading.Timer(timeout + GRACE_SECONDS, end_group, (process, True))
     timer.start()
     killer.start()
     try:
@@ -123,19 +122,19 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
                 continue
             reason = on_message(message) if isinstance(message, dict) else None
             if reason:
-                signal_group(process, signal.SIGTERM)
+                end_group(process)
                 break
         process.stdout.close()
         try:
             code = process.wait(timeout=10)
         except subprocess.TimeoutExpired:
-            signal_group(process, signal.SIGKILL)
+            end_group(process, force=True)
             code = process.wait()
     finally:
         timer.cancel()
         killer.cancel()
         # Also after its end, because something it started could go on editing.
-        signal_group(process, signal.SIGKILL)
+        end_group(process, force=True)
         process.wait()
         errors.seek(0)
         said = errors.read().decode("utf-8", "replace").strip()[-500:]
@@ -234,7 +233,7 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False)
         reason, code = None, None
         try:
             with open(errors, "wb") as log:
-                process = subprocess.Popen(argv, cwd=root, env=env, start_new_session=True, stdin=subprocess.PIPE, stdout=log, stderr=log)
+                process = start(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=log, stderr=log)
                 try:
                     process.communicate(prompt.encode(), timeout=timeout_minutes * 60)
                 except subprocess.TimeoutExpired:
@@ -244,7 +243,7 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False)
                     _stop(process)
                     raise
                 # Also after its end, because something it started could go on editing.
-                signal_group(process, signal.SIGKILL)
+                end_group(process, force=True)
                 code = process.returncode
         except OSError as error:
             reason = f"codex cannot start: {error}"

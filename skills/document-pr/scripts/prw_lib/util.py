@@ -8,6 +8,7 @@ import signal
 import subprocess
 import tempfile
 
+WINDOWS = os.name == "nt"
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
@@ -47,8 +48,8 @@ class Result:
 def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     """Run a command without a shell. A timeout stops only the process group started here."""
     try:
-        process = subprocess.Popen(
-            argv, cwd=cwd, env=env, start_new_session=True,
+        process = start(
+            argv, cwd=cwd, env=env,
             stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except (FileNotFoundError, NotADirectoryError, PermissionError, OSError) as error:
@@ -63,15 +64,30 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     except BaseException:
         _stop(process)
         raise
+    if WINDOWS and not timed_out:
+        process.job.release()
     return Result(process.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), timed_out)
 
 
-def signal_group(process, sign):
-    """Signal a program and everything it started. macOS refuses this if the program has just ended by itself."""
+def start(argv, **options):
+    """Start a program so that `end_group` reaches everything it starts."""
+    process = subprocess.Popen(argv, start_new_session=True, **options)
+    if WINDOWS:
+        from .windows import Job
+        process.job = Job(process)
+    return process
+
+
+def end_group(process, force=False):
+    """End a program and everything it started. Without `force`, they can still clean up, or ignore it. Windows only knows force."""
+    if WINDOWS:
+        process.job.end()
+        process.kill()  # if it could not be put into the job
+        return
     try:
-        os.killpg(process.pid, sign)
+        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
-        pass
+        pass  # macOS refuses this if the program has just ended by itself
 
 
 def _stop(process):
@@ -79,12 +95,12 @@ def _stop(process):
     try:
         return _stop_politely(process)
     finally:
-        signal_group(process, signal.SIGKILL)
+        end_group(process, force=True)
 
 
 def _stop_politely(process):
-    for sign in (signal.SIGTERM, signal.SIGKILL):
-        signal_group(process, sign)
+    for force in (False, True):
+        end_group(process, force)
         try:
             return process.communicate(timeout=5)
         except subprocess.TimeoutExpired:
