@@ -1,4 +1,5 @@
 """Processes, Git access, and small text helpers used by all modules."""
+import contextvars
 import difflib
 import functools
 import json
@@ -32,6 +33,19 @@ class OutOfTime(Problem):
     """A program took longer than it was allowed to."""
 
 
+_deadline = contextvars.ContextVar("deadline", default=None)
+
+
+@contextmanager
+def time_limit(deadline):
+    """All programs that `run` starts in this block end at `deadline`, as `time.monotonic()` counts, and none starts after it."""
+    before = _deadline.set(deadline)
+    try:
+        yield
+    finally:
+        _deadline.reset(before)
+
+
 def load_data(name):
     with open(os.path.join(DATA, name), encoding="utf-8") as file:
         return json.load(file)
@@ -62,6 +76,10 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None, alone=False):
 
     With `alone`, nothing it started goes on after it. Without, that can, such as the maintenance of Git in the background.
     """
+    if _deadline.get() is not None:
+        timeout = min(timeout, _deadline.get() - time.monotonic())
+        if timeout <= 0:
+            raise OutOfTime(f"No time was left for {os.path.basename(argv[0])}.")
     data = stdin.encode() if stdin is not None else None
     try:
         process = start(
@@ -180,7 +198,7 @@ def git(*args, cwd=None, check=True, timeout=120, stdin=None, env=None):
     result = run([program, *args], cwd=cwd, timeout=timeout, stdin=stdin, env=env) if program else None
     if not result or result.missing:
         raise Problem("git is not installed.")
-    if check and result.timed_out:
+    if result.timed_out and (check or _deadline.get() is not None):
         raise OutOfTime(f"git {args[0]} did not finish in time.")
     if check and not result.ok:
         raise Problem(f"git {' '.join(args[:3])} failed: {result.err.strip() or result.out.strip()}")
@@ -231,7 +249,8 @@ def temporary_worktree(root, commit, checkout=True):
             git("worktree", "add", "--detach", *([] if checkout else ["--no-checkout"]), path, commit, cwd=root)
             yield path
         finally:
-            git("worktree", "remove", "--force", path, cwd=root, check=False)
+            with time_limit(None):
+                git("worktree", "remove", "--force", path, cwd=root, check=False)
 
 
 def belongs_to(root, path):
@@ -248,18 +267,23 @@ def belongs_to(root, path):
 
 
 def without_programs_of(root, env):
-    """The environment without folders of the repository in PATH, where a PR could put its own version of a program."""
-    folders = [folder for folder in env.get("PATH", "").split(os.pathsep) if os.path.isabs(folder) and not belongs_to(root, folder)]
+    """The environment without folders in PATH that belong to the repository, where a PR could put its own version of a program.
+
+    One with a link to a `git` of the repository is left out too, because most programs start git.
+    """
+    git_name = "git.exe" if WINDOWS else "git"
+    folders = [folder for folder in env.get("PATH", "").split(os.pathsep)
+               if os.path.isabs(folder) and not belongs_to(root, folder) and not belongs_to(root, os.path.join(folder, git_name))]
     return {**env, "PATH": os.pathsep.join(folders)}
 
 
 def find_program(name, path, root=None):
-    """The full path of a program in a folder of PATH, or None. One of the repository does not count, also if it is only linked.
+    """The full path of a program in a folder of PATH, or None. The repository can contain neither the program nor a link to it.
 
     For a plain name, Windows would look in the current folder first.
     """
     name += ".exe" if WINDOWS else ""
-    paths = (os.path.join(folder, name) for folder in path.split(os.pathsep) if os.path.isabs(folder))
+    paths = (os.path.join(folder, name) for folder in path.split(os.pathsep) if os.path.isabs(folder) and not (root and belongs_to(root, folder)))
     return next((path for path in paths if os.path.isfile(path) and os.access(path, os.X_OK) and not (root and belongs_to(root, path))), None)
 
 
@@ -277,7 +301,7 @@ def without_repository(env):
 
 
 @contextmanager
-def temporary_clone(root, commit, branch, timeout=120):
+def temporary_clone(root, commit, branch):
     """A separate copy of the repository with this commit as its branch, for a program that needs a branch.
 
     Nothing that happens in the repository changes it. A worktree of the branch would, and while it exists, Git would not let
@@ -296,7 +320,7 @@ def temporary_clone(root, commit, branch, timeout=120):
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         path = os.path.join(os.path.realpath(folder), "copy")
         git("clone", "--quiet", "--shared", "--no-checkout", "--no-tags", "--origin", "origin", "-c", f"core.hooksPath={os.devnull}", root, path,
-            cwd=folder, env=env, timeout=timeout)
+            cwd=folder, env=env)
         copied = f"--git-dir={os.path.join(path, '.git')}"
         git(copied, "remote", "remove", "origin", cwd=path, env=env)
         settings["core.excludesFile"] = os.path.join(path, ".git", "excludes")
@@ -309,7 +333,7 @@ def temporary_clone(root, commit, branch, timeout=120):
         for key, value in settings.items():
             if value is not None:
                 git(copied, "config", key, value, cwd=path, env=env)
-        git("checkout", "--quiet", "--no-track", "-B", branch, commit, cwd=path, env=env, timeout=timeout)
+        git("checkout", "--quiet", "--no-track", "-B", branch, commit, cwd=path, env=env)
         yield path
 
 

@@ -615,7 +615,8 @@ class Services(RepositoryTest):
                                     ([{**COMPLETE, "unverifiedFindings": "1"}], 0, "how many findings"),
                                     ([{"type": "finding"}, {**COMPLETE, "findings": 1}], 0, "0 of 1"),
                                     ([{**FINDING, "comment": ["x"]}, {**COMPLETE, "findings": 1}], 0, "0 of 1"),
-                                    ([{"type": "unverified_finding", "fileName": "a.txt"}, COMPLETE], 0, "1 finding of CodeRabbit could not be read")):
+                                    ([{"type": "unverified_finding", "fileName": "a.txt"}, COMPLETE], 0, "1 message of CodeRabbit could not be read"),
+                                    ('{"type": "unverified_finding", "comm\n' + json.dumps(COMPLETE), 0, "1 message of CodeRabbit could not be read")):
             with self.subTest(words):
                 self.service("coderabbit", output, code=code)
                 answer = self.prw("review", "coderabbit")
@@ -844,6 +845,20 @@ exec {shlex.quote(shutil.which("git"))} "$@"
                 self.assertNotIn("clone", called)
                 os.remove(log)
 
+    def test_a_slow_git_ends_with_the_review_time(self):
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        for name, command in (("coderabbit", "worktree"), ("greptile", "check-ignore"), ("coderabbit", "merge-base"), ("greptile", "diff")):
+            self.program("git", f"""#!/bin/sh
+case "$1 $2" in {command}*remove) ;; {command}*) sleep 25;; esac
+exec {shlex.quote(shutil.which("git"))} "$@"
+""")
+            with self.subTest(name, command=command):
+                started = time.monotonic()
+                self.assertIn("No review time", self.directly(name, 0.05)["reason"])
+                self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual([call for call in self.calls("coderabbit") + self.calls("greptile") if call["arguments"][0] == "review"], [])
+
     def test_time_counts_from_the_start_of_the_call(self):
         self.service("coderabbit", [COMPLETE])
         self.service("greptile", self.review())
@@ -853,7 +868,7 @@ exec {shlex.quote(shutil.which("git"))} "$@"
 """)
         for name in ("coderabbit", "greptile"):
             with self.subTest(name):
-                self.assertIn("No review time", self.prw_error("review", name, "--remaining", "2"))
+                self.assertRegex(self.prw_error("review", name, "--remaining", "2"), "did not finish in time|No review time")
                 self.assertEqual(self.calls(name), [])
 
     def test_no_review_starts_if_the_settings_of_the_target_cannot_be_read(self):
@@ -939,12 +954,16 @@ exec {shlex.quote(shutil.which("git"))} "$@"
         # It could also bring a git that hides what a service would get.
         self.write("tools/git", "#!/bin/sh\necho started >> " + os.path.join(self.temporary, "replaced") + "\n", executable=True)
         self.commit()
+        # Or a link to another program, which then starts one of the PR.
+        os.mkdir(os.path.join(self.root, "links"))
+        os.symlink(shutil.which("env"), os.path.join(self.root, "links", "git"))
+        self.commit()
         # A link in another folder can lead into the repository, for example after `npm link`.
         linked = os.path.join(self.temporary, "linked")
         os.mkdir(linked)
-        for name in ("coderabbit", "greptile"):
+        for name in ("coderabbit", "greptile", "git"):  # the services start git too
             os.symlink(os.path.join(self.root, "tools", name), os.path.join(linked, name))
-        folders = ["tools", os.path.join(self.root, "tools"), linked]
+        folders = ["tools", os.path.join(self.root, "tools"), os.path.join(self.root, "links"), linked]
         capitals = os.path.join(os.path.dirname(self.root), os.path.basename(self.root).upper(), "tools")
         if os.path.exists(capitals):  # where capitals make no difference, one folder has several names
             folders.append(capitals)

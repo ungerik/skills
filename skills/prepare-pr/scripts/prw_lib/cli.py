@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
-from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, write_atomic
+from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, write_atomic
 
 SKILLS = ("prepare-pr", "document-pr", "merge-pr")
 
@@ -333,9 +333,10 @@ def cmd_review(options):
         if not options.candidate:
             raise Problem(f"{options.kind} needs --candidate, so that nothing else is sent than what was looked at.")
     if options.candidate:
-        scheduling.candidate(root, target, options.candidate)
-        if situation.status(root):
-            raise Problem("The candidate changed before review. Stop readers and check the working tree.")
+        with time_limit(None if options.remaining is None else options.started + options.remaining):
+            scheduling.candidate(root, target, options.candidate)
+            if situation.status(root):
+                raise Problem("The candidate changed before review. Stop readers and check the working tree.")
     answer = _run_review(options, loaded)
     if options.candidate:
         try:
