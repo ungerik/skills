@@ -597,7 +597,9 @@ class Services(RepositoryTest):
                      "Authorization: Basic KEY", '"Bearer " + "KEY"', "login --NAME \\\n  KEY", "set_NAME('-KEY')", "set('NAME', '+KEY')", '"NAME",KEY', "Authorization: Bearer -KEY", "NAME+='KEY'",
                      "NAME: str = 'KEY'", 'var NAME string = "KEY"', "const NAME: &'static str = \"KEY\"", 'char NAME[] = "KEY"', 'NAME <- "KEY"', '{"name": "NAME", "value": "KEY"}', "- name: NAME\n  value: KEY",
                      "secrets_manager_of_the_production_database_admin_NAME=KEY", "NAME='(KEY'", "NAME = b'KEY'", 'char NAME[64] = "KEY"',
-                     'NAME_passphrase = "KEY is three words"', 'NAME_passphrase = "7 words of a long one"'):
+                     # A value ends with the quote it starts with.
+                     '{"NAME": "ab1\'KEY"}', '{"NAME": "KEY\'words"}', "NAME = 'ab1\"KEY`words'", '{"NAME": "ab1\\"KEY\\"words"}', '{\\"NAME\\": \\"ab1\'KEY\\"}',
+                     'NAME_passphrase = "KEY is three words"', 'NAME_passphrase = "it\'s KEY and more words"', 'NAME_passphrase = "7 words of a long one"'):
             for name in ("api_key", "PASSWORD", "clientSecret", "access-token"):
                 with self.subTest(text, name=name):
                     changed = text.replace("NAME", name).replace("KEY", "aB3x" * 6)

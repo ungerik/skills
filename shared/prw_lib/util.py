@@ -459,6 +459,17 @@ _NAMED_VALUE = re.compile(
     r"""(\\?["'`])?((?:[\s"'`\\\]:=>|,(]|-(?=[\s"'`])|\+(?=[\s"'`=\\])|(?<=bearer)\+|(?<=basic)\+|<-(?=[\s"'`])|(?<![\w-])value(?![\w-])|(?<!\w)[a-z@$]{1,2}(?=["'])){0,100})""")
 
 
+def _value_pattern(between, spaces=False):
+    """What a value consists of, after this text in front of it. If it starts with a quote, only the same one ends it, unless that is escaped."""
+    space = "\\n" if spaces else "\\s"
+    quote = re.search("(\\\\?)([\"'`])[^\"'`]*$", between)
+    if not quote:
+        return re.compile(f"[^{space}\"'`]*")
+    if quote[1]:  # the quotes are in a text of their own, and escaped there
+        return re.compile(rf"(?:(?!\\?{quote[2]})[^{space}])*")
+    return re.compile(rf"(?:\\[^{space}]|[^{space}\\{quote[2]}])*")
+
+
 def _named_secrets(text):
     """Start and end of each long value with letters and digits after the name of a secret. Prefers a false alarm to a leak.
 
@@ -467,8 +478,9 @@ def _named_secrets(text):
     name = _NAMED_VALUE.search(text)
     while name:
         position, (closing, between) = name.end(), name.groups()
-        found = re.match(r"""[^\s"'`]*""", text[position:position + 200])[0]
-        value, quoted = found, closing and not between or re.search("[\"'`][^+]*$", between)
+        quoted = closing and not between or re.search("[\"'`][^+]*$", between)
+        pattern = _value_pattern((closing or "") + between if quoted else "", quoted and "passphrase" in name[0].lower())
+        value = found = pattern.match(text[position:position + 200])[0]
         if not quoted and not re.fullmatch(r"(?:[ \t]|\\\r?\n)+", between):  # neither quoted nor like `Bearer <value>`
             value = max(re.match(r"[^()\[\]{},;<>]*", found)[0].split("."), key=len)  # perhaps an attribute
             called = re.match(r"[^()\[\]{},;<>]*[(\[]", found)
@@ -476,10 +488,8 @@ def _named_secrets(text):
             listed = re.search("[,(]", between) and not (closing and re.match(r"[\]\s]*,", between))  # in a list or a call. A quoted name can be one of CSV
             if called or alone or listed:
                 value = ""
-        elif quoted and "passphrase" in name[0].lower():
-            value = found = re.match("[^\n\"'`]*", text[position:position + 200])[0]  # with its spaces
         if len(value) >= 20 and found[0] not in "$<{%" and re.search("[0-9]", value) and re.search("[A-Za-z]", value):
-            start, position = position, re.compile("[^\n\"'`]*" if " " in found else "[^\\s\"'`]*").match(text, position).end()
+            start, position = position, pattern.match(text, position).end()
             yield start, position
         name = _NAMED_VALUE.search(text, position)
 
