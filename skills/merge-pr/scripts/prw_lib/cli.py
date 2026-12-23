@@ -320,27 +320,16 @@ def cmd_schedule(options):
 
 
 def cmd_review(options):
-    parsed, loaded = _context(options)
-    if parsed["mode"] != "run":
-        raise Problem(f"With --{parsed['mode']}, no reviewer runs.")
-    if options.skill == "merge-pr" and options.kind != "adversarial":
-        raise Problem(f"{options.kind} cannot be limited to the merge patch. Report it as unavailable.")
-    root, target = loaded["root"] or repo_root(), loaded["target"]
-    if options.kind in scheduling.SERVICES:
-        # They send the code to other companies, and can cost money, so a wrong call must not start them.
-        if not scheduling.effective_reviews(loaded["values"], parsed)[options.kind]["enabled"]:
-            raise Problem(f"{options.kind} is turned off for this call. --{options.kind} turns it on.")
-        if not options.candidate:
-            raise Problem(f"{options.kind} needs --candidate, so that nothing else is sent than what was looked at.")
-    if options.candidate:
-        with time_limit(None if options.remaining is None else options.started + options.remaining):
-            scheduling.candidate(root, target, options.candidate)
-            if situation.status(root):
-                raise Problem("The candidate changed before review. Stop readers and check the working tree.")
+    if options.remaining is not None and options.remaining <= 0:
+        raise Problem("No review time remains.")
+    with time_limit(None if options.remaining is None else options.started + options.remaining):
+        loaded = _review_context(options)
+    root, target = loaded["root"], loaded["target"]
     answer = _run_review(options, loaded)
     if options.candidate:
         try:
-            scheduling.candidate(root, target, options.candidate)
+            with time_limit(time.monotonic() + reviewers.VERIFY_SECONDS):
+                scheduling.candidate(root, target, options.candidate)
         except Problem as error:
             if options.kind not in scheduling.SERVICES:
                 raise
@@ -349,11 +338,31 @@ def cmd_review(options):
     return answer
 
 
-def _run_review(options, loaded):
-    root, reviews = loaded["root"] or repo_root(), loaded["values"]["reviews"]
-    target = loaded["target"]
-    if not target or not resolve(root, target):
+def _review_context(options):
+    """The settings, if this review may start."""
+    parsed, loaded = _context(options)
+    if parsed["mode"] != "run":
+        raise Problem(f"With --{parsed['mode']}, no reviewer runs.")
+    if options.skill == "merge-pr" and options.kind != "adversarial":
+        raise Problem(f"{options.kind} cannot be limited to the merge patch. Report it as unavailable.")
+    root = loaded["root"] = loaded["root"] or repo_root()
+    if options.kind in scheduling.SERVICES:
+        # They send the code to other companies, and can cost money, so a wrong call must not start them.
+        if not scheduling.effective_reviews(loaded["values"], parsed)[options.kind]["enabled"]:
+            raise Problem(f"{options.kind} is turned off for this call. --{options.kind} turns it on.")
+        if not options.candidate:
+            raise Problem(f"{options.kind} needs --candidate, so that nothing else is sent than what was looked at.")
+    if options.candidate:
+        scheduling.candidate(root, loaded["target"], options.candidate)
+        if situation.status(root):
+            raise Problem("The candidate changed before review. Stop readers and check the working tree.")
+    if not loaded["target"] or not resolve(root, loaded["target"]):
         raise Problem("The target branch is not known. Use --base.")
+    return loaded
+
+
+def _run_review(options, loaded):
+    root, target, reviews = loaded["root"], loaded["target"], loaded["values"]["reviews"]
 
     def timeout(rules):
         """The minutes that are left. What this call did before the review counts too."""

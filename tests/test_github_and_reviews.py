@@ -838,7 +838,7 @@ exec {shlex.quote(shutil.which("git"))} "$@"
 """)
         for name in ("coderabbit", "greptile"):
             with self.subTest(name):
-                self.assertIn("No review time", self.directly(name, 0.05)["reason"])
+                self.assertIn("prepared in time", self.directly(name, 0.05)["reason"])
                 with open(log, encoding="utf-8") as file:
                     called = file.read().split()
                 self.assertLess(called.count("cat-file"), 8)
@@ -855,9 +855,32 @@ exec {shlex.quote(shutil.which("git"))} "$@"
 """)
             with self.subTest(name, command=command):
                 started = time.monotonic()
-                self.assertIn("No review time", self.directly(name, 0.05)["reason"])
+                self.assertIn("prepared in time", self.directly(name, 0.05)["reason"])
                 self.assertLess(time.monotonic() - started, 20)
         self.assertEqual([call for call in self.calls("coderabbit") + self.calls("greptile") if call["arguments"][0] == "review"], [])
+
+    def test_a_review_is_kept_if_the_repository_cannot_be_read_afterwards(self):
+        broken = os.path.join(self.temporary, "broken")
+        self.program("git", f"""#!/bin/sh
+[ -e {shlex.quote(broken)} ] && [ "$1" = ls-files ] && exit 128
+exec {shlex.quote(shutil.which("git"))} "$@"
+""")
+        for name, output in (("coderabbit", [FINDING, {**COMPLETE, "findings": 1}]), ("greptile", self.review())):
+            with self.subTest(name):
+                self.service(name, output, action=f'open({broken!r}, "w").close()')
+                answer = self.prw("review", name)
+                self.assertEqual((answer["ran"], len(answer["result"]), answer["usable"]), (True, 1, False))
+                self.assertIn("cannot be checked", answer["problem"])
+                os.remove(broken)
+
+    def test_loading_the_settings_ends_with_the_review_time(self):
+        self.program("git", f"""#!/bin/sh
+case "$1" in show) sleep 25;; esac
+exec {shlex.quote(shutil.which("git"))} "$@"
+""")
+        started = time.monotonic()
+        self.assertIn("time", self.prw_error("review", "greptile", "--remaining", "3"))
+        self.assertLess(time.monotonic() - started, 20)
 
     def test_time_counts_from_the_start_of_the_call(self):
         self.service("coderabbit", [COMPLETE])
@@ -868,7 +891,7 @@ exec {shlex.quote(shutil.which("git"))} "$@"
 """)
         for name in ("coderabbit", "greptile"):
             with self.subTest(name):
-                self.assertRegex(self.prw_error("review", name, "--remaining", "2"), "did not finish in time|No review time")
+                self.assertRegex(self.prw_error("review", name, "--remaining", "2"), "in time|No time|No review time")
                 self.assertEqual(self.calls(name), [])
 
     def test_no_review_starts_if_the_settings_of_the_target_cannot_be_read(self):

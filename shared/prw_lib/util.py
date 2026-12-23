@@ -101,7 +101,7 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None, alone=False):
     finally:
         if alone:
             end_group(process, force=True)
-    if WINDOWS and not timed_out and not alone:
+    if WINDOWS and not timed_out:
         process.job.release()
     return Result(process.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), timed_out)
 
@@ -320,7 +320,7 @@ def temporary_clone(root, commit, branch):
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         path = os.path.join(os.path.realpath(folder), "copy")
         git("clone", "--quiet", "--shared", "--no-checkout", "--no-tags", "--origin", "origin", "-c", f"core.hooksPath={os.devnull}", root, path,
-            cwd=folder, env=env)
+            cwd=folder, env=env, timeout=3600)  # large repositories take long, and `time_limit` ends it before
         copied = f"--git-dir={os.path.join(path, '.git')}"
         git(copied, "remote", "remove", "origin", cwd=path, env=env)
         settings["core.excludesFile"] = os.path.join(path, ".git", "excludes")
@@ -333,7 +333,7 @@ def temporary_clone(root, commit, branch):
         for key, value in settings.items():
             if value is not None:
                 git(copied, "config", key, value, cwd=path, env=env)
-        git("checkout", "--quiet", "--no-track", "-B", branch, commit, cwd=path, env=env)
+        git("checkout", "--quiet", "--no-track", "-B", branch, commit, cwd=path, env=env, timeout=3600)
         yield path
 
 

@@ -24,6 +24,7 @@ CLAUDE_VARIABLES = re.compile(r"^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_
 CODEX_VARIABLES = re.compile(r"^(OPENAI_(API_KEY|BASE_URL|ORGANIZATION|PROJECT)|CODEX_(API_KEY|ACCESS_TOKEN|THREAD_ID|SESSION_ID|SANDBOX.*))$")
 ANTIGRAVITY_VARIABLES = re.compile(r"^ANTIGRAVITY_")
 GRACE_SECONDS = 5
+VERIFY_SECONDS = 60  # to look at the repository after a review, even if that used all of its time
 CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
 # Antigravity runs these files of a repository without asking, and has no option to leave them out.
 # `.gemini/config.json` can set environment variables, and name another folder with such files.
@@ -315,9 +316,6 @@ def _state_of(root, commit):
     return before
 
 
-NO_TIME = "No review time was left when everything was prepared, so nothing was sent."
-
-
 def _secret_reason(root, start, commit, service, approved):
     """Why the changes are not sent, or None. A service can get all of a changed file, so its old and new version are searched.
 
@@ -357,6 +355,15 @@ def _service_answer(name, reason, incomplete, findings, changed, problem, **more
         reason, incomplete = None, reason
     return hide({"reviewer": name, "ran": not reason, "reason": reason, "incomplete": incomplete, "changedFiles": changed, "problem": problem,
                  "usable": not reason and not problem, "result": None if reason else findings, **more})
+
+
+def _judge_service(root, before):
+    """What changed during the review. It can have cost something, so its answer is not lost if that cannot be found out."""
+    try:
+        with time_limit(time.monotonic() + VERIFY_SECONDS):
+            return _judge_changes(before, _state(root), False)
+    except (Problem, OSError) as error:
+        return [], f"The repository cannot be checked after the review. Its result must not be used without looking at the changes. {error}"
 
 
 def _coderabbit_allowance(root, env):
@@ -407,14 +414,15 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
         with time_limit(time.monotonic() + timeout_minutes * 60):
             before = _state_of(root, commit)
             start = _branch_start(root, target, before["head"])
+            edited = git_out("diff", "--name-only", start, before["head"], "--", *CODERABBIT_FILES, cwd=root)
             reason = _secret_reason(root, start, before["head"], "CodeRabbit", secrets_approved) or _coderabbit_allowance(root, env)
             if not reason:
                 # An empty folder is enough: CodeRabbit takes the changes and its settings from the commit. So it cannot send a local file.
                 with temporary_worktree(root, before["head"], checkout=False) as folder:
                     result = run_outside(["coderabbit", "review", "--agent", "--committed", "--fresh", "--base-commit", start], root,
                                          cwd=folder, env=env, timeout=timeout_minutes * 60)
-    except OutOfTime:
-        return _service_answer("CodeRabbit", NO_TIME, None, [], [], None)
+    except OutOfTime as error:
+        return _service_answer("CodeRabbit", f"The review was not prepared in time, so nothing was sent. {error}", None, [], [], None)
     if not reason:
         last, unreadable = {}, 0
         for message in json_messages(result.out):
@@ -447,8 +455,7 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
                 incomplete = f"CodeRabbit did not review everything ({missed} files left out): {last.get('message')}"
             elif last.get("excludedBinaryFiles"):
                 incomplete = f"CodeRabbit did not review these binary files: {last['excludedBinaryFiles']}"
-    changed, problem = _judge_changes(before, _state(root), False)
-    edited = git_out("diff", "--name-only", start, "HEAD", "--", *CODERABBIT_FILES, cwd=root)
+    changed, problem = _judge_service(root, before)
     return _service_answer("CodeRabbit", reason, incomplete, findings, changed, problem, removedVariables=removed,
                            **({"changedConfiguration": edited.splitlines()} if edited else {}))
 
@@ -487,8 +494,8 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
                     return _service_answer("Greptile", f"Greptile would send files that git ignores here: {', '.join(more)}", None, [], [], None)
                 result = run_outside(["greptile", "review", "--json", "--target-branch", start, *(["--tier", tier.upper()] if tier != "account" else [])], root,
                                      cwd=folder, env=env, timeout=timeout_minutes * 60)
-    except OutOfTime:
-        return _service_answer("Greptile", NO_TIME, None, [], [], None)
+    except OutOfTime as error:
+        return _service_answer("Greptile", f"The review was not prepared in time, so nothing was sent. {error}", None, [], [], None)
     try:
         review = json.loads(result.out)
     except ValueError:
@@ -511,7 +518,7 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
     left_out = [line for line in warnings if "possibly sensitive" in line or "not included in the review" in line]
     if ignored:
         left_out.append(f"files that git ignores: {', '.join(ignored)}")
-    changed, problem = _judge_changes(before, _state(root), False)
+    changed, problem = _judge_service(root, before)
     return _service_answer("Greptile", reason, "; ".join(left_out) or None, findings, changed, problem, removedVariables=removed,
                            summary=content.get("body") if not reason else None, tier=review.get("tier"),
                            credits=review.get("billableCredits"), warnings=warnings)
