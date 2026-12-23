@@ -57,6 +57,19 @@ class Windows(RepositoryTest):
         time.sleep(2)
         return os.path.exists(os.path.join(self.root, "late.md"))
 
+    def test_a_program_is_only_found_in_path(self):
+        # Windows looks for a plain name in the current folder first, which a PR can fill.
+        for folder, answer in ((self.root, "from the PR"), (os.path.join(self.temporary, "installed"), "installed")):
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, "coderabbit.exe")
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(f"#!/bin/sh\necho {answer}\n")
+            os.chmod(path, 0o755)
+        code = "found = util.run_outside(['coderabbit'], os.getcwd(), None, {'PATH': sys.argv[3]}, 60); print(json.dumps([found.out, found.missing]))"
+        for path, answer in ((".:" + folder, ["installed\n", False]), (".:/nowhere", ["", True])):
+            with self.subTest(path):
+                self.assertEqual(self.simulate(code, path), answer)
+
     def test_the_limits_have_the_form_that_windows_expects(self):
         if ctypes.sizeof(ctypes.c_void_p) == 8:
             limits = windows.Limits

@@ -79,6 +79,7 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prepar
 | | `--[no-]rebase` | `preparePr.rebase` |
 | | `--draft` | `preparePr.draft` |
 | | `--watch` | `preparePr.watch` |
+| | `--[no-]coderabbit`, `--[no-]greptile` | `reviews.coderabbit.enabled`, `reviews.greptile.enabled` |
 | `merge-pr` | `<number>` or `<url>` | The PR. Default: the only open PR of the current branch. |
 | | `--force` | [Force mode](#force-mode). Only a flag, never a saved setting. |
 | | `--method`, `--tag`, `--release`, `--[no-]delete-branch` | The `mergePr` setting of that name. `--delete-branch` sets `always`, `--no-delete-branch` sets `never`. |
@@ -141,6 +142,9 @@ Flags:
   --security                     Also run the security reviews. Default: off.
   --adversarial <reviewer>       Run this review now: auto, codex or claude.
                                  Default: only for risky changes.
+  --[no-]coderabbit              Also run a CodeRabbit review. Default: off.
+  --[no-]greptile                Also run a Greptile review, which can cost credits.
+                                 Default: off.
   --copilot                      Request a GitHub Copilot review. Default: off.
   --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
   --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.
@@ -327,9 +331,10 @@ A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed val
 | `reviews.claudeCodeReview` | see below | Claude Code's built-in `/code-review`. |
 | `reviews.security` | see below | Security reviews. |
 | `reviews.adversarial` | see below | Review by another vendor's model. |
+| `reviews.coderabbit`, `reviews.greptile` | see below | Reviews by these services, through their command line tools. Only in `prepare-pr`. |
 | `reviews.copilot` | see below | Requesting a GitHub Copilot review. |
 
-Every reviewer except Copilot has these keys: `enabled`, `model` (`null`: the tool's default), `effort` (`null`, or a level the tool knows, such as `"high"`) and `timeoutMinutes`. Reviewers that are skills also have `skill`: `"auto"`, or the exact name if discovery cannot decide. Defaults and additional keys:
+Every reviewer except CodeRabbit, Greptile and Copilot has these keys: `enabled`, `model` (`null`: the tool's default), `effort` (`null`, or a level the tool knows, such as `"high"`) and `timeoutMinutes`. Reviewers that are skills also have `skill`: `"auto"`, or the exact name if discovery cannot decide. Defaults and additional keys:
 
 | Reviewer | `enabled` | `timeoutMinutes` | Additional keys |
 | --- | --- | --- | --- |
@@ -339,6 +344,8 @@ Every reviewer except Copilot has these keys: `enabled`, `model` (`null`: the to
 | `claudeCodeReview` | `true` | `30` | `level`: `"low"`, `"medium"` (default), `"high"`, `"xhigh"` or `"max"`. `fix`: `true`, has no effect if `reviews.autoFix` is off. |
 | `security` | `false` | `30` | `gstackSpecialist`: `true`. `claudeSecurityReview`: `true`. |
 | `adversarial` | `"risk"` | `10` | `enabled` is `"risk"`, `"always"` or `"never"`. `reviewer`: `"auto"`, `"codex"` or `"claude"`. |
+| `coderabbit` | `false` | `30` | |
+| `greptile` | `false` | `30` | `tier`: `"account"` (what is set at Greptile), `"base"`, `"plus"`, `"apex"` or `"auto"`. |
 | `copilot` | | `15` | Only `request`: `false`, and `timeoutMinutes`. |
 
 `level` is an option of the review itself, `effort` is how hard the model thinks. A value that the installed tool does not support is reported, and the tool's default is used.
@@ -466,6 +473,7 @@ These are normal chat messages while working. They are not written to files, PRs
 | Matt Pocock's `code-review` skill | `reviews.standards`, `reviews.spec` | As above. |
 | Claude Code, installed and logged in | `/code-review` and `/security-review` from **every** harness, and the adversarial review from Codex and Antigravity | As above. |
 | Codex CLI, installed and logged in | the adversarial review from Claude Code | As above. |
+| `coderabbit` or `greptile`, installed and logged in | only if `reviews.coderabbit` or `reviews.greptile` is on | As above. |
 | The programs in `documentation.models`, by default Antigravity's `agy` and Codex | writing the documentation | The next model in the list writes, or finally the current model. |
 | Access to GitHub Copilot code review | only if `reviews.copilot.request` is on | As above. |
 | The project's own commands | checks, `prepareCommand`, `tagCommand` | The step fails and is reported. |
@@ -754,6 +762,7 @@ This is inside Git's own folder, so it is never committed, and each worktree has
 | **Claude Code `/code-review`** | Bugs, as a further independent look | normally, from every harness | See [below](#calling-claude-code-from-any-harness). Applies its fixes itself with `--fix`, unless fixes are turned off. |
 | **Security** | Vulnerabilities | `reviews.security.enabled` or `--security` | One job per enabled component, gstack's security specialist and Claude Code's `/security-review` by default. |
 | **Adversarial** | How the change could fail, seen by another vendor's model | for risky changes | Read-only call to the other tool. |
+| **CodeRabbit**, **Greptile** | Bugs, seen by a review service | only if turned on | Once per run on the complete change, through their command line tools. CodeRabbit only while an included review is left. It runs in an empty temporary worktree, so that it only sees what is committed. It gets no `AGENTS.md`: a tool that passes on such a file would have to find every secret in it first. Greptile runs in a temporary clone, so that checking out another branch cannot change what it reads. Greptile can cost credits. |
 | **Copilot** | Comments on GitHub | only if requested or already there | See [Copilot reviews](#copilot-reviews). |
 
 **The spec** is your original request. Use the first that exists: the request in this conversation, a linked issue, a plan or spec file for this change, the existing PR description. Without any, report the Spec review as "no spec available".
@@ -893,7 +902,7 @@ If not a single code review has succeeded, no matter whether the reviewers were 
 - **Publish without a review.** The PR says so at the top.
 - **Stop.**
 
-It never continues silently without a review. gstack's core review, Standards, Spec, Claude Code's `/code-review` and the adversarial review count as code reviews. Specialist checklists, synthesis, security reviews, the documentation audit and Copilot cannot substitute for them. In quick mode, the agent's own focused review counts.
+It never continues silently without a review. gstack's core review, Standards, Spec, Claude Code's `/code-review`, the adversarial review, CodeRabbit and Greptile count as code reviews, the last two only if they looked at everything. Specialist checklists, synthesis, security reviews, the documentation audit and Copilot cannot substitute for them. In quick mode, the agent's own focused review counts.
 
 ### Without automatic fixes
 
@@ -1563,6 +1572,8 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | The calling harness has its own `ANTHROPIC_BASE_URL` or token. | It is not passed on. |
 | `--security` in Codex. | gstack's security specialist and Claude Code's `/security-review` both run. |
 | Claude Code is not logged in and answers with an error. | Reported as not run. Not counted as "no findings". |
+| `--coderabbit`, and no included review is left this hour. | No review starts and nothing is charged. The report says when reviews are available again. |
+| Greptile holds back a file that looks like a secret. | Its findings are handled, and the report names the file. It does not count as a complete code review. |
 | Two reviewers report the same bug. | One fix and one regression test. |
 | A read-only reviewer changes a file or tries to push. | The change is noticed, the result is not used, and the run asks. |
 | The change affects a file format, and nothing else on the list of risks. | The adversarial review runs. |

@@ -29,6 +29,20 @@ class Selection(unittest.TestCase):
             self.assertIn("code-review", jobs)
             self.assertIn("spec", skipped)
 
+    def test_review_services_only_look_once_at_the_complete_branch(self):
+        self.assertFalse({"coderabbit", "greptile"} & selection()[1].keys())
+        for args in (["--coderabbit", "--greptile"], ["--quick", "--coderabbit", "--greptile"]):
+            reviews, jobs, _, _ = selection(*args, "--set", "reviews.greptile.timeoutMinutes=5")
+            self.assertEqual([(jobs[name]["provider"], jobs[name]["codeReview"], jobs[name]["timeoutSeconds"]) for name in ("coderabbit", "greptile")],
+                             [("coderabbit", True, 1800), ("greptile", True, 300)])
+            queue = scheduling.refill(reviews, jobs, done=["coderabbit"], failed=["greptile"], providers=["greptile=0"])
+            self.assertTrue(queue["codeReviewed"])
+        self.assertFalse({"coderabbit", "greptile"} & selection("--coderabbit", "--greptile", recheck=True)[1].keys())
+        for skill in ("merge-pr", "document-pr"):
+            values = settings.merge(settings.defaults(), {"reviews": {"coderabbit": {"enabled": True}, "greptile": {"enabled": True}}})
+            reviews = scheduling.effective_reviews(values, flags.parse(skill, []))
+            self.assertFalse(reviews["coderabbit"]["enabled"] or reviews["greptile"]["enabled"])
+
     def test_invalid_combinations(self):
         for args in (["--parallel", "--sequential"], ["--sequential", "--parallel"], ["--parallel", "2", "--parallel", "3"],
                      ["--quick", "--deep"], ["--quick", "--set", 'reviews={"gstackReview":{"level":"all"}}'],

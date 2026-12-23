@@ -10,7 +10,10 @@ DEPENDENCY_JOBS = {
     "gstackReview": "gstackReview", "standards": "standards", "spec": "spec",
     "adversarial": "adversarial", "claudeCodeReview": "code-review",
     "security: gstack": "security", "security: Claude Code": "security-review",
+    "coderabbit": "coderabbit", "greptile": "greptile",
 }
+# Review services that always look at the complete branch, and only have a few free reviews or cost money.
+SERVICES = ("coderabbit", "greptile")
 
 
 def specialists():
@@ -40,7 +43,7 @@ def effective_reviews(values, invocation):
         return reviews
     if invocation["skill"] == "merge-pr":
         reviews = settings.merge({}, reviews)
-        for name in ("gstackReview", "standards", "spec", "claudeCodeReview"):
+        for name in ("gstackReview", "standards", "spec", "claudeCodeReview", *SERVICES):
             reviews[name]["enabled"] = False
         if "security" not in invocation["given"]:
             reviews["security"]["enabled"] = False
@@ -49,7 +52,7 @@ def effective_reviews(values, invocation):
         return reviews
     explicit, _ = settings._override_tree(invocation["overrides"])
     reviews = settings.merge({}, reviews)
-    for name in ("gstackReview", "standards", "spec", "claudeCodeReview", "security", "adversarial"):
+    for name in ("gstackReview", "standards", "spec", "claudeCodeReview", "security", "adversarial", *SERVICES):
         if invocation["skill"] == "document-pr" or settings.get(explicit, f"reviews.{name}.enabled") is None:
             reviews[name]["enabled"] = "never" if name == "adversarial" else False
     requested = settings.get(explicit, "reviews.gstackReview.specialists", [])
@@ -95,6 +98,9 @@ def select(reviews, invocation, harness, *, risk=False, domains=(), consequentia
                     skipped[name] = "No spec available."
                 else:
                     add(name, reviews[name], code=True)
+        for name in SERVICES:
+            if reviews[name]["enabled"]:
+                add(name, reviews[name], name, code=True)
         if not quick:
             add("audit")
         if claude["enabled"]:
@@ -152,7 +158,7 @@ def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, prov
         raise Problem("A reviewer cannot have two states. Confirm exit before marking it finished.")
     if elapsed < 0 or (capacity is not None and capacity < 0):
         raise Problem("Capacity and elapsed seconds must be nonnegative.")
-    provider_caps = limits(providers, ("claude", "codex", "antigravity"), 0)
+    provider_caps = limits(providers, ("claude", "codex", "antigravity", *SERVICES), 0)
     counts = limits(workers, jobs, 1)
     exclusive = set(opaque) | {name for name, job in jobs.items() if job["opaque"] and name not in counts}
     mode, maximum = reviews["execution"], reviews["maxParallel"]

@@ -24,6 +24,9 @@ Flags:
   --security                     Also run the security reviews. Default: off.
   --adversarial <reviewer>       Run this review now: auto, codex or claude.
                                  Default: only for risky changes.
+  --[no-]coderabbit              Also run a CodeRabbit review. Default: off.
+  --[no-]greptile                Also run a Greptile review, which can cost credits.
+                                 Default: off.
   --copilot                      Request a GitHub Copilot review. Default: off.
   --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
   --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.

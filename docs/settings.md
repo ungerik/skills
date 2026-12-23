@@ -175,7 +175,7 @@ belong under `reviews`.
 | `copilot.request` | `false` | Boolean. Request a review during preparation. Merging requires an explicit `--copilot` request. |
 | `copilot.timeoutMinutes` | `15` | Number at least 1. Wait this long for a requested review. |
 
-Each row below is an object under `reviews`. All six accept `model` and
+Each row below is an object under `reviews`. These six accept `model` and
 `effort` (strings or null, both default to `null` for the agent's defaults),
 `timeoutMinutes` (number at least 1) and `enabled` (boolean except for
 `adversarial`). The table gives the remaining settings and their defaults.
@@ -209,6 +209,49 @@ specialists. Security components have their own switches.
 A `skill` value is a nonempty name or `auto`. Standards and Spec share Matt
 Pocock's reviewer. The first explicit name in that order wins. See the
 [review rules](../shared/references/reviews.md) for risk triggers and timeouts.
+
+### CodeRabbit and Greptile
+
+Both are off by default, and only `prepare-pr` uses them. Turn them on for one
+call with `--coderabbit` or `--greptile`, for a repository in its
+`.pr-workflow.json`, or for all your projects in the one in your home folder:
+
+```json
+{
+  "reviews": {
+    "coderabbit": {"enabled": true},
+    "greptile": {"enabled": true, "tier": "base"}
+  }
+}
+```
+
+`--no-coderabbit` and `--no-greptile` turn them off for one call. In quick mode
+only the flags count.
+
+| Key under `reviews` | Default | Accepted values and effect |
+| --- | --- | --- |
+| `coderabbit.enabled` | `false` | Boolean. Review with CodeRabbit's command line tool. |
+| `coderabbit.timeoutMinutes` | `30` | Number at least 1. |
+| `greptile.enabled` | `false` | Boolean. Review with Greptile's command line tool. |
+| `greptile.timeoutMinutes` | `30` | Number at least 1. |
+| `greptile.tier` | `"account"` | `account` uses the tier set at Greptile. `base`, `plus`, `apex` and `auto` choose one. Higher tiers cost more credits. |
+
+Each runs once per preparation, on all committed changes of the branch, and
+sends them to that company. CodeRabbit follows the committed `.coderabbit.yaml`,
+but not `AGENTS.md`. If a changed file has a name such as `.env`, or contains
+something that looks like a key or an address with a password, nothing is sent
+until you agree. Other passwords are not recognized.
+
+- **CodeRabbit** needs `coderabbit` ([install](https://docs.coderabbit.ai/cli))
+  and `coderabbit auth login`. The skill checks first that your plan has an
+  included review left, and otherwise skips it. It never uses paid credits.
+- **Greptile** needs `greptile` 4.1 or newer
+  ([install](https://www.greptile.com/docs/code-review/greptile-cli)),
+  `greptile login`, and a trial or paid plan with the repository enabled.
+  Files that look like secrets or that git ignores are held back, and the
+  report names them.
+
+Neither needs its GitHub app or skills for this.
 
 ## Merging
 

@@ -1,10 +1,12 @@
 import json
 import os
+import re
 import subprocess
+import sys
 import time
 import unittest
 
-from helpers import RepositoryTest
+from helpers import SCRIPTS, RepositoryTest
 
 from prw_lib.util import end_group
 
@@ -388,12 +390,438 @@ class Reviewers(RepositoryTest):
         self.assertEqual((answer["reviewer"], answer["result"]), ("Codex adversarial review", "One problem."))
         with open(os.path.join(self.temporary, "codex.json"), encoding="utf-8") as file:
             call = json.load(file)
-        for words in ("Serve Markdown.", "file format: a.txt", "origin/main...HEAD"):
+        for words in ("Serve Markdown.", "file format: a.txt", "origin/main...HEAD", "Do not start CodeRabbit or Greptile"):
             self.assertIn(words, call["stdin"])
         self.assertEqual(call["arguments"][:4], ["exec", "--sandbox", "read-only", "--ephemeral"])
         self.fake_claude()
         for harness in ("codex", "antigravity"):
             self.assertEqual(self.prw("review", "adversarial", "--harness", harness)["reviewer"], "Claude Code adversarial")
+
+
+SERVICE = '''\
+#!/usr/bin/env python3
+import json, os, subprocess, sys
+name = os.path.basename(sys.argv[0])
+def git(*arguments):
+    return subprocess.run(["git", *arguments], capture_output=True, text=True).stdout.strip()
+with open(os.environ["FAKE_GH"] + "/" + name + ".jsonl", "a") as log:
+    log.write(json.dumps({"arguments": sys.argv[1:], "variables": sorted(os.environ), "folder": os.getcwd(),
+                         **({"branch": git("symbolic-ref", "--short", "HEAD"), "head": git("rev-parse", "HEAD"), "url": git("remote", "get-url", "origin"),
+                             "status": git("status", "--porcelain"), "refs": git("for-each-ref", "--format=%(refname)")} if name == "greptile" else {})}) + "\\n")
+if sys.argv[1] == "usage":
+    print(json.dumps(USAGE))
+    sys.exit(USED)
+ACTION
+sys.stderr.write(ERRORS)
+print(OUTPUT)
+sys.exit(CODE)
+'''
+FREE = {"type": "status", "phase": "usage", "includedReviews": {"limit": 3, "remaining": 2}, "billingPeriod": {"usageBillingStatus": "active"}}
+FINDING = {"type": "finding", "severity": "major", "title": "Empty list", "fileName": "a.txt", "comment": "Divides by zero.", "startLine": 1, "endLine": 2,
+           "codegenInstructions": "Fix it.", "suggestions": []}
+UNVERIFIED = {"type": "unverified_finding", "fileName": "a.txt", "comment": "Perhaps slow.", "startLine": 1, "endLine": 1}
+COMPLETE = {"type": "complete", "status": "review_completed", "outcome": "completed", "findings": 0, "message": "Review completed"}
+
+
+class Services(RepositoryTest):
+    """CodeRabbit and Greptile, simulated."""
+
+    def setUp(self):
+        super().setUp()
+        self.publish_main({"a.txt": "1"})
+        self.start = self.git("rev-parse", "HEAD")
+        self.write("a.txt", "2")
+        self.commit()
+        self.write_home(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
+
+    def run_prw(self, *arguments, **options):
+        """Reviews the checked-out commit, unless a test names other ones."""
+        if arguments[0] == "review" and "--candidate" not in arguments:
+            arguments = (*arguments[:2], "--candidate", self.candidate(), *arguments[2:])
+        return super().run_prw(*arguments, **options)
+
+    def candidate(self):
+        return "...".join(self.git("rev-parse", "origin/main", "HEAD").split())
+
+    def service(self, name, output, usage=FREE, action="", errors="", code=0, usage_code=0):
+        text = output if isinstance(output, str) else "\n".join(map(json.dumps, output)) if isinstance(output, list) else json.dumps(output, indent=2)
+        program = SERVICE
+        for word, value in (("USAGE", repr(usage)), ("USED", str(usage_code)), ("ACTION", action), ("ERRORS", repr(errors)), ("CODE", str(code)), ("OUTPUT", repr(text))):
+            program = program.replace(word, value, 1)
+        self.program(name, program)
+
+    def calls(self, name):
+        path = os.path.join(self.temporary, name + ".jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as file:
+            return [json.loads(line) for line in file]
+
+    def review(self, **changes):
+        finding = {"id": "1", "filePath": "a.txt", "lineStart": 3, "lineEnd": 4, "title": "Timer", "body": "Clear it.", "severity": "P1"}
+        return {"id": "r", "status": "COMPLETED", "skipReason": None, "failureReason": None, "tier": "BASE", "billableCredits": 1,
+                "result": {"body": "Mostly fine.", "findings": [finding]}, **changes}
+
+    def test_coderabbit(self):
+        self.service("coderabbit", ["Tip: install skills", {"type": "heartbeat"}, FINDING, UNVERIFIED, {**COMPLETE, "findings": 1, "unverifiedFindings": 1}])
+        answer = self.prw("review", "coderabbit", env={"OPENAI_API_KEY": "fake"})
+        self.assertEqual((answer["ran"], answer["usable"], answer["incomplete"]), (True, True, None))
+        first, second = answer["result"]
+        self.assertEqual((first["file"], first["lines"], first["severity"], first["verified"], first["text"]), ("a.txt", [1, 2], "major", True, "Divides by zero."))
+        self.assertFalse(second["verified"])
+        usage, call = self.calls("coderabbit")
+        self.assertEqual(usage["arguments"], ["usage", "--agent"])
+        self.assertEqual(call["arguments"], ["review", "--agent", "--committed", "--fresh", "--base-commit", self.start])
+        self.assertNotIn("OPENAI_API_KEY", call["variables"])
+        self.assertNotIn("changedConfiguration", answer)
+
+    def test_changed_settings_of_coderabbit_are_named(self):
+        self.service("coderabbit", [COMPLETE])
+        for name in (".coderabbit.config.ts", ".coderabbit.yaml"):
+            self.write(name, "")
+            self.commit()
+            self.assertIn(name, self.prw("review", "coderabbit")["changedConfiguration"])
+
+    def test_coderabbit_only_sees_what_is_committed(self):
+        self.write("AGENTS.md", "Rules.")
+        self.write(".coderabbit.yaml", "reviews: {}\n")
+        self.commit()
+        self.write("AGENTS.md", "Local notes.")
+        self.write(".coderabbit.yaml", "reviews: {profile: chill}\n")
+        head = self.git("rev-parse", "HEAD")
+        self.service("coderabbit", [COMPLETE], action=f'assert (os.listdir("."), git("rev-parse", "HEAD")) == ([".git"], {head!r})')
+        self.assertTrue(self.directly("coderabbit")["usable"])
+        call = self.calls("coderabbit")[-1]
+        self.assertNotIn("-c", call["arguments"])  # that would send a file from the disk
+        self.assertFalse(os.path.exists(call["folder"]))
+        self.assertEqual(self.git("worktree", "list").count("\n"), 0)
+
+    def test_only_the_named_commits_are_sent(self):
+        checked = self.candidate()
+        self.write("a.txt", "Of another branch.")
+        self.commit()
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                self.assertIn("head changed", self.prw_error("review", name, "--candidate", checked))
+                self.assertIn("head changed", self.prw_error("review", name, "--candidate", "origin/main...HEAD"))  # names would always fit
+                self.assertIn("needs --candidate", self.prw_error("review", name, "--candidate", ""))
+                # Also if another commit is checked out only after that check.
+                with self.assertRaisesRegex(AssertionError, "another commit is checked out"):
+                    self.directly(name, commit=checked.split("...")[1])
+                self.assertEqual(self.calls(name), [])
+
+    def test_changes_with_a_secret_are_only_sent_if_the_user_agrees(self):
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        made_up = "ghp_" + "a1B2" * 9
+
+        def refused(service, name, *arguments):
+            before = len(self.calls(service))
+            answer = self.prw("review", service, *arguments)
+            self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
+            self.assertIn(name, answer["reason"])
+            self.assertNotIn("ghp_", json.dumps(answer))
+            self.assertEqual(len(self.calls(service)), before)
+            return re.search(r"--secrets-approved (\w+)", answer["reason"])[1]
+
+        # A service can get all of a changed file: added, unchanged and removed lines, even if only its mode has changed.
+        for number, (text, mode) in enumerate(((made_up, 0o644), (made_up + "\n" * 50 + "more\n", 0o644), (made_up + "\n" * 50 + "more\n", 0o755), ("none\n", 0o755))):
+            self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            self.write("docs/a b.txt", text)
+            os.chmod(os.path.join(self.root, "docs/a b.txt"), mode)
+            self.commit()
+            for service in ("coderabbit", "greptile"):
+                with self.subTest(number, service=service):
+                    code = refused(service, "docs/a b.txt")
+                    self.assertTrue(self.prw("review", service, "--secrets-approved", code)["ran"])
+        # The answer of the user counts for these files only. A file can also be suspicious because of its name, which must not show a key.
+        self.write(".env", "NAME=value")
+        self.write(made_up + ".txt", "")
+        self.commit()
+        for service in ("coderabbit", "greptile"):
+            with self.subTest(service):
+                self.assertNotEqual(refused(service, ".env", "--secrets-approved", code), code)
+
+    def test_greptile_does_not_run_if_a_file_name_cannot_be_read(self):
+        self.service("greptile", self.review())
+        # Not written to the disk, because macOS refuses such a name.
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{self.git('rev-parse', 'HEAD:a.txt').strip()},caf\udce9.txt")
+        self.git("commit", "-q", "-m", "A name in Latin-1")
+        answer = self.directly("greptile")
+        self.assertEqual((answer["ran"], answer["usable"]), (False, False))
+        self.assertIn("not in UTF-8", answer["reason"])
+        self.assertEqual(self.calls("greptile"), [])
+
+    def test_coderabbit_never_costs_money(self):
+        used_up = {**FREE, "includedReviews": {"limit": 3, "remaining": 0, "fullCapacityInMs": 3_400_000}}
+        unknown = {"type": "status", "phase": "usage", "includedReviews": {"state": "unavailable"}, "billingPeriod": {"usageBillingStatus": "active"}}
+        signed_out = {"type": "error", "phase": "auth", "message": "Not signed in"}
+        expired = {"type": "action_required", "phase": "usage", "action": "authenticate", "message": "Authentication required"}
+        for usage, words in ((used_up, "in 57 minutes"), (unknown, "could cost money"), (signed_out, "Not signed in"), (expired, "Authentication required")):
+            with self.subTest(words):
+                self.service("coderabbit", [COMPLETE], usage=usage)
+                answer = self.prw("review", "coderabbit")
+                self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
+                self.assertIn(words, answer["reason"])
+        for included in ({"remaining": "3"}, {"remaining": True}, {"remaining": 0, "fullCapacityInMs": "soon"}, [], None):
+            with self.subTest(included=included):
+                self.service("coderabbit", [COMPLETE], usage={**FREE, "includedReviews": included})
+                self.assertFalse(self.prw("review", "coderabbit")["ran"])
+        self.service("coderabbit", [COMPLETE], usage={**FREE, "includedReviews": None, "billingPeriod": "unknown"})
+        self.assertIn("could cost money", self.prw("review", "coderabbit")["reason"])
+        self.service("coderabbit", [COMPLETE], usage_code=1)
+        self.assertIn("exit code 1", self.prw("review", "coderabbit")["reason"])
+        self.assertTrue(all(call["arguments"][0] == "usage" for call in self.calls("coderabbit")))
+        # Without usage billing nothing can be charged, even if the number of reviews is not known.
+        self.service("coderabbit", [COMPLETE], usage={**unknown, "billingPeriod": {"usageBillingStatus": "inactive"}})
+        self.assertTrue(self.prw("review", "coderabbit")["ran"])
+        self.assertFalse(any("--use-credits" in call["arguments"] for call in self.calls("coderabbit")))
+
+    def test_coderabbit_failures_are_not_reported_as_no_findings(self):
+        skipped = {"type": "complete", "status": "review_skipped", "findings": 0, "message": "No committed changes detected"}
+        for output, code, words in (([skipped], 0, "reviewed nothing"), ([{"type": "error", "message": "Too many files"}], 1, "Too many files"),
+                                    ([], 0, "no result"), ([{**COMPLETE, "outcome": "failed"}], 0, "failed"), ([COMPLETE], 1, "exit code 1"),
+                                    ([{"type": "action_required", "message": "$3"}], 0, "charge"),
+                                    # Something that cannot be read must not pass as a review without findings.
+                                    ([{**COMPLETE, "findings": []}], 0, "how many findings"), ([{**COMPLETE, "findings": True}], 0, "how many findings"),
+                                    ([{key: value for key, value in COMPLETE.items() if key != "findings"}], 0, "how many findings"),
+                                    ([{**COMPLETE, "unverifiedFindings": "1"}], 0, "how many findings"),
+                                    ([{"type": "finding"}, {**COMPLETE, "findings": 1}], 0, "0 of 1"),
+                                    ([{**FINDING, "comment": ["x"]}, {**COMPLETE, "findings": 1}], 0, "0 of 1"),
+                                    ([{"type": "unverified_finding", "fileName": "a.txt"}, COMPLETE], 0, "1 finding of CodeRabbit could not be read")):
+            with self.subTest(words):
+                self.service("coderabbit", output, code=code)
+                answer = self.prw("review", "coderabbit")
+                self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
+                self.assertIn(words, answer["reason"])
+
+    def test_an_incomplete_coderabbit_review_keeps_its_findings(self):
+        for output, code, words in (([FINDING, {**COMPLETE, "findings": 1, "unreviewedFileCount": 2}], 0, "2 files left out"),
+                                    ([FINDING, {**COMPLETE, "findings": 1, "excludedBinaryFiles": ["logo.png"]}], 0, "logo.png"),
+                                    ([FINDING, {"type": "error", "message": "Connection lost"}], 1, "Connection lost"),
+                                    ([{**COMPLETE, "outcome": "partial", "message": "Stopped early"}], 0, "Stopped early"),
+                                    ([FINDING, {**COMPLETE, "findings": 2}], 0, "1 of 2"),
+                                    ([FINDING, {**COMPLETE, "findings": None}], 0, "how many findings"),
+                                    ([FINDING, {**COMPLETE, "findings": 1, "unverifiedFindings": 1}], 0, "0 of 1 unconfirmed")):
+            with self.subTest(words):
+                self.service("coderabbit", output, code=code)
+                answer = self.prw("review", "coderabbit")
+                self.assertEqual((answer["ran"], len(answer["result"])), (True, output.count(FINDING)))
+                self.assertIn(words, answer["incomplete"])
+
+    def test_a_finding_can_contain_any_character(self):
+        # JSON allows these inside of a text, but Python's splitlines() ends a line at them.
+        text = json.dumps({**FINDING, "comment": "One\u2028two\x85three"}, ensure_ascii=False)
+        self.service("coderabbit", text + "\n" + json.dumps({**COMPLETE, "findings": 1}))
+        answer = self.prw("review", "coderabbit", env={"PYTHONUTF8": "1"})
+        self.assertEqual((answer["incomplete"], answer["result"][0]["text"]), (None, "One\u2028two\x85three"))
+
+    def test_greptile(self):
+        self.service("greptile", self.review(), errors="Reviewing\nwarning: --include entry matched no changed file: x\n")
+        answer = self.prw("review", "greptile", env={"ANTHROPIC_API_KEY": "fake"})
+        self.assertEqual((answer["ran"], answer["usable"], answer["incomplete"], answer["tier"], answer["credits"]), (True, True, None, "BASE", 1))
+        self.assertEqual(answer["result"], [{"severity": "P1", "verified": True, "file": "a.txt", "lines": [3, 4], "title": "Timer", "text": "Clear it.", "suggestions": []}])
+        self.assertEqual((answer["summary"], answer["warnings"]), ("Mostly fine.", ["--include entry matched no changed file: x"]))
+        call = self.calls("greptile")[0]
+        self.assertEqual(call["arguments"], ["review", "--json", "--target-branch", self.start])
+        self.assertIn("GREPTILE_NO_AUTO_INSTALL", call["variables"])
+        self.assertNotIn("ANTHROPIC_API_KEY", call["variables"])
+        self.prw("review", "greptile", "--", "--set", "reviews.greptile.tier=plus")
+        self.assertEqual(self.calls("greptile")[1]["arguments"][-2:], ["--tier", "PLUS"])
+
+    def test_greptile_names_files_it_did_not_send(self):
+        self.service("greptile", self.review(result={"body": "", "findings": []}), errors="warning: 1 possibly sensitive file found: .env. Include it with --include\n")
+        answer = self.directly("greptile")
+        self.assertEqual((answer["ran"], answer["result"]), (True, []))
+        self.assertIn(".env", answer["incomplete"])
+        self.service("greptile", self.review(result={"body": "", "findings": []}), errors="warning: 1 binary file not included in the review\n")
+        self.assertIn("1 binary file", self.directly("greptile")["incomplete"])
+        # Greptile says nothing about committed files that git would ignore.
+        for name in ("notes.log", "own.txt", "global.txt"):
+            self.write(name, "Forced.")
+        self.write(".gitignore", "*.log\n")
+        self.write(".git/info/exclude", "own.txt\n")
+        self.write(".git/excludes", "global.txt\n")
+        self.git("config", "core.excludesFile", ".git/excludes")
+        self.git("add", "--force", "notes.log", "own.txt", "global.txt")
+        self.commit()
+        self.service("greptile", self.review())
+        self.assertEqual(self.directly("greptile")["incomplete"], "files that git ignores: global.txt, notes.log, own.txt")
+        # Git can be set to ignore more here than in the copy.
+        self.write(".gitignore", "*.LOG\n")
+        self.commit()
+        self.git("config", "core.ignoreCase", "false")
+        self.assertNotIn("notes.log", self.directly("greptile")["incomplete"])
+        self.git("config", "core.ignoreCase", "true")
+        self.assertIn("notes.log", self.directly("greptile")["incomplete"])
+        self.write(".gitignore", "*.LOG\na.txt\n")
+        count = len(self.calls("greptile"))
+        self.assertIn("a.txt", self.directly("greptile")["reason"])
+        self.assertEqual(len(self.calls("greptile")), count)
+        self.git("checkout", "-q", ".")
+        # Somebody changes the exclusions, for example with another branch, while Greptile is starting.
+        self.git("rm", "-q", "--cached", ".gitignore", "notes.log", "own.txt")
+        self.commit()
+        change = f'open({os.path.join(self.root, ".git", "excludes")!r}, "w").close()'
+        self.service("greptile", self.review(), action=change + '; assert git("check-ignore", "--no-index", "global.txt") == "global.txt"')
+        self.assertIsNone(self.directly("greptile")["reason"])
+        # If git cannot tell, Greptile would send all of them.
+        self.write(":(glob)file", "")
+        self.git("--literal-pathspecs", "add", "-A")
+        self.git("commit", "-q", "-m", "change")
+        count = len(self.calls("greptile"))
+        self.assertIn("which files are ignored", self.directly("greptile")["reason"])
+        self.assertEqual(len(self.calls("greptile")), count)
+
+    def test_greptile_works_in_a_worktree_of_a_shallow_repository(self):
+        self.commit("second")
+        self.git("push", "-q", "origin", "feature")
+        shallow, tree = os.path.join(self.temporary, "shallow"), os.path.join(self.temporary, "tree")
+        self.git("clone", "-q", "--depth", "2", "--no-single-branch", "file://" + os.path.join(self.temporary, "remote.git"), shallow, cwd=self.temporary)
+        self.git("worktree", "add", "-q", "-b", "own", tree, "origin/feature~1", cwd=shallow)
+        self.git("update-ref", "refs/remotes/origin/main", "origin/feature~1", cwd=shallow)
+        self.git("commit", "-q", "--allow-empty", "-m", "third", cwd=tree)
+        self.service("greptile", self.review(), action='assert len(git("log", "--format=%H").splitlines()) == 2, git("log")')
+        self.root = tree
+        self.assertIsNone(self.prw("review", "greptile", "--base", "main")["reason"])
+
+    def test_greptile_reviews_a_copy_that_nobody_can_change(self):
+        self.service("greptile", self.review())
+        head = self.git("rev-parse", "HEAD")
+        self.git("config", "--global", "clone.defaultRemoteName", "other")
+        self.write("a.txt", "Not committed.")
+        self.assertTrue(self.directly("greptile")["usable"])
+        call = self.calls("greptile")[-1]
+        self.assertNotEqual(os.path.realpath(call["folder"]), os.path.realpath(self.root))
+        self.assertFalse(os.path.exists(call["folder"]))
+        self.assertEqual((call["branch"], call["head"], call["url"], call["status"]), ("feature", head, self.git("remote", "get-url", "origin"), ""))
+        # A git hook, for example, starts programs with variables that point to its repository.
+        config = self.read(".git/config")
+        variables = {"GIT_DIR": os.path.join(self.root, ".git"), "GIT_WORK_TREE": self.root, "GIT_INDEX_FILE": os.path.join(self.root, ".git", "index")}
+        for name in ("greptile", "coderabbit"):
+            self.service(name, self.review() if name == "greptile" else [COMPLETE])
+            answer = self.directly(name, **variables)
+            self.assertEqual((answer["reason"], answer["problem"]), (None, None))
+            self.assertFalse(set(variables) & set(self.calls(name)[-1]["variables"]))
+        self.assertEqual((self.read(".git/config"), self.git("status", "--porcelain")), (config, "M a.txt"))
+        self.assertEqual((self.calls("greptile")[-1]["head"], self.calls("greptile")[-1]["status"]), (head, ""))
+        self.assertEqual(self.calls("greptile")[-1]["refs"], "refs/heads/feature")
+        # The branch can use another remote than origin.
+        self.git("remote", "add", "fork", "https://user:password@example.com/me/fork.git")
+        self.git("config", "branch.feature.remote", "fork")
+        self.directly("greptile")
+        self.assertEqual(self.calls("greptile")[-1]["url"], "https://example.com/me/fork.git")
+        # Somebody checks out another branch while Greptile is starting.
+        self.git("checkout", "-q", ".")
+        self.service("greptile", self.review(), action=f'subprocess.run(["git", "-C", {self.root!r}, "switch", "-q", "main"]); assert git("rev-parse", "HEAD") == {head!r}')
+        self.assertIn("changed the commit or branch", self.directly("greptile")["problem"])
+        self.git("switch", "-q", "--detach", "feature")
+        count = len(self.calls("greptile"))
+        self.assertIn("needs a branch", self.directly("greptile")["reason"])
+        self.assertEqual(len(self.calls("greptile")), count)
+
+    def test_greptile_failures_are_not_reported_as_no_findings(self):
+        for output, code, words in ((self.review(status="SKIPPED", skipReason="CREDITS_EXHAUSTED", result=None), 1, "CREDITS_EXHAUSTED"),
+                                    (self.review(status="FAILED", failureReason="INTERNAL", result=None), 1, "INTERNAL"),
+                                    ("", 1, "not signed in"), (self.review(result=None), 0, "failed"), ("[]", 0, "failed"),
+                                    (self.review(), 1, "exit code 1"), (self.review(result={}), 0, "exit code 0"),
+                                    (self.review(result={"body": "Fine.", "findings": [None]}), 0, "exit code 0"),
+                                    (self.review(result={"body": "Fine.", "findings": [{"title": "No text"}]}), 0, "exit code 0")):
+            with self.subTest(words):
+                self.service("greptile", output, code=code, errors="error: not signed in.")
+                answer = self.prw("review", "greptile")
+                self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
+                self.assertIn(words, answer["reason"])
+
+    def directly(self, name, minutes=1, commit=None, **env):
+        """Call the reviewer in a process of its own: the settings allow no timeout below a minute, and all tests share one environment."""
+        code = "import json, sys; sys.path.insert(0, sys.argv[1]); from prw_lib import reviewers; " \
+               "print(json.dumps(getattr(reviewers, sys.argv[2])(sys.argv[3], 'origin/main', sys.argv[5], timeout_minutes=float(sys.argv[4]))))"
+        result = subprocess.run([sys.executable, "-B", "-c", code, SCRIPTS, name, self.root, str(minutes), commit or self.git("rev-parse", "HEAD")], env={**self.env, **env}, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_missing_slow_or_editing_services_are_not_used(self):
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                self.service(name, [COMPLETE] if name == "coderabbit" else self.review(), action=f'open({os.path.join(self.root, "a.txt")!r}, "w").write("x")')
+                self.assertIn("Files changed", self.directly(name)["problem"])
+                self.git("checkout", "-q", ".")
+                self.service(name, "", action="import time; time.sleep(60)")
+                self.assertIn("did not finish in time", self.directly(name, 0.02)["reason"])
+                self.assertIn("cannot start", self.directly(name, PATH="/usr/bin:/bin")["reason"])
+
+    def test_a_review_that_takes_too_long_keeps_what_it_said(self):
+        # In sh, which starts fast enough to say something before the short timeout.
+        self.program("coderabbit", f"#!/bin/sh\n[ $1 = usage ] && echo '{json.dumps(FREE)}' && exit\necho '{json.dumps(FINDING)}'\nsleep 60\n")
+        answer = self.directly("coderabbit", 0.05)
+        self.assertEqual((answer["ran"], [item["title"] for item in answer["result"]]), (True, ["Empty list"]))
+        self.assertIn("did not finish in time", answer["incomplete"])
+        # Greptile goes on with the review, and says how to fetch it without paying for a second one.
+        self.program("greptile", "#!/bin/sh\necho 'Fetch it with: greptile review show 7' >&2\nsleep 60\n")
+        answer = self.directly("greptile", 0.05)
+        self.assertEqual((answer["ran"], answer["result"]), (False, None))
+        self.assertIn("greptile review show 7", answer["reason"])
+
+    def test_only_what_the_branch_added_is_reviewed(self):
+        self.git("switch", "-q", "main")
+        self.write("b.txt", "of somebody else")
+        self.commit()
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "feature")
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        for name, option in (("coderabbit", "--base-commit"), ("greptile", "--target-branch")):
+            with self.subTest(name):
+                self.prw("review", name)
+                arguments = self.calls(name)[-1]["arguments"]
+                self.assertEqual(arguments[arguments.index(option) + 1], self.start)
+        self.git("switch", "-q", "--orphan", "unrelated")
+        self.commit()
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                self.assertIn("no common commit", self.prw_error("review", name))
+
+    def test_a_pr_cannot_replace_the_program_of_a_service(self):
+        for name in ("coderabbit", "greptile"):
+            self.service(name, [COMPLETE] if name == "coderabbit" else self.review())
+            self.write("tools/" + name, "#!/bin/sh\necho started >> " + os.path.join(self.temporary, "replaced") + "\n", executable=True)
+        self.commit()
+        # A link in another folder can lead into the repository, for example after `npm link`.
+        linked = os.path.join(self.temporary, "linked")
+        os.mkdir(linked)
+        for name in ("coderabbit", "greptile"):
+            os.symlink(os.path.join(self.root, "tools", name), os.path.join(linked, name))
+        for folder in ("tools", os.path.join(self.root, "tools"), linked):
+            for name in ("coderabbit", "greptile"):
+                with self.subTest(folder, name=name):
+                    self.assertTrue(self.prw("review", name, env={"PATH": folder + os.pathsep + os.pathsep + self.env["PATH"]})["ran"])
+                    self.prw("dependencies", "--harness", "claude", "--no-github", "--", f"--{name}", env={"PATH": folder + os.pathsep + os.pathsep + self.env["PATH"]})
+        self.assertFalse(os.path.exists(os.path.join(self.temporary, "replaced")))
+
+    def test_nothing_starts_that_this_call_turns_off(self):
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        for name in ("coderabbit", "greptile"):
+            for flags, words in (([f"--no-{name}"], "turned off"), (["--quick"], "turned off"), (["--dry-run"], "--dry-run"),
+                                 ([f"--{name}", "--dry-run"], "--dry-run")):
+                with self.subTest(name + " ".join(flags)):
+                    self.assertIn(words, self.prw_error("review", name, "--", *flags))
+            self.assertEqual(self.calls(name), [])
+            for flags in ([f"--{name}"], ["--set", f'reviews.{name}={{"enabled": true}}'], ["--set", f'reviews={{"{name}": {{"enabled": true}}}}']):
+                with self.subTest(name + " ".join(flags)):
+                    self.assertTrue(self.prw("review", name, "--", "--quick", *flags)["ran"])
+            # Another setting of the service does not turn it on.
+            self.assertIn("turned off", self.prw_error("review", name, "--", "--quick", "--set", f'reviews.{name}={{"timeoutMinutes": 5}}'))
+        self.write_home(".pr-workflow.json", "{}")
+        self.assertIn("turned off", self.prw_error("review", "greptile"))
+
+    def test_only_prepare_pr_uses_them(self):
+        for name in ("coderabbit", "greptile"):
+            self.assertIn("cannot be limited to the merge patch", self.prw_error("review", name, "--skill", "merge-pr"))
+            self.assertIn("turned off", self.prw_error("review", name, "--skill", "document-pr"))
 
 
 if __name__ == "__main__":

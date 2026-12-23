@@ -325,6 +325,12 @@ def cmd_review(options):
     if options.skill == "merge-pr" and options.kind != "adversarial":
         raise Problem(f"{options.kind} cannot be limited to the merge patch. Report it as unavailable.")
     root, target = loaded["root"] or repo_root(), loaded["target"]
+    if options.kind in scheduling.SERVICES:
+        # They send the code to other companies, and can cost money, so a wrong call must not start them.
+        if not scheduling.effective_reviews(loaded["values"], parsed)[options.kind]["enabled"]:
+            raise Problem(f"{options.kind} is turned off for this call. --{options.kind} turns it on.")
+        if not options.candidate:
+            raise Problem(f"{options.kind} needs --candidate, so that nothing else is sent than what was looked at.")
     if options.candidate:
         scheduling.candidate(root, target, options.candidate)
         if situation.status(root):
@@ -353,6 +359,12 @@ def _run_review(options, loaded):
         target, head = options.candidate.split("...")
     if options.patch and options.kind != "adversarial":
         raise Problem("--patch is only supported for the adversarial review.")
+    if options.kind in scheduling.SERVICES:
+        rules = reviews[options.kind]
+        common = {"secrets_approved": options.secrets_approved, "timeout_minutes": timeout(rules)}
+        if options.kind == "coderabbit":
+            return reviewers.coderabbit(root, target, head, **common)
+        return reviewers.greptile(root, target, head, tier=rules["tier"], **common)
     if options.kind == "adversarial":
         patch = read_text(options.patch) if options.patch else None
         if (options.skill == "merge-pr" or options.patch) and not (patch or "").strip():
@@ -491,7 +503,8 @@ def _parser():
     command.add_argument("--elapsed", type=int, default=0, help="seconds spent reviewing, fixing and checking")
     for option in ("running", "done", "failed", "opaque", "workers", "provider-limit"):
         command.add_argument("--" + option, action="append", default=[], metavar="NAME=N" if option in ("workers", "provider-limit") else "JOB")
-    command = add("review", cmd_review, "run Claude Code or Codex as reviewer", ("code-review", "security-review", "adversarial"))
+    command = add("review", cmd_review, "run Claude Code, Codex, CodeRabbit or Greptile as reviewer",
+                  ("code-review", "security-review", "adversarial", *scheduling.SERVICES))
     command.add_argument("--candidate", help="read-only review of the pinned base...head from schedule")
     command.add_argument("--remaining", type=int, help="seconds remaining in the overall review budget")
     command.add_argument("--read-only", action="store_true", help="without --fix, even if fixes are on")
@@ -499,6 +512,7 @@ def _parser():
     command.add_argument("--request", help="file with the original request")
     command.add_argument("--patch", help="file containing just the fixes or conflict resolutions to review")
     command.add_argument("--risk", action="append", default=[])
+    command.add_argument("--secrets-approved", metavar="CODE", help="the user agreed to send the files of the answer with this code, although they look like they contain a secret")
     harness(command)
     command = add("document", cmd_document, "let the first working model of documentation.models write the documentation")
     command.add_argument("--stage", choices=("prepare", "release"), default="prepare")

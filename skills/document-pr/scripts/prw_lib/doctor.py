@@ -7,13 +7,16 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 from . import reviewers as reviewer_tools, scheduling, settings, skills
-from .util import Problem, git_out, hide_secrets, run
+from .util import Problem, git_out, hide_secrets, run, run_outside
 
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
 INSTALL_HELP = {
     "git": "https://git-scm.com/downloads", "gh": "https://cli.github.com", "claude": "https://code.claude.com/docs/en/setup",
-    "codex": "https://developers.openai.com/codex/cli", "agy": "https://antigravity.google/docs/getting-started/?tab=cli",
+    "codex": "https://developers.openai.com/codex/cli", "coderabbit": "https://docs.coderabbit.ai/cli",
+    "greptile": "https://www.greptile.com/docs/code-review/greptile-cli",
+    "agy": "https://antigravity.google/docs/getting-started/?tab=cli",
 }
+REVIEWER_TOOLS = ("claude", "codex", "coderabbit", "greptile")
 
 
 def _first_line(result):
@@ -21,16 +24,18 @@ def _first_line(result):
     return lines[0] if lines else ""
 
 
-def tool(name):
+def tool(name, root=None):
     """not installed, installed but not logged in, or ready."""
     # In an empty folder, because a repository can contain configuration that makes some of these programs run commands.
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
-        return _tool(name, folder)
+        return _tool(name, folder, root)
 
 
-def _tool(name, folder):
-    env = reviewer_tools.clean_environment()[0] if name in PROGRAMS.values() else None
-    version = run([name, "--version"], cwd=folder, timeout=30, env=env)
+def _tool(name, folder, root):
+    # The review services are looked for in the same places as when they review.
+    service = name in scheduling.SERVICES
+    env = reviewer_tools.service_environment(root if service else None)[0] if name in REVIEWER_TOOLS or name in PROGRAMS.values() else None
+    version = run_outside([name, "--version"], root, cwd=folder, timeout=30, env=env) if service else run([name, "--version"], cwd=folder, timeout=30, env=env)
     if version.missing:
         return {"state": "not installed", "fix": f"Install it: {INSTALL_HELP.get(name, 'see its documentation')}"}
     row = {"state": "ready", "version": _first_line(version)}
@@ -57,6 +62,24 @@ def _tool(name, folder):
             row.update(state="installed, not logged in", fix="codex login")
         else:
             row["login"] = _first_line(login).replace("Logged in using ", "")
+    elif name == "coderabbit":
+        login = run_outside(["coderabbit", "auth", "status", "--agent"], root, cwd=folder, timeout=60, env=env)
+        answers = [message["authenticated"] for message in reviewer_tools.json_messages(login.out) if "authenticated" in message]
+        known = answers[-1] if answers else None
+        _login(row, known if known is False or (known is True and login.ok) else None, "coderabbit auth login")
+    elif name == "greptile":
+        found = re.search(r"(\d+)\.(\d+)", row["version"])
+        if found and (int(found[1]), int(found[2])) < (4, 1):
+            row.update(state="installed, but older than 4.1", fix=f"Update it: {INSTALL_HELP[name]}")
+            return row
+        # Without --json, whoami also succeeds without a login.
+        login = run_outside(["greptile", "whoami", "--json"], root, cwd=folder, timeout=60, env=env)
+        try:
+            data = json.loads(login.out)
+        except ValueError:
+            data = None
+        confirmed = login.ok and isinstance(data, dict) and isinstance(data.get("organizations"), list)
+        _login(row, True if confirmed else False if "not signed in" in login.err.lower() else None, "greptile login")
     elif name == "agy":
         usage = run(["agy", "usage", "--json"], cwd=folder, timeout=60, env=env)
         if not usage.ok and re.search(r"(?i)sign in|log in", usage.out + usage.err):
@@ -64,6 +87,14 @@ def _tool(name, folder):
         else:
             row["limits"] = _limits(usage.out)
     return row
+
+
+def _login(row, known, command):
+    """`known` is None if the program could not tell, for example without a network."""
+    if known is None:
+        row.update(state="installed, login not confirmed", fix=f"Check the network, then the login: {command}")
+    elif not known:
+        row.update(state="installed, not logged in", fix=command)
 
 
 def _limits(text):
@@ -105,7 +136,8 @@ def needed(values, harness):
         "gstackReview": reviews["gstackReview"]["enabled"] or (reviews["security"]["enabled"] and reviews["security"]["gstackSpecialist"]),
         "mattpocockReview": reviews["standards"]["enabled"] or reviews["spec"]["enabled"],
         "claude": reviews["claudeCodeReview"]["enabled"] or (reviews["security"]["enabled"] and reviews["security"]["claudeSecurityReview"]),
-        "codex": False, "adversarialReviewer": other if adversarial["enabled"] != "never" else None}
+        "codex": False, "coderabbit": reviews["coderabbit"]["enabled"], "greptile": reviews["greptile"]["enabled"],
+        "adversarialReviewer": other if adversarial["enabled"] != "never" else None}
     if adversarial["enabled"] != "never":
         result[other] = True
     return result
@@ -127,11 +159,11 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
     if invocation and invocation["options"].get("quick") and reviews["gstackReview"]["specialists"]:
         need["gstackReview"] = True
     found = skills.find(harness, root, chosen_skills(values), loaded) if need["gstackReview"] or need["mattpocockReview"] else {}
-    names = ["git", *(["gh"] if github else []), *(name for name in ("claude", "codex") if need[name])]
+    names = ["git", *(["gh"] if github else []), *(name for name in REVIEWER_TOOLS if need[name])]
     models = values["documentation"]["models"]
     everything = list(dict.fromkeys([*names, *(PROGRAMS[item["harness"]] for item in models)]))
     with ThreadPoolExecutor(len(everything)) as pool:
-        rows = dict(zip(everything, pool.map(tool, everything)))
+        rows = dict(zip(everything, pool.map(lambda name: tool(name, root), everything)))
     tools = {name: rows[name] for name in names}
     writers = [{**item, "state": writer(item, rows[PROGRAMS[item["harness"]]], root)} for item in models]
     reviewers = {}
@@ -145,7 +177,7 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
     def tool_state(name, wanted):
         if not wanted:
             return "turned off"
-        row = tools.get(name) or tool(name)
+        row = tools.get(name) or tool(name, root)
         return "ready" if row["state"] == "ready" else f"{name} {row['state']}. {row.get('fix', '')}".strip()
 
     reviewers["gstackReview"] = skill_state("gstackReview", reviews["gstackReview"]["enabled"])
@@ -158,13 +190,15 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
     if reviews["security"]["enabled"]:
         reviewers["security: gstack"] = skill_state("gstackReview", reviews["security"]["gstackSpecialist"])
         reviewers["security: Claude Code"] = tool_state("claude", reviews["security"]["claudeSecurityReview"])
+    for name in scheduling.SERVICES:
+        reviewers[name] = tool_state(name, reviews[name]["enabled"])
     checklists = {}
     if need["gstackReview"]:
         skill = found["gstackReview"]["skill"]
         checklists = skills.checklists(skill, scheduling.specialists(), root)
         if reviewers.get("security: gstack") == "ready" and not checklists["security"]:
             reviewers["security: gstack"] = "Missing security checklist. Check the gstack installation."
-    code = ("gstackReview", "standards", "spec", "claudeCodeReview", "adversarial")
+    code = ("gstackReview", "standards", "spec", "claudeCodeReview", "adversarial", *scheduling.SERVICES)
     if invocation and invocation["options"].get("quick"):
         reviewers["focused"] = "ready"
         code += ("focused",)

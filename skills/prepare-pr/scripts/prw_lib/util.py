@@ -4,12 +4,19 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
+import sys
 import tempfile
+import threading
+import time
+from contextlib import contextmanager
 
 WINDOWS = os.name == "nt"
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+REPOSITORY_VARIABLES = {"GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX",
+                        "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE", "GIT_REPLACE_REF_BASE"}
 
 
 class Problem(Exception):
@@ -47,6 +54,7 @@ class Result:
 
 def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     """Run a command without a shell. A timeout stops only the process group started here."""
+    data = stdin.encode() if stdin is not None else None
     try:
         process = start(
             argv, cwd=cwd, env=env,
@@ -54,7 +62,6 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None):
             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     except (FileNotFoundError, NotADirectoryError, PermissionError, OSError) as error:
         return Result(127, "", str(error), missing=True)
-    data = stdin.encode() if stdin is not None else None
     try:
         out, err = process.communicate(data, timeout=timeout)
         timed_out = False
@@ -69,12 +76,38 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     return Result(process.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), timed_out)
 
 
+_starting = {"now": False, "signal": None}
+
+
+def stop(number, _=None):
+    """Handler of a signal that ends this program. As an exception, so that a started reviewer or writer is stopped too, instead of continuing alone."""
+    if _starting["now"]:
+        _starting["signal"] = number
+    else:
+        sys.exit(128 + number)
+
+
 def start(argv, **options):
-    """Start a program so that `end_group` reaches everything it starts."""
-    process = subprocess.Popen(argv, start_new_session=True, **options)
-    if WINDOWS:
-        from .windows import Job
-        process.job = Job(process)
+    """Start a program so that `end_group` reaches everything it starts. The caller ends it in a `try` that has to follow immediately.
+
+    A signal to `stop` that arrives while the program starts waits until it can be ended. Python handles signals only in the main thread.
+    """
+    main, process = threading.current_thread() is threading.main_thread(), None
+    if main:
+        _starting["now"] = True
+    try:
+        process = subprocess.Popen(argv, start_new_session=True, **options)
+        if WINDOWS:
+            from .windows import Job
+            process.job = Job(process)
+    finally:
+        if main:
+            waiting = _starting["signal"]
+            _starting.update(now=False, signal=None)  # cleaning up afterwards can start other programs
+            if waiting:
+                if process:
+                    end_group(process, force=True)
+                stop(waiting)
     return process
 
 
@@ -84,10 +117,13 @@ def end_group(process, force=False):
         process.job.end()
         process.kill()  # if it could not be put into the job
         return
-    try:
-        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        pass  # macOS refuses this if the program has just ended by itself
+    for _ in range(10 if force else 1):  # macOS leaves out a process that is just being created, so once is not enough
+        try:
+            os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            return  # nobody is left. macOS refuses it if only ended programs are
+        if force:
+            time.sleep(0.01)
 
 
 def _stop(process):
@@ -144,6 +180,83 @@ def show_file(root, ref, path):
     """Content of a file in a commit, or None if the commit or file does not exist."""
     result = git("show", f"{ref}:{path}", cwd=root, check=False)
     return result.out if result.ok else None
+
+
+@contextmanager
+def temporary_worktree(root, commit, checkout=True):
+    """A temporary worktree of a commit. Without `checkout`, it starts empty, and Git runs no hook or filter for it."""
+    with tempfile.TemporaryDirectory(prefix="prw-") as folder:
+        path = os.path.join(os.path.realpath(folder), "copy")
+        try:
+            git("worktree", "add", "--detach", *([] if checkout else ["--no-checkout"]), path, commit, cwd=root)
+            yield path
+        finally:
+            git("worktree", "remove", "--force", path, cwd=root, check=False)
+
+
+def without_programs_of(root, env):
+    """The environment without folders of the repository in PATH, where a PR could put its own version of a program."""
+    real_root = os.path.realpath(root)
+    folders = [folder for folder in env.get("PATH", "").split(os.pathsep)
+               if os.path.isabs(folder) and not (os.path.realpath(folder) + os.sep).startswith(real_root + os.sep)]
+    return {**env, "PATH": os.pathsep.join(folders)}
+
+
+def run_outside(argv, root, cwd, env, timeout):
+    """Run a program that is in a folder of this environment's PATH, but not a link into the repository, whose files a PR can change.
+
+    For a plain name, Windows would look in the current folder first, and then in the PATH of this process instead.
+    """
+    real_root = os.path.realpath(root) + os.sep if root else None
+    name = argv[0] + (".exe" if WINDOWS else "")
+    paths = (os.path.join(folder, name) for folder in env.get("PATH", "").split(os.pathsep) if os.path.isabs(folder))
+    path = next((path for path in paths if os.path.isfile(path) and os.access(path, os.X_OK)
+                 and not (real_root and os.path.realpath(path).startswith(real_root))), None)
+    if not path:
+        return Result(127, "", f"{argv[0]} is not in PATH.", missing=True)
+    return run([path, *argv[1:]], cwd=cwd, env=env, timeout=timeout)
+
+
+def without_repository(env):
+    """The environment without the variables that tell Git where its repository is, wherever it is started. A Git hook gets them, for example."""
+    return {name: value for name, value in env.items() if name not in REPOSITORY_VARIABLES}
+
+
+@contextmanager
+def temporary_clone(root, commit, branch):
+    """A separate copy of the repository with this commit as its branch, for a program that needs a branch.
+
+    Nothing that happens in the repository changes it. A worktree of the branch would, and while it exists, Git would not let
+    the user check out the branch. Start programs in it only with an environment of `without_repository`.
+    """
+    remotes = (git_out("remote", cwd=root) or "").splitlines()
+    wanted = [git_out("config", "--get", f"branch.{branch}.remote", cwd=root), "origin", *(remotes if len(remotes) == 1 else [])]
+    remote = next((name for name in wanted if name in remotes), None)
+    url = git_out("remote", "get-url", "--", remote, cwd=root) if remote else None
+    settings = {"core.ignoreCase": git_out("config", "--type=bool", "--get", "core.ignoreCase", cwd=root)}
+    if url:
+        settings["remote.origin.url"] = re.sub(r"^(https?://)[^/@]*@", r"\1", url)  # without a user and password
+    default = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"), "git", "ignore")
+    excludes_file = os.path.join(root, git_out("config", "--type=path", "--get", "core.excludesFile", cwd=root) or default)
+    env = {**without_repository(os.environ), "GIT_LFS_SKIP_SMUDGE": "1"}
+    with tempfile.TemporaryDirectory(prefix="prw-") as folder:
+        path = os.path.join(os.path.realpath(folder), "copy")
+        git("clone", "--quiet", "--shared", "--no-checkout", "--no-tags", "--origin", "origin", "-c", f"core.hooksPath={os.devnull}", root, path,
+            cwd=folder, env=env)
+        copied = f"--git-dir={os.path.join(path, '.git')}"
+        git(copied, "remote", "remove", "origin", cwd=path, env=env)
+        settings["core.excludesFile"] = os.path.join(path, ".git", "excludes")
+        # Git copies `shallow` too, but not from a worktree.
+        for name, source in (("excludes", excludes_file), ("info/exclude", git_path(root, "info/exclude")), ("shallow", git_path(root, "shallow"))):
+            copy = os.path.join(path, ".git", name)
+            if os.path.isfile(source):
+                os.makedirs(os.path.dirname(copy), exist_ok=True)
+                shutil.copyfile(source, copy)
+        for key, value in settings.items():
+            if value is not None:
+                git(copied, "config", key, value, cwd=path, env=env)
+        git("checkout", "--quiet", "--no-track", "-B", branch, commit, cwd=path, env=env)
+        yield path
 
 
 def resolve(root, ref):
@@ -219,9 +332,10 @@ def read_text(path):
 
 
 _SECRET_NAME = re.compile(r"(?i)(token|secret|passw(or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credential|authorization|bearer)")
+# The third line finds eyJ..., but starts only once per word, because trying it from every eyJ takes very long for some texts.
 _SECRET_VALUE = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}"
-    r"|eyJ[\w-]{10,}\.[\w-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]+:[^/\s@]+@)")
+    r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]+:[^/\s@]+@)")
 
 
 def looks_secret(text):
