@@ -327,12 +327,14 @@ def cmd_review(options):
     with time_limit(None if options.remaining is None else options.started + options.remaining):
         loaded = _review_context(options)
     root, target = loaded["root"], loaded["target"]
+    if options.kind in scheduling.SERVICES:
+        os.chdir(root)  # the current folder can disappear during the review, and Git would no longer start
     answer = _run_review(options, loaded)
     if options.candidate:
         try:
             with time_limit(time.monotonic() + reviewers.VERIFY_SECONDS):
                 scheduling.candidate(root, target, options.candidate)
-        except Problem as error:
+        except (Problem, OSError) as error:
             if options.kind not in scheduling.SERVICES:
                 raise
             # The review can have cost something, so its answer is not lost.

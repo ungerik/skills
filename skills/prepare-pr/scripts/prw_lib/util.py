@@ -322,8 +322,10 @@ def turn_hooks_off():
 
     Through the environment, this also counts for the programs that are started afterwards.
     """
-    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
-    for number, (key, value) in enumerate((("core.hooksPath", os.devnull), ("core.fsmonitor", "false")), count):
+    off = (("core.hooksPath", os.devnull), ("core.fsmonitor", "false"))
+    if os.environ.get("GIT_CONFIG_PARAMETERS"):  # what `git -c` passes on to the programs it starts. It wins over the variables below
+        os.environ["GIT_CONFIG_PARAMETERS"] += "".join(f" '{key}={value}'" for key, value in off)
+    for number, (key, value) in enumerate(off, int(os.environ.get("GIT_CONFIG_COUNT") or 0)):
         os.environ.update({f"GIT_CONFIG_KEY_{number}": key, f"GIT_CONFIG_VALUE_{number}": value, "GIT_CONFIG_COUNT": str(number + 1)})
 
 
@@ -487,7 +489,9 @@ def _named_secrets(text):
         pattern = _value_pattern((closing or "") + between if quoted else "", quoted and "passphrase" in name[0].lower())
         value = found = pattern.match(text[position:position + 200])[0]
         if not quoted and not re.fullmatch(r"(?:[ \t]|\\\r?\n)+", between):  # neither quoted nor like `Bearer <value>`
-            value = max(re.match(r"[^()\[\]{},;<>]*", found)[0].split("."), key=len)  # perhaps an attribute
+            value = re.match(r"[^()\[\]{},;<>]*", found)[0]
+            if "." in value and not re.search(r"\.[0-9]\w{9}|[0-9][A-Za-z]\w*[0-9][A-Za-z]", value):  # no name in code looks like that
+                value = max(value.split("."), key=len)  # perhaps an attribute
             called = re.match(r"[^()\[\]{},;<>]*[(\[]", found)
             alone = not between and not closing or between.isspace()  # at the end of a line, or just text
             listed = re.search("[,(]", between) and not (closing and re.match(r"[\]\s]*,", between))  # in a list or a call. A quoted name can be one of CSV

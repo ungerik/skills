@@ -598,6 +598,7 @@ class Services(RepositoryTest):
                      "Authorization: Basic KEY", '"Bearer " + "KEY"', "login --NAME \\\n  KEY", "set_NAME('-KEY')", "set('NAME', '+KEY')", '"NAME",KEY', "Authorization: Bearer -KEY", "NAME+='KEY'",
                      "NAME: str = 'KEY'", 'var NAME string = "KEY"', "const NAME: &'static str = \"KEY\"", 'char NAME[] = "KEY"', 'NAME <- "KEY"', '{"name": "NAME", "value": "KEY"}', "- name: NAME\n  value: KEY",
                      "secrets_manager_of_the_production_database_admin_NAME=KEY", "NAME='(KEY'", "NAME = b'KEY'", 'char NAME[64] = "KEY"',
+                     "NAME=aB3xaB.0aB3xaB3xaB3xaB", "NAME: aB3xaB.xaB3xaB3xaB3xaB",
                      # A value ends with the quote it starts with.
                      '{"NAME": "ab1\'KEY"}', '{"NAME": "KEY\'words"}', "NAME = 'ab1\"KEY`words'", '{"NAME": "ab1\\"KEY\\"words"}', '{\\"NAME\\": \\"ab1\'KEY\\"}',
                      # A real password can start like a placeholder.
@@ -927,9 +928,11 @@ class Services(RepositoryTest):
         self.service("greptile", self.review())
         for name in ("coderabbit", "greptile"):
             with self.subTest(name):
-                os.utime(os.path.join(self.root, "a.txt"))  # git status updates its index
-                self.assertTrue(self.prw("review", name)["usable"])
-                self.assertFalse(os.path.exists(ran))
+                # `git -c` passes its settings on like this.
+                for passed_on in ({}, {"GIT_CONFIG_PARAMETERS": "'core.hooksPath=.githooks' 'core.fsmonitor=.githooks/post-checkout'"}):
+                    os.utime(os.path.join(self.root, "a.txt"))  # git status updates its index
+                    self.assertTrue(self.prw("review", name, env=passed_on)["usable"])
+                    self.assertFalse(os.path.exists(ran))
 
     def test_no_answer_shows_a_secret(self):
         # A service, git or a file name can contain one, also where the user agreed to send it.
@@ -1031,6 +1034,16 @@ exec {shlex.quote(shutil.which("git"))} "$@"
                 self.assertEqual((answer["ran"], len(answer["result"]), answer["usable"]), (True, 1, False))
                 self.assertIn("cannot be checked", answer["problem"])
                 os.remove(broken)
+
+    def test_a_review_is_kept_if_the_current_folder_is_gone(self):
+        folder = os.path.join(self.root, "folder")
+        self.service("coderabbit", [FINDING, {**COMPLETE, "findings": 1}], action=f"import os; os.rmdir({folder!r})")
+        self.service("greptile", self.review(), action=f"import os; os.rmdir({folder!r})")
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                os.mkdir(folder)
+                answer = self.prw("review", name, cwd=folder)
+                self.assertEqual((answer["problem"], len(answer["result"]), answer["usable"]), (None, 1, True))
 
     def test_a_review_is_kept_if_its_folder_cannot_be_removed(self):
         first = "import tempfile; tempfile.TemporaryDirectory.cleanup = lambda folder: open('/nowhere/at/all')"
