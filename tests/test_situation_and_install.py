@@ -1,9 +1,11 @@
 import json
 import os
+import subprocess
+import sys
 import time
 import unittest
 
-from helpers import ROOT, RepositoryTest
+from helpers import ROOT, SCRIPTS, RepositoryTest
 
 GSTACK = "---\nname: {}\ndescription: Review (gstack)\n---\n# Pre-Landing PR Review\n"
 MATT = "---\nname: code-review\n---\nTwo-axis review:\n- **Standards**: x\n- **Spec**: y\n"
@@ -234,6 +236,16 @@ class Skills(RepositoryTest):
         self.assertEqual(self.find("claude")["reviewers"]["greptile"], "ready")
         for skill in ("merge-pr", "document-pr"):
             self.assertFalse({"coderabbit", "greptile"} & set(self.find("claude", "--skill", skill)["tools"]), skill)
+
+    def test_doctor_starts_no_program_of_a_repository_that_git_refuses(self):
+        self.write("tools/coderabbit", "#!/bin/sh\necho 1.0\n")
+        os.chmod(os.path.join(self.root, "tools/coderabbit"), 0o755)
+        self.write(".git/config", "[")
+        self.write("docs/a.md", "")
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from prw_lib import doctor; print(doctor.tool('coderabbit')['state'])"
+        result = subprocess.run([sys.executable, "-B", "-c", code, SCRIPTS], cwd=os.path.join(self.root, "docs"), capture_output=True, text=True,
+                                env={**self.env, "PATH": os.path.join(self.root, "tools")})
+        self.assertEqual(result.stdout.strip(), "not installed", result.stderr)
 
     def test_doctor_changes_nothing(self):
         self.publish_main({"a.txt": "1"})

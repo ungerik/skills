@@ -594,7 +594,9 @@ class Services(RepositoryTest):
         for text in ("NAME=KEY", "NAME: 'KEY'", 'NAME = "KEY"', "NAME := `KEY`", "NAME => 'KEY'", "x['NAME'] = 'KEY'", "<NAME>KEY</NAME>", '{\\"NAME\\": \\"KEY\\"}', "set('NAME', 'KEY')", "set_NAME('KEY')",
                      "NAME     =       'KEY'", "NAME:\n    'KEY'", "NAME: |\n  KEY", "NAME: >-\n  KEY", "| NAME | KEY |", "login --NAME KEY", "?NAME=KEY&x=1", "?NAME=$X&NAME=KEY", "my_NAME_2=/KEY", "The NAME=KEY. It",
                      "NAME=ab1.KEY.v1", '"Authorization": "Bearer KEY"', '"Authorization": "token ab1.KEY"', '"Authorization": "Bearer  ab1.KEY"', 'curl -H "Authorization: Bearer "KEY""', "AUTHORIZATION=Bearer 'KEY'",
-                     "Authorization: Basic KEY", '"Bearer " + "KEY"', "login --NAME \\\n  KEY", "set_NAME('-KEY')", "set('NAME', '+KEY')", '"NAME",KEY', "Authorization: Bearer -KEY", "NAME+='KEY'"):
+                     "Authorization: Basic KEY", '"Bearer " + "KEY"', "login --NAME \\\n  KEY", "set_NAME('-KEY')", "set('NAME', '+KEY')", '"NAME",KEY', "Authorization: Bearer -KEY", "NAME+='KEY'",
+                     "NAME: str = 'KEY'", 'var NAME string = "KEY"', "const NAME: &'static str = \"KEY\"", 'char NAME[] = "KEY"', 'NAME <- "KEY"', '{"name": "NAME", "value": "KEY"}', "- name: NAME\n  value: KEY",
+                     "secrets_manager_of_the_production_database_admin_NAME=KEY", "NAME='(KEY'"):
             for name in ("api_key", "PASSWORD", "clientSecret", "access-token"):
                 with self.subTest(text, name=name):
                     changed = text.replace("NAME", name).replace("KEY", "aB3x" * 6)

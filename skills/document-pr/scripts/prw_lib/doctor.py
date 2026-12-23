@@ -7,7 +7,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 from . import reviewers as reviewer_tools, scheduling, settings, skills
-from .util import Problem, git_out, hide_secrets, run, run_outside
+from .util import Problem, enclosing_repository, git_out, hide_secrets, run, run_outside
 
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
 INSTALL_HELP = {
@@ -28,7 +28,7 @@ def tool(name, root=None):
     """not installed, installed but not logged in, or ready."""
     # In an empty folder, because a repository can contain configuration that makes some of these programs run commands.
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
-        return _tool(name, folder, root)
+        return _tool(name, folder, root or enclosing_repository(os.getcwd()))
 
 
 def _tool(name, folder, root):

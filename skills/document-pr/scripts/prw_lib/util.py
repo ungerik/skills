@@ -223,6 +223,15 @@ def repo_root(cwd=None):
     return root
 
 
+def enclosing_repository(path):
+    """The nearest folder around this one with a `.git`, or None. Unlike `repo_root`, it also finds a repository that Git refuses."""
+    while not os.path.lexists(os.path.join(path, ".git")):
+        if path == os.path.dirname(path):
+            return None
+        path = os.path.dirname(path)
+    return path
+
+
 def git_path(root, name):
     path = git_out("rev-parse", "--git-path", name, cwd=root)
     return os.path.join(root, path)  # an absolute path stays as it is
@@ -438,10 +447,12 @@ _SECRET_VALUE = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}"
     r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]*:[^/\s@]+@)")
 
-# A name like AWS_SECRET_ACCESS_KEY, the quote after it, and what else can be between it and its value in some notation.
+# A name like AWS_SECRET_ACCESS_KEY, perhaps a type, the quote after the name, and what else can be between it and its value in some
+# notation, also in pairs like `name: API_KEY, value: ...`.
 _NAMED_VALUE = re.compile(
-    r"""(?i)(?:(?:token|secret|passw(?:or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credential|authorization|bearer)[\w-]{0,40}|\bbasic)"""
-    r"""(\\?["'`])?((?:[\s"'`\\\]:=>|,(]|-(?=[\s"'`])|\+(?=[\s"'`=])){0,100})""")
+    r"""(?i)(?:(?:token|secret|passw(?:or)?d|passphrase|(?:api|access|private|account|auth|encryption|signing|master)[-_]?key|credential|authorization|bearer)"""
+    r"""[\w-]{0,40}(?![\w-])|\bbasic)(?:(?:&'static[ ]|[^\W\d]|[:.,*&|?\[\]<> \t]){1,80}?(?==[ \t]{0,9}["'`]))?"""
+    r"""(\\?["'`])?((?:[\s"'`\\\]:=>|,(]|-(?=[\s"'`])|\+(?=[\s"'`=\\])|(?<=bearer)\+|(?<=basic)\+|<-(?=[\s"'`])|(?<![\w-])value(?![\w-])){0,100})""")
 
 
 def _named_secrets(text):
@@ -453,12 +464,12 @@ def _named_secrets(text):
     while name:
         position, (closing, between) = name.end(), name.groups()
         found = re.match(r"""[^\s"'`]*""", text[position:position + 200])[0]
-        value, last = found, re.split("[,(]", between)[-1]
-        if not re.search("[\"'`][^+]*$", last) and not re.fullmatch(r"(?:[ \t]|\\\r?\n)+", between):  # neither quoted nor like `Bearer <value>`
+        value, quoted = found, closing and not between or re.search("[\"'`][^+]*$", between)
+        if not quoted and not re.fullmatch(r"(?:[ \t]|\\\r?\n)+", between):  # neither quoted nor like `Bearer <value>`
             value = max(re.match(r"[^()\[\]{},;<>]*", found)[0].split("."), key=len)  # perhaps an attribute
             called = re.match(r"[^()\[\]{},;<>]*[(\[]", found)
             alone = not between and not closing or between.isspace()  # at the end of a line, or just text
-            listed = last != between and not (closing and re.match(r"[\]\s]*,", between))  # in a list or a call. A quoted name can be one of CSV
+            listed = re.search("[,(]", between) and not (closing and re.match(r"[\]\s]*,", between))  # in a list or a call. A quoted name can be one of CSV
             if called or alone or listed:
                 value = ""
         if len(value) >= 20 and found[0] not in "$<{%" and re.search("[0-9]", value) and re.search("[A-Za-z]", value):
