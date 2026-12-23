@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
-from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, write_atomic
+from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, without_secrets, write_atomic
 
 SKILLS = ("prepare-pr", "document-pr", "merge-pr")
 
@@ -575,7 +575,7 @@ def main(argv):
         except UnicodeError as error:
             raise Problem(f"A file is not valid UTF-8: {error}")
     except Problem as problem:
-        _print_json({"error": str(problem), **problem.details})
+        _print_json({"error": without_secrets(str(problem)), **problem.details})
         return 1
     if isinstance(answer, str):
         sys.stdout.write(answer)

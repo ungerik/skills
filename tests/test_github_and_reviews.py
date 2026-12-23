@@ -557,7 +557,8 @@ class Services(RepositoryTest):
             with self.subTest("UTF-16", service=service):
                 refused(service, "export.txt")
         # Keys without a known form are recognized by their name, and the names of files in any capitals.
-        for name, text in (("deploy.sh", "export AWS_SECRET_ACCESS_" + "KEY=" + "aB3/" * 10), ("app.json", '{"api_' + 'key": "' + "aB3x" * 6 + '"}'), ("old/.ENV", "NAME=value")):
+        for name, text in (("header.json", '{"Authori' + 'zation": "Bearer ' + "aB3x" * 6 + '"}'), ("header.js", 'headers.set("Authori' + 'zation", "Bearer ' + "aB3x" * 6 + '")'),
+                           ("settings.py", 'settings["api_' + 'key"] = "' + "aB3x" * 6 + '"'), ("settings.xml", "<pass" + "word>" + "aB3x" * 6 + "</pass" + "word>"), ("deploy.sh", "export AWS_SECRET_ACCESS_" + "KEY=" + "aB3/" * 10), ("app.json", '{"api_' + 'key": "' + "aB3x" * 6 + '"}'), ("old/.ENV", "NAME=value")):
             self.git("update-ref", "refs/remotes/origin/main", "HEAD")
             self.write(name, text)
             self.commit()
@@ -876,6 +877,13 @@ class Services(RepositoryTest):
         self.git("config", "core.excludesFile", os.path.join(self.root, ".gitignore"))
         approval = re.search(r"--secrets-approved (\w+)", self.prw("review", "greptile")["reason"])[1]
         self.assertNotIn("a1B2a1B2", json.dumps(self.prw("review", "greptile", "--secrets-approved", approval)))
+        # The error of Git contains the name of a file that is too long for the disk.
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{self.git('rev-parse', 'HEAD:a.txt').strip()},{made_up + 'x' * 250}")
+        self.git("commit", "-q", "-m", "A long name")
+        approval = re.search(r"--secrets-approved (\w+)", self.prw("review", "greptile")["reason"])[1]
+        error = self.prw_error("review", "greptile", "--secrets-approved", approval)
+        self.assertRegex(error, r"\(hidden, .*File name too long")
+        self.assertNotIn("a1B2a1B2", error)
 
     @unittest.skipIf(os.name == "nt", "simulated in test_windows.py")
     def test_nothing_that_a_service_started_goes_on(self):
