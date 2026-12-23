@@ -436,29 +436,44 @@ _SECRET_VALUE = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}"
     r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]*:[^/\s@]+@)")
 
-# A name like AWS_SECRET_ACCESS_KEY, then punctuation of any notation, then a long value with letters and digits. Only quotes or a scheme
-# such as Bearer show that a value is not code, so without them, a call or an attribute is not one. All repetitions before the value is
-# found have a limit, so that no text takes long.
-_SECRET_ASSIGNMENT = re.compile(r"""(?ix)
-    ((?:(?:token|secret|passw(?:or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credential|authorization|bearer)[\w-]{0,40}|\bbasic)
-    (?=\s{0,9}[^\w\s-]|[ ]{1,9}\w)  # a name alone at the end of a line does not count
-    (?:[\s"'`\\\]:=>|+]|(?<=["'`]),|\((?=\s{0,9}["'`])){1,12})
-    (?![$<{%\s"'`\\\]:=>|+])  # a placeholder, or more punctuation
-    (?:(?:(?<=["'`])|(?<=bearer\ )|(?<=basic\ ))(?=[^\s"'`]{0,200}?[0-9])(?=[^\s"'`]{0,200}?[a-z])[^\s"'`]{20}
-    |(?=[^\s"'`()\[\]{}.,;<>]{0,200}?[0-9])(?=[^\s"'`()\[\]{}.,;<>]{0,200}?[a-z])
-    (?![^\s"'`()\[\]{}.,;<>]{0,200}[(\[.])[^\s"'`()\[\]{}.,;<>]{20})[^\s"'`]*""")
+_NAMED_VALUE = re.compile(
+    r"""(?i)(?:(?:token|secret|passw(?:or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credential|authorization|bearer)[\w-]{0,40}|\bbasic)"""
+    r"""([\s"'`\\\]:=>|+,(-]{1,100})""")
+
+
+def _named_secrets(text):
+    """Start and end of each long value with letters and digits after a name like AWS_SECRET_ACCESS_KEY, in any notation.
+
+    Without quotes, it could be code. Everything this looks at has a limit, so that no text takes long.
+    """
+    name = _NAMED_VALUE.search(text)
+    while name:
+        position, between = name.end(), name[1]
+        found = re.match(r"""[^\s"'`]*""", text[position:position + 200])[0]
+        value = found
+        if between[-1] not in "\"'`" and between.strip(" \t"):  # neither quoted nor like `Bearer <value>` or `--token <value>`
+            if not re.search("[:=>|+]", between) or re.search("[,(]", between):
+                value = ""  # a name in a list or a call
+            else:
+                value = re.match(r"[^()\[\]{},;<>]*", found)[0]
+                value = "" if found[len(value):len(value) + 1] in ("(", "[") else max(value.split("."), key=len)  # a call, or perhaps an attribute
+        if len(value) >= 20 and found[0] not in "$<{%" and re.search("[0-9]", value) and re.search("[A-Za-z]", value):
+            start, position = position, re.compile(r"""[^\s"'`]*""").match(text, position).end()
+            yield start, position
+        name = _NAMED_VALUE.search(text, position)
 
 
 def contains_secret(text):
     """Whether a text contains a known form of secret. Unlike `looks_secret`, it is for whole files, so it avoids false alarms."""
-    return bool(_SECRET_VALUE.search(text) or _SECRET_ASSIGNMENT.search(text))
+    return bool(_SECRET_VALUE.search(text) or next(_named_secrets(text), None))
 
 
 def without_secrets(text):
     """A text for reports without everything that `contains_secret` finds. `hide_secrets` would hide all of it."""
     if "PRIVATE KEY-----" in text:  # it contains spaces, and the key follows in other words
         return "(hidden, because it contains a private key)"
-    text = _SECRET_ASSIGNMENT.sub(r"\1(hidden, because it looks like a secret)", text)
+    for start, end in reversed(list(_named_secrets(text))):
+        text = text[:start] + "(hidden, because it looks like a secret)" + text[end:]
     return "".join("(hidden, because it looks like a secret)" if _SECRET_VALUE.search(word) else word for word in re.split(r"(\s+)", text))
 
 

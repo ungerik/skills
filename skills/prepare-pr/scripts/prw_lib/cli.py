@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
-from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, without_secrets, write_atomic
+from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
 SKILLS = ("prepare-pr", "document-pr", "merge-pr")
 
@@ -322,6 +322,8 @@ def cmd_schedule(options):
 def cmd_review(options):
     if options.remaining is not None and options.remaining <= 0:
         raise Problem("No review time remains.")
+    if options.kind in scheduling.SERVICES:
+        turn_hooks_off()
     with time_limit(None if options.remaining is None else options.started + options.remaining):
         loaded = _review_context(options)
     root, target = loaded["root"], loaded["target"]

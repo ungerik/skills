@@ -12,7 +12,7 @@ import time
 from . import records
 from .situation import secret_file
 from .skills import replaces_official_review
-from .util import OutOfTime, Problem, _stop, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, turn_hooks_off, without_programs_of, without_repository, without_secrets
+from .util import OutOfTime, Problem, _stop, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, without_programs_of, without_repository, without_secrets
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -425,7 +425,6 @@ def _count_problem(last, findings, unreadable):
 def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
     """A review of all committed changes by CodeRabbit. Only uses reviews that are included in the user's plan."""
     incomplete, findings = None, []
-    turn_hooks_off()
     try:
         with time_limit(time.monotonic() + timeout_minutes * 60):
             env, removed = service_environment(root)
@@ -485,7 +484,6 @@ def _is_greptile_result(content):
 
 def greptile(root, target, commit, secrets_approved=None, tier="account", timeout_minutes=30):
     """A review of all committed changes by Greptile. Each completed review can cost credits."""
-    turn_hooks_off()
     try:
         with time_limit(time.monotonic() + timeout_minutes * 60):
             env, removed = service_environment(root)

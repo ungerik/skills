@@ -10,7 +10,7 @@ import unittest
 
 from helpers import SCRIPTS, RepositoryTest
 
-from prw_lib.util import end_group
+from prw_lib.util import contains_secret, end_group, without_secrets
 
 HEAD, OLD = "a" * 40, "b" * 40
 
@@ -556,10 +556,8 @@ class Services(RepositoryTest):
         for service in ("coderabbit", "greptile"):
             with self.subTest("UTF-16", service=service):
                 refused(service, "export.txt")
-        # Keys without a known form are recognized by their name in many notations, and the names of files in any capitals.
-        for name, text in (("header.json", '{"Authori' + 'zation": "Bearer ' + "aB3x" * 6 + '"}'), ("header.js", 'headers.set("Authori' + 'zation", "Bearer ' + "aB3x" * 6 + '")'),
-                           ("settings.py", 'settings["api_' + 'key"] = "' + "aB3x" * 6 + '"'), ("settings.xml", "<pass" + "word>" + "aB3x" * 6 + "</pass" + "word>"), ("deploy.sh", "export AWS_SECRET_ACCESS_" + "KEY=/" + "aB3/" * 10),
-                           ("call.sh", 'curl -H "Authori' + 'zation: Bearer "' + "aB3x" * 6 + '""'), ("login.sh", "login --pass" + "word " + "aB3x" * 6), ("block.yaml", "pass" + "word: |\n  " + "aB3x" * 6), ("app.json", '{"api_' + 'key": "' + "aB3x" * 6 + '"}'), ("old/.ENV", "NAME=value")):
+        # Keys without a known form are recognized by their name, and the names of files in any capitals.
+        for name, text in (("deploy.sh", "export AWS_SECRET_ACCESS_" + "KEY=/" + "aB3/" * 10), ("app.json", '{"api_' + 'key": "' + "aB3x" * 6 + '"}'), ("old/.ENV", "NAME=value")):
             self.git("update-ref", "refs/remotes/origin/main", "HEAD")
             self.write(name, text)
             self.commit()
@@ -590,6 +588,23 @@ class Services(RepositoryTest):
         for service in ("coderabbit", "greptile"):
             with self.subTest(service):
                 self.assertNotEqual(refused(service, ".env", "--secrets-approved", code), code)
+
+    def test_a_key_is_recognized_in_every_notation(self):
+        # NAME stands for a name of a secret and KEY for a made-up key, so that no other tool takes this file for a leak.
+        for text in ("NAME=KEY", "NAME: 'KEY'", 'NAME = "KEY"', "NAME := `KEY`", "NAME => 'KEY'", "x['NAME'] = 'KEY'", "<NAME>KEY</NAME>", '{\\"NAME\\": \\"KEY\\"}', "set('NAME', 'KEY')", "set_NAME('KEY')",
+                     "NAME     =       'KEY'", "NAME:\n    'KEY'", "NAME: |\n  KEY", "NAME: >-\n  KEY", "| NAME | KEY |", "login --NAME KEY", "?NAME=KEY&x=1", "?NAME=$X&NAME=KEY", "my_NAME_2=/KEY", "The NAME=KEY. It",
+                     "NAME=ab1.KEY.v1", '"Authorization": "Bearer KEY"', '"Authorization": "token ab1.KEY"', '"Authorization": "Bearer  ab1.KEY"', 'curl -H "Authorization: Bearer "KEY""', "AUTHORIZATION=Bearer 'KEY'",
+                     "Authorization: Basic KEY", '"Bearer " + "KEY"'):
+            for name in ("api_key", "PASSWORD", "clientSecret", "access-token"):
+                with self.subTest(text, name=name):
+                    changed = text.replace("NAME", name).replace("KEY", "aB3x" * 6)
+                    self.assertTrue(contains_secret(changed))
+                    self.assertNotIn("aB3x", without_secrets(changed))
+        for text in ("token = get_token_for_user_number_1()", "password=${PASSWORD_FROM_ENVIRONMENT_1}", "token: ${{ secrets.PRODUCTION_TOKEN_1 }}", "'password': '<your-password-here-123456>'", "api_key = settings.production.api_key_2",
+                     '"Authorization": "Bearer $TOKEN_FROM_ENVIRONMENT_1"', "def f(token, other_argument_with_number_1): pass", "load_token(configuration_name_v2_long)", "token\nanother_long_name_with_1 = 2", "access_token: string"):
+            with self.subTest(text):
+                self.assertFalse(contains_secret(text))
+                self.assertEqual(without_secrets(text), text)
 
     def test_nothing_is_sent_if_git_shows_other_contents(self):
         # Git can be told to show another object here. The copy for Greptile would contain the original one.
@@ -841,6 +856,12 @@ class Services(RepositoryTest):
         return json.loads(result.stdout)
 
     def test_missing_slow_or_editing_services_are_not_used(self):
+        # Only git, because a real service could be installed next to it.
+        only_git = os.path.join(self.temporary, "only-git")
+        os.makedirs(only_git)
+        with open(os.path.join(only_git, "git"), "w", encoding="utf-8") as file:
+            file.write(f'#!/bin/sh\nexec {shlex.quote(shutil.which("git"))} "$@"\n')
+        os.chmod(file.name, 0o755)
         for name in ("coderabbit", "greptile"):
             with self.subTest(name):
                 self.service(name, [COMPLETE] if name == "coderabbit" else self.review(), action=f'open({os.path.join(self.root, "a.txt")!r}, "w").write("x")')
@@ -848,7 +869,7 @@ class Services(RepositoryTest):
                 self.git("checkout", "-q", ".")
                 self.service(name, "", action="import time; time.sleep(60)")
                 self.assertIn("did not finish in time", self.directly(name, 0.1)["reason"])
-                self.assertIn("cannot start", self.directly(name, PATH="/usr/bin:/bin")["reason"])
+                self.assertIn("cannot start", self.directly(name, PATH=only_git)["reason"])
 
     def test_a_complete_review_counts_even_if_the_service_does_not_end(self):
         # It can have cost something. Without findings, nothing else shows that it is complete.
@@ -874,7 +895,7 @@ class Services(RepositoryTest):
         for name in ("coderabbit", "greptile"):
             with self.subTest(name):
                 os.utime(os.path.join(self.root, "a.txt"))  # git status updates its index
-                self.assertTrue(self.directly(name)["usable"])
+                self.assertTrue(self.prw("review", name)["usable"])
                 self.assertFalse(os.path.exists(ran))
 
     def test_no_answer_shows_a_secret(self):
