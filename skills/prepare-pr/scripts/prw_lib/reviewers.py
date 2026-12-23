@@ -308,7 +308,9 @@ def _branch_start(root, target, commit):
 
 def _state_of(root, commit):
     """The state of the repository, if exactly this commit can be sent. Somebody could check out another one after the changes were looked at."""
+    started = time.monotonic()
     before = _state(root)
+    before["seconds"] = time.monotonic() - started
     if before["head"] != commit:
         raise Problem("Nothing was sent, because another commit is checked out. Look at the changes again.")
     if git("replace", "--list", cwd=root).out:
@@ -327,8 +329,10 @@ def _secret_reason(root, start, commit, service, approved):
         modes, blobs = entry[1:].split(" ")[:2], entry.split(" ")[2:4]
         texts = [git("cat-file", "blob", blob, cwd=root).out
                  for mode, blob in zip(modes, blobs) if mode not in ("000000", "160000")]  # neither missing nor a submodule
-        if secret_file(name) or any(_SECRET_VALUE.search(text) for text in (name, *texts)):
+        if secret_file(name) or any(_SECRET_VALUE.search(text.replace("\0", "")) for text in (name, *texts)):  # UTF-16 has a zero in each letter
             found.append((name, *blobs))
+    if any("\ufffd" in name for name, *_ in found):
+        return "A changed file looks like it contains a secret, but its name is not in UTF-8, so an approval could count for another file. Nothing was sent."
     code = hashlib.sha256(json.dumps([service, found]).encode()).hexdigest()[:16]
     if not found or approved == code:
         return None
@@ -360,7 +364,7 @@ def _service_answer(name, reason, incomplete, findings, changed, problem, **more
 def _judge_service(root, before):
     """What changed during the review. It can have cost something, so its answer is not lost if that cannot be found out."""
     try:
-        with time_limit(time.monotonic() + VERIFY_SECONDS):
+        with time_limit(time.monotonic() + max(VERIFY_SECONDS, 3 * before["seconds"])):  # a large repository takes longer
             return _judge_changes(before, _state(root), False)
     except (Problem, OSError) as error:
         return [], f"The repository cannot be checked after the review. Its result must not be used without looking at the changes. {error}"
@@ -408,10 +412,10 @@ def _count_problem(last, findings, unreadable):
 
 def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
     """A review of all committed changes by CodeRabbit. Only uses reviews that are included in the user's plan."""
-    env, removed = service_environment(root)
     incomplete, findings = None, []
     try:
         with time_limit(time.monotonic() + timeout_minutes * 60):
+            env, removed = service_environment(root)
             before = _state_of(root, commit)
             start = _branch_start(root, target, before["head"])
             edited = git_out("diff", "--name-only", start, before["head"], "--", *CODERABBIT_FILES, cwd=root)
@@ -468,9 +472,9 @@ def _is_greptile_result(content):
 
 def greptile(root, target, commit, secrets_approved=None, tier="account", timeout_minutes=30):
     """A review of all committed changes by Greptile. Each completed review can cost credits."""
-    env, removed = service_environment(root)
     try:
         with time_limit(time.monotonic() + timeout_minutes * 60):
+            env, removed = service_environment(root)
             before = _state_of(root, commit)
             start = _branch_start(root, target, before["head"])
             if not before["branch"]:
@@ -482,7 +486,7 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
             if secret:
                 return _service_answer("Greptile", secret, None, [], [], None)
             # Greptile reads the checked-out branch when it starts, and somebody could check out another one just before.
-            with temporary_clone(root, before["head"], before["branch"]) as folder:
+            with temporary_clone(root, before["head"], before["branch"], env) as folder:
                 # Greptile leaves out files that git ignores without a message. It asks git in the same way, and sends all files if that fails.
                 here, there = (git("check-ignore", "--no-index", "--stdin", "-z", cwd=place, env=variables, stdin=names, check=False)
                                for place, variables in ((root, None), (folder, env)))

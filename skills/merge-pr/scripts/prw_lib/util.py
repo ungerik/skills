@@ -13,7 +13,7 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 WINDOWS = os.name == "nt"
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
@@ -241,10 +241,21 @@ def show_file(root, ref, path):
 
 
 @contextmanager
+def temporary_folder():
+    """A folder that is removed afterwards. If that fails, the system cleans it up some day, and the result of the work in it is not lost."""
+    folder = tempfile.TemporaryDirectory(prefix="prw-")
+    try:
+        yield os.path.realpath(folder.name)
+    finally:
+        with suppress(OSError):
+            folder.cleanup()
+
+
+@contextmanager
 def temporary_worktree(root, commit, checkout=True):
     """A temporary worktree of a commit. Without `checkout`, it starts empty, and Git runs no hook or filter for it."""
-    with tempfile.TemporaryDirectory(prefix="prw-") as folder:
-        path = os.path.join(os.path.realpath(folder), "copy")
+    with temporary_folder() as folder:
+        path = os.path.join(folder, "copy")
         try:
             git("worktree", "add", "--detach", *([] if checkout else ["--no-checkout"]), path, commit, cwd=root)
             yield path
@@ -301,11 +312,12 @@ def without_repository(env):
 
 
 @contextmanager
-def temporary_clone(root, commit, branch):
+def temporary_clone(root, commit, branch, env):
     """A separate copy of the repository with this commit as its branch, for a program that needs a branch.
 
     Nothing that happens in the repository changes it. A worktree of the branch would, and while it exists, Git would not let
-    the user check out the branch. Start programs in it only with an environment of `without_repository`.
+    the user check out the branch. Git and the programs in it need an environment of `without_repository`. The files have exactly
+    the committed contents: a filter for them could start a program that a PR brings, or decrypt something.
     """
     remotes = (git_out("remote", cwd=root) or "").splitlines()
     wanted = [git_out("config", "--get", f"branch.{branch}.remote", cwd=root), "origin", *(remotes if len(remotes) == 1 else [])]
@@ -316,9 +328,8 @@ def temporary_clone(root, commit, branch):
         settings["remote.origin.url"] = re.sub(r"^(https?://)[^/@]*@", r"\1", url)  # without a user and password
     default = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"), "git", "ignore")
     excludes_file = os.path.join(root, git_out("config", "--type=path", "--get", "core.excludesFile", cwd=root) or default)
-    env = {**without_repository(os.environ), "GIT_LFS_SKIP_SMUDGE": "1"}
-    with tempfile.TemporaryDirectory(prefix="prw-") as folder:
-        path = os.path.join(os.path.realpath(folder), "copy")
+    with temporary_folder() as folder:
+        path = os.path.join(folder, "copy")
         git("clone", "--quiet", "--shared", "--no-checkout", "--no-tags", "--origin", "origin", "-c", f"core.hooksPath={os.devnull}", root, path,
             cwd=folder, env=env, timeout=3600)  # large repositories take long, and `time_limit` ends it before
         copied = f"--git-dir={os.path.join(path, '.git')}"
@@ -330,6 +341,9 @@ def temporary_clone(root, commit, branch):
             if os.path.isfile(source):
                 os.makedirs(os.path.dirname(copy), exist_ok=True)
                 shutil.copyfile(source, copy)
+        os.makedirs(os.path.join(path, ".git", "info"), exist_ok=True)
+        with open(os.path.join(path, ".git", "info", "attributes"), "w", encoding="utf-8") as file:
+            file.write("* -filter -ident -text -working-tree-encoding\n")  # counts more than the committed .gitattributes
         for key, value in settings.items():
             if value is not None:
                 git(copied, "config", key, value, cwd=path, env=env)

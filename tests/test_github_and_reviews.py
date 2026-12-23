@@ -548,6 +548,14 @@ class Services(RepositoryTest):
         for service in ("coderabbit", "greptile"):
             with self.subTest("password", service=service):
                 refused(service, "config.txt")
+        # Some programs write UTF-16.
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        with open(os.path.join(self.root, "export.txt"), "w", encoding="utf-16") as file:
+            file.write(made_up)
+        self.commit()
+        for service in ("coderabbit", "greptile"):
+            with self.subTest("UTF-16", service=service):
+                refused(service, "export.txt")
         # The answer of the user counts for these files only. A file can also be suspicious because of its name, which must not show a key.
         self.write(".env", "NAME=value")
         self.write(made_up + ".txt", "")
@@ -578,6 +586,30 @@ class Services(RepositoryTest):
         self.assertEqual((answer["ran"], answer["usable"]), (False, False))
         self.assertIn("not in UTF-8", answer["reason"])
         self.assertEqual(self.calls("greptile"), [])
+
+    def test_an_approval_needs_a_file_name_that_can_be_read(self):
+        # Two names that cannot be read look the same, so an approval could count for the wrong file.
+        self.service("coderabbit", [COMPLETE])
+        self.write("a.txt", "ghp_" + "a1B2" * 9)
+        self.commit()
+        self.git("update-index", "--add", "--cacheinfo", f"100644,{self.git('rev-parse', 'HEAD:a.txt').strip()},caf\udce9.txt")
+        self.git("commit", "-q", "-m", "A name in Latin-1")
+        answer = self.directly("coderabbit")
+        self.assertIn("not in UTF-8", answer["reason"])
+        self.assertNotIn("--secrets-approved", answer["reason"])
+        self.assertEqual(self.calls("coderabbit"), [])
+
+    def test_greptile_gets_the_committed_contents_and_no_filter_runs(self):
+        # A filter of the user can start a program that the PR brings, or decrypt a file.
+        filtered = os.path.join(self.temporary, "filtered")
+        self.git("config", "--global", "filter.own.smudge", f"touch {shlex.quote(filtered)}; echo decrypted")
+        self.write(".gitattributes", "*.txt filter=own text eol=crlf\n")
+        self.write("a.txt", "encrypted\n")
+        self.commit()
+        self.service("greptile", self.review(), action='assert open("a.txt", "rb").read() == b"encrypted\\n"')
+        self.assertTrue(self.prw("review", "greptile")["usable"])
+        self.assertEqual(self.calls("greptile")[-1]["status"], "")
+        self.assertFalse(os.path.exists(filtered))
 
     def test_coderabbit_never_costs_money(self):
         used_up = {**FREE, "includedReviews": {"limit": 3, "remaining": 0, "fullCapacityInMs": 3_400_000}}
@@ -639,10 +671,12 @@ class Services(RepositoryTest):
 
     def test_a_finding_can_contain_any_character(self):
         # JSON allows these inside of a text, but Python's splitlines() ends a line at them.
-        text = json.dumps({**FINDING, "comment": "One\u2028two\x85three"}, ensure_ascii=False)
-        self.service("coderabbit", text + "\n" + json.dumps({**COMPLETE, "findings": 1}))
-        answer = self.prw("review", "coderabbit", env={"PYTHONUTF8": "1"})
-        self.assertEqual((answer["incomplete"], answer["result"][0]["text"]), (None, "One\u2028two\x85three"))
+        for variables, ascii_only in (({"PYTHONUTF8": "1"}, False), ({"PYTHONIOENCODING": "ascii"}, True)):  # also where the output knows few characters
+            with self.subTest(variables):
+                text = json.dumps({**FINDING, "comment": "One\u2028two\x85three"}, ensure_ascii=ascii_only)
+                self.service("coderabbit", text + "\n" + json.dumps({**COMPLETE, "findings": 1}))
+                answer = self.prw("review", "coderabbit", env=variables)
+                self.assertEqual((answer["incomplete"], answer["result"][0]["text"]), (None, "One\u2028two\x85three"))
 
     def test_greptile(self):
         self.service("greptile", self.review(), errors="Reviewing\nwarning: --include entry matched no changed file: x\n")
@@ -763,10 +797,10 @@ class Services(RepositoryTest):
                 self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
                 self.assertIn(words, answer["reason"])
 
-    def directly(self, name, minutes=1, commit=None, **env):
+    def directly(self, name, minutes=1, commit=None, first="pass", **env):
         """Call the reviewer in a process of its own: the settings allow no timeout below a minute, and all tests share one environment."""
-        code = "import json, sys; sys.path.insert(0, sys.argv[1]); from prw_lib import reviewers; " \
-               "print(json.dumps(getattr(reviewers, sys.argv[2])(sys.argv[3], 'origin/main', sys.argv[5], timeout_minutes=float(sys.argv[4]))))"
+        code = "import json, sys; sys.path.insert(0, sys.argv[1]); from prw_lib import reviewers; " + first + \
+               "; print(json.dumps(getattr(reviewers, sys.argv[2])(sys.argv[3], 'origin/main', sys.argv[5], timeout_minutes=float(sys.argv[4]))))"
         result = subprocess.run([sys.executable, "-B", "-c", code, SCRIPTS, name, self.root, str(minutes), commit or self.git("rev-parse", "HEAD")], env={**self.env, **env}, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -872,6 +906,24 @@ exec {shlex.quote(shutil.which("git"))} "$@"
                 self.assertEqual((answer["ran"], len(answer["result"]), answer["usable"]), (True, 1, False))
                 self.assertIn("cannot be checked", answer["problem"])
                 os.remove(broken)
+
+    def test_a_review_is_kept_if_its_folder_cannot_be_removed(self):
+        first = "import tempfile; tempfile.TemporaryDirectory.cleanup = lambda folder: open('/nowhere/at/all')"
+        self.service("coderabbit", [FINDING, {**COMPLETE, "findings": 1}])
+        self.service("greptile", self.review())
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                answer = self.directly(name, first=first, TMPDIR=self.temporary)
+                self.assertEqual((len(answer["result"]), answer["usable"]), (1, True))
+
+    def test_looking_for_programs_counts_as_review_time(self):
+        first = "import time; find = reviewers.service_environment; reviewers.service_environment = lambda root: time.sleep(2) or find(root)"
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                self.assertIn("prepared in time", self.directly(name, 0.03, first=first)["reason"])
+                self.assertEqual(self.calls(name), [])
 
     def test_loading_the_settings_ends_with_the_review_time(self):
         self.program("git", f"""#!/bin/sh

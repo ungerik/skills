@@ -544,6 +544,15 @@ def _parser():
     return parser
 
 
+def _print_json(answer):
+    text = json.dumps(answer, indent=2, ensure_ascii=False)
+    try:
+        text.encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:  # the output does not know all characters, and the answer must not be lost
+        text = json.dumps(answer, indent=2)
+    print(text)
+
+
 def main(argv):
     started = time.monotonic()
     own, arguments = argv, []
@@ -566,12 +575,10 @@ def main(argv):
         except UnicodeError as error:
             raise Problem(f"A file is not valid UTF-8: {error}")
     except Problem as problem:
-        json.dump({"error": str(problem), **problem.details}, sys.stdout, indent=2, ensure_ascii=False)
-        print()
+        _print_json({"error": str(problem), **problem.details})
         return 1
     if isinstance(answer, str):
         sys.stdout.write(answer)
     else:
-        json.dump(answer, sys.stdout, indent=2, ensure_ascii=False)
-        print()
+        _print_json(answer)
     return 0
