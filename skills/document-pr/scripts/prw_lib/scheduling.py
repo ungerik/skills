@@ -79,7 +79,8 @@ def select(reviews, invocation, harness, *, risk=False, domains=(), consequentia
     jobs, writer, skipped = {}, None, {}
 
     def add(name, rules=None, provider=harness, code=False, opaque=False):
-        jobs[name] = {"provider": provider, "codeReview": code, "opaque": opaque,
+        # A patch-only review cannot clear prepare-pr's publication check.
+        jobs[name] = {"provider": provider, "codeReview": code and not targeted, "opaque": opaque,
                       "timeoutSeconds": rules["timeoutMinutes"] * 60 if rules else None}
 
     selected = set()

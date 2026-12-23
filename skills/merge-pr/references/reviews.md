@@ -132,7 +132,9 @@ A review that **found problems** worked: handle them. A review that **did not wo
 
 gstack's review, Standards, Spec, Claude Code's `/code-review` and the adversarial review count as code reviews. Specialists, synthesis, security reviews, the documentation audit and Copilot cannot replace a code review. In quick mode, the agent's own focused review counts.
 
-If not a single code review has succeeded, no matter whether the reviewers were missing, failed, timed out or were turned off in the settings, `prepare-pr` stops before publishing and asks:
+Keep the initial round's `codeReviewed` result across fixes. A successful whole-PR Claude writer review also qualifies. Patch rechecks, including adversarial checks of new risks, cannot establish or erase whole-PR coverage.
+
+If no whole-PR code review has succeeded, whether reviewers were missing, failed, timed out or were turned off in the settings, `prepare-pr` stops before publishing and asks:
 
 - **Let me do a focused review** of the complete diff myself (recommended if the others cannot be repaired quickly).
 - **Repair and try again,** with the command for it, such as `--install` or a login.

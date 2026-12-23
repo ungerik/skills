@@ -205,6 +205,16 @@ class Queue(unittest.TestCase):
         self.assertTrue(queue["readersStopped"])
         self.assertFalse(queue["codeReviewed"])
 
+    def test_patch_reviews_cannot_qualify_the_whole_pr(self):
+        for skill in ("prepare-pr", "merge-pr"):
+            reviews, jobs, *_ = selection(skill=skill, recheck=True, risk=True)
+            self.assertEqual(set(jobs), {"recheck", "adversarial"})
+            finished = scheduling.refill(reviews, jobs, done=jobs)
+            self.assertTrue(finished["readersStopped"])
+            self.assertFalse(finished["codeReviewed"])
+        reviews, jobs, *_ = selection(risk=True)
+        self.assertTrue(scheduling.refill(reviews, jobs, done=["adversarial"])["codeReviewed"])
+
 
 class InstalledScheduler(RepositoryTest):
     def test_unavailable_dependencies_match_the_jobs_in_this_round(self):
