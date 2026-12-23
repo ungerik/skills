@@ -541,6 +541,13 @@ class Services(RepositoryTest):
                     self.assertTrue(self.prw("review", service, "--secrets-approved", code)["ran"])
                     other = {"coderabbit": "greptile", "greptile": "coderabbit"}[service]
                     refused(other, "docs/a b.txt", "--secrets-approved", code)  # the user agreed to one recipient
+        # An address can contain a password without a user.
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("config.txt", "redis://" + ":made-up" + "@cache.example\n")
+        self.commit()
+        for service in ("coderabbit", "greptile"):
+            with self.subTest("password", service=service):
+                refused(service, "config.txt")
         # The answer of the user counts for these files only. A file can also be suspicious because of its name, which must not show a key.
         self.write(".env", "NAME=value")
         self.write(made_up + ".txt", "")
@@ -550,6 +557,17 @@ class Services(RepositoryTest):
         for service in ("coderabbit", "greptile"):
             with self.subTest(service):
                 self.assertNotEqual(refused(service, ".env", "--secrets-approved", code), code)
+
+    def test_nothing_is_sent_if_git_shows_other_contents(self):
+        # Git can be told to show another object here. The copy for Greptile would contain the original one.
+        blob, other = self.git("rev-parse", "HEAD:a.txt"), self.git("rev-parse", "HEAD~1:a.txt")
+        self.git("replace", blob, other)
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                self.assertIn("git replace", self.prw_error("review", name))
+                self.assertEqual(self.calls(name), [])
 
     def test_greptile_does_not_run_if_a_file_name_cannot_be_read(self):
         self.service("greptile", self.review())
@@ -645,6 +663,8 @@ class Services(RepositoryTest):
         self.assertIn(".env", answer["incomplete"])
         self.service("greptile", self.review(result={"body": "", "findings": []}), errors="warning: 1 binary file not included in the review\n")
         self.assertIn("1 binary file", self.directly("greptile")["incomplete"])
+        self.service("greptile", self.review(result={"body": "", "findings": []}), errors="warning: 1 possibly sensitive file found: -----BEGIN " + "PRIVATE KEY-----\n")
+        self.assertTrue(self.directly("greptile")["incomplete"])
         # Greptile says nothing about committed files that git would ignore.
         for name in ("notes.log", "own.txt", "global.txt"):
             self.write(name, "Forced.")
@@ -804,6 +824,25 @@ class Services(RepositoryTest):
         started = time.monotonic()
         self.assertFalse(self.directly("coderabbit", 0.05)["ran"])
         self.assertLess(time.monotonic() - started, 30)
+
+    def test_preparing_a_review_ends_with_its_time(self):
+        for number in range(10):
+            self.write(f"{number}.txt", str(number))
+        self.commit()
+        log = os.path.join(self.temporary, "git.log")
+        self.program("git", f"""#!/bin/sh
+echo "$1" >> {shlex.quote(log)}
+case "$1" in cat-file) sleep 2;; esac
+exec {shlex.quote(shutil.which("git"))} "$@"
+""")
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                self.assertIn("No review time", self.directly(name, 0.05)["reason"])
+                with open(log, encoding="utf-8") as file:
+                    called = file.read().split()
+                self.assertLess(called.count("cat-file"), 8)
+                self.assertNotIn("clone", called)
+                os.remove(log)
 
     def test_no_review_starts_after_its_time(self):
         # Preparing it takes time too, and a started review could cost credits even if it is stopped here.

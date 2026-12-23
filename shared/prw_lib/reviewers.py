@@ -12,7 +12,7 @@ import time
 from . import records
 from .situation import secret_file
 from .skills import replaces_official_review
-from .util import Problem, _SECRET_VALUE, _stop, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, without_programs_of, without_repository, without_secrets
+from .util import OutOfTime, Problem, _SECRET_VALUE, _stop, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, without_programs_of, without_repository, without_secrets
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -306,25 +306,42 @@ def _branch_start(root, target, commit):
 
 
 def _state_of(root, commit):
-    """The state of the repository, if this commit is checked out. Somebody could check out another one after the changes were looked at."""
+    """The state of the repository, if exactly this commit can be sent. Somebody could check out another one after the changes were looked at."""
     before = _state(root)
     if before["head"] != commit:
         raise Problem("Nothing was sent, because another commit is checked out. Look at the changes again.")
+    if git("replace", "--list", cwd=root).out:
+        raise Problem("Nothing was sent, because git replace is used here. The service could get other contents than the ones that are shown.")
     return before
 
 
-def _secret_reason(root, start, commit, service, approved):
+NO_TIME = "No review time was left when everything was prepared, so nothing was sent."
+
+
+def _left(deadline):
+    """The seconds that are left for the next step of preparing a review."""
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise OutOfTime(NO_TIME)
+    return left
+
+
+def _secret_reason(root, start, commit, service, approved, deadline):
     """Why the changes are not sent, or None. A service can get all of a changed file, so its old and new version are searched.
 
     `approved` is the code of an earlier answer. It stands for the files the user was asked about, in exactly these versions, and for this service.
     """
     found = []
-    entries = git("diff-tree", "-r", "-z", "--no-renames", start, commit, cwd=root).out.split("\0")
-    for entry, name in zip(entries[::2], entries[1::2]):  # :<old mode> <new mode> <old blob> <new blob> <status>
-        modes, blobs = entry[1:].split(" ")[:2], entry.split(" ")[2:4]
-        texts = [git("cat-file", "blob", blob, cwd=root).out for mode, blob in zip(modes, blobs) if mode not in ("000000", "160000")]  # neither missing nor a submodule
-        if secret_file(name) or any(_SECRET_VALUE.search(text) for text in (name, *texts)):
-            found.append((name, *blobs))
+    try:
+        entries = git("diff-tree", "-r", "-z", "--no-renames", start, commit, cwd=root, timeout=_left(deadline)).out.split("\0")
+        for entry, name in zip(entries[::2], entries[1::2]):  # :<old mode> <new mode> <old blob> <new blob> <status>
+            modes, blobs = entry[1:].split(" ")[:2], entry.split(" ")[2:4]
+            texts = [git("cat-file", "blob", blob, cwd=root, timeout=_left(deadline)).out
+                     for mode, blob in zip(modes, blobs) if mode not in ("000000", "160000")]  # neither missing nor a submodule
+            if secret_file(name) or any(_SECRET_VALUE.search(text) for text in (name, *texts)):
+                found.append((name, *blobs))
+    except OutOfTime:
+        return NO_TIME
     code = hashlib.sha256(json.dumps([service, found]).encode()).hexdigest()[:16]
     if not found or approved == code:
         return None
@@ -332,13 +349,9 @@ def _secret_reason(root, start, commit, service, approved):
     return f"These changed files look like they contain a secret, perhaps in a removed or unchanged line: {names}. Nothing was sent to {service}. Ask, then use --secrets-approved {code}."
 
 
-NO_TIME = "No review time was left when everything was prepared, so nothing was sent."
-
-
-def _call_service(argv, root, cwd, env, timeout):
-    result = run_outside(argv, root, cwd=cwd, env=env, timeout=timeout)
-    result.err = without_secrets(result.err)  # here, because half of a secret, after shortening the text, would not be recognized
-    return result
+def _said(result):
+    """The end of what a service said on its error output. Half of a secret would not be recognized, so it is hidden before."""
+    return without_secrets(result.err.strip())[-500:]
 
 
 def _service_answer(name, reason, incomplete, findings, changed, problem, **more):
@@ -359,10 +372,11 @@ def _service_answer(name, reason, incomplete, findings, changed, problem, **more
 
 def _coderabbit_allowance(root, env, deadline):
     """Why no review can start without possibly costing money, or None."""
-    left = deadline - time.monotonic()
-    if left <= 0:
+    try:
+        left = _left(deadline)
+    except OutOfTime:
         return NO_TIME
-    result = _call_service(["coderabbit", "usage", "--agent"], root, cwd=root, env=env, timeout=min(60, left))
+    result = run_outside(["coderabbit", "usage", "--agent"], root, cwd=root, env=env, timeout=min(60, left))
     if result.missing:
         return f"coderabbit cannot start: {result.err}"
     if result.timed_out:
@@ -371,9 +385,9 @@ def _coderabbit_allowance(root, env, deadline):
     usage = next((message for message in messages if message.get("phase") == "usage" and message.get("type") == "status"), None)
     if not usage:
         said = next((message.get("message") for message in messages if message.get("type") in ("error", "action_required")), None)
-        return f"CodeRabbit did not say whether a review is left: {said or result.err.strip()[-500:] or 'no answer'}"
+        return f"CodeRabbit did not say whether a review is left: {said or _said(result) or 'no answer'}"
     if result.code != 0:
-        return f"CodeRabbit could not say whether a review is left (exit code {result.code}): {result.err.strip()[-500:]}"
+        return f"CodeRabbit could not say whether a review is left (exit code {result.code}): {_said(result)}"
     included = usage.get("includedReviews")
     included = included if isinstance(included, dict) else {}
     left, wait = included.get("remaining"), included.get("fullCapacityInMs")
@@ -406,14 +420,15 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
     env, removed = service_environment(root)
     before = _state_of(root, commit)
     start = _branch_start(root, target, before["head"])
-    reason, incomplete, findings = _secret_reason(root, start, before["head"], "CodeRabbit", secrets_approved) or _coderabbit_allowance(root, env, deadline), None, []
+    reason, incomplete, findings = _secret_reason(root, start, before["head"], "CodeRabbit", secrets_approved, deadline) or _coderabbit_allowance(root, env, deadline), None, []
     if not reason:
         # An empty folder is enough: CodeRabbit takes the changes and its settings from the commit. So it cannot send a local file.
-        with temporary_worktree(root, before["head"], checkout=False) as folder:
-            left = deadline - time.monotonic()
-            result = _call_service(["coderabbit", "review", "--agent", "--committed", "--fresh", "--base-commit", start], root,
-                                 cwd=folder, env=env, timeout=left) if left > 0 else None
-        reason = None if result else NO_TIME
+        try:
+            with temporary_worktree(root, before["head"], checkout=False) as folder:
+                result = run_outside(["coderabbit", "review", "--agent", "--committed", "--fresh", "--base-commit", start], root,
+                                     cwd=folder, env=env, timeout=_left(deadline))
+        except OutOfTime:
+            reason = NO_TIME
     if not reason:
         last, unreadable = {}, 0
         for message in json_messages(result.out):
@@ -437,7 +452,7 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
         elif last.get("status") == "review_skipped":
             reason = f"CodeRabbit reviewed nothing: {last.get('message')}"
         elif result.code != 0 or last.get("status") != "review_completed" or last.get("outcome") == "failed":
-            reason = f"CodeRabbit failed (exit code {result.code}): {last.get('message') or result.err.strip()[-500:] or 'no result'}"
+            reason = f"CodeRabbit failed (exit code {result.code}): {last.get('message') or _said(result) or 'no result'}"
         else:
             reason = _count_problem(last, findings, unreadable)
             if missed or last.get("outcome") not in (None, "completed"):
@@ -467,44 +482,44 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
     names = git("diff", "--name-only", "--no-renames", "-z", start, before["head"], cwd=root).out
     if "\ufffd" in names:
         return _service_answer("Greptile", "The name of a changed file is not in UTF-8, so nothing can tell whether git ignores it, and Greptile would send it.", None, [], [], None)
-    secret = _secret_reason(root, start, before["head"], "Greptile", secrets_approved)
+    secret = _secret_reason(root, start, before["head"], "Greptile", secrets_approved, deadline)
     if secret:
         return _service_answer("Greptile", secret, None, [], [], None)
     # Greptile reads the checked-out branch when it starts, and somebody could check out another one just before.
-    with temporary_clone(root, before["head"], before["branch"]) as folder:
-        # Greptile leaves out files that git ignores without a message. It asks git in the same way, and sends all files if that fails.
-        here, there = (git("check-ignore", "--no-index", "--stdin", "-z", cwd=place, env=variables, stdin=names, check=False)
-                       for place, variables in ((root, None), (folder, env)))
-        ignored = there.out.split("\0")[:-1]
-        more = sorted(set(here.out.split("\0")[:-1]) - set(ignored))
-        if here.code not in (0, 1) or there.code not in (0, 1):
-            return _service_answer("Greptile", f"Git cannot tell which files are ignored, and Greptile would send them: {(here.err or there.err).strip()}", None, [], [], None)
-        if more:
-            return _service_answer("Greptile", f"Greptile would send files that git ignores here: {', '.join(more)}", None, [], [], None)
-        left = deadline - time.monotonic()
-        if left <= 0:
-            return _service_answer("Greptile", NO_TIME, None, [], [], None)
-        result = _call_service(["greptile", "review", "--json", "--target-branch", start, *(["--tier", tier.upper()] if tier != "account" else [])], root,
-                             cwd=folder, env=env, timeout=left)
+    try:
+        with temporary_clone(root, before["head"], before["branch"], _left(deadline)) as folder:
+            # Greptile leaves out files that git ignores without a message. It asks git in the same way, and sends all files if that fails.
+            here, there = (git("check-ignore", "--no-index", "--stdin", "-z", cwd=place, env=variables, stdin=names, check=False)
+                           for place, variables in ((root, None), (folder, env)))
+            ignored = there.out.split("\0")[:-1]
+            more = sorted(set(here.out.split("\0")[:-1]) - set(ignored))
+            if here.code not in (0, 1) or there.code not in (0, 1):
+                return _service_answer("Greptile", f"Git cannot tell which files are ignored, and Greptile would send them: {(here.err or there.err).strip()}", None, [], [], None)
+            if more:
+                return _service_answer("Greptile", f"Greptile would send files that git ignores here: {', '.join(more)}", None, [], [], None)
+            result = run_outside(["greptile", "review", "--json", "--target-branch", start, *(["--tier", tier.upper()] if tier != "account" else [])], root,
+                                 cwd=folder, env=env, timeout=_left(deadline))
+    except OutOfTime:
+        return _service_answer("Greptile", NO_TIME, None, [], [], None)
     try:
         review = json.loads(result.out)
     except ValueError:
         review = None
     review = review if isinstance(review, dict) else {}
-    said, content, reason, findings = result.err.strip(), review.get("result"), None, []
+    content, reason, findings = review.get("result"), None, []
     if result.timed_out:
         # The review goes on at Greptile, and can still cost credits. Its messages name the command that fetches it.
-        reason = f"It did not finish in time. {said[-500:]}".rstrip()
+        reason = f"It did not finish in time. {_said(result)}".rstrip()
     elif result.missing:
-        reason = f"greptile cannot start: {said}"
+        reason = f"greptile cannot start: {_said(result)}"
     elif review.get("status") in ("SKIPPED", "FAILED"):
         reason = f"Greptile {review['status'].lower()} the review: {review.get('skipReason') or review.get('failureReason') or 'no reason given'}"
     elif result.code != 0 or review.get("status") != "COMPLETED" or not _is_greptile_result(content):
-        reason = f"Greptile failed (exit code {result.code}): {said[-500:] or 'no usable answer'}"
+        reason = f"Greptile failed (exit code {result.code}): {_said(result) or 'no usable answer'}"
     else:
         findings = [{"severity": item.get("severity"), "verified": True, "file": item.get("filePath"), "lines": [item.get("lineStart"), item.get("lineEnd")],
                      "title": item.get("title"), "text": item.get("body"), "suggestions": []} for item in content["findings"]]
-    warnings = [line.partition(":")[2].strip() for line in said.splitlines() if line.startswith("warning:")]
+    warnings = [line.partition(":")[2].strip() for line in result.err.splitlines() if line.startswith("warning:")]
     left_out = [line for line in warnings if "possibly sensitive" in line or "not included in the review" in line]
     if ignored:
         left_out.append(f"files that git ignores: {', '.join(ignored)}")

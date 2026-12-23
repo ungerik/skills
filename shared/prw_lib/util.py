@@ -27,6 +27,10 @@ class Problem(Exception):
         self.details = details
 
 
+class OutOfTime(Problem):
+    """A program took longer than it was allowed to."""
+
+
 def load_data(name):
     with open(os.path.join(DATA, name), encoding="utf-8") as file:
         return json.load(file)
@@ -163,6 +167,8 @@ def git(*args, cwd=None, check=True, timeout=120, stdin=None, env=None):
     result = run(["git", *args], cwd=cwd, timeout=timeout, stdin=stdin, env=env)
     if result.missing:
         raise Problem("git is not installed.")
+    if check and result.timed_out:
+        raise OutOfTime(f"git {args[0]} did not finish in time.")
     if check and not result.ok:
         raise Problem(f"git {' '.join(args[:3])} failed: {result.err.strip() or result.out.strip()}")
     return result
@@ -248,7 +254,7 @@ def without_repository(env):
 
 
 @contextmanager
-def temporary_clone(root, commit, branch):
+def temporary_clone(root, commit, branch, timeout=120):
     """A separate copy of the repository with this commit as its branch, for a program that needs a branch.
 
     Nothing that happens in the repository changes it. A worktree of the branch would, and while it exists, Git would not let
@@ -267,7 +273,7 @@ def temporary_clone(root, commit, branch):
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
         path = os.path.join(os.path.realpath(folder), "copy")
         git("clone", "--quiet", "--shared", "--no-checkout", "--no-tags", "--origin", "origin", "-c", f"core.hooksPath={os.devnull}", root, path,
-            cwd=folder, env=env)
+            cwd=folder, env=env, timeout=timeout)
         copied = f"--git-dir={os.path.join(path, '.git')}"
         git(copied, "remote", "remove", "origin", cwd=path, env=env)
         settings["core.excludesFile"] = os.path.join(path, ".git", "excludes")
@@ -280,7 +286,7 @@ def temporary_clone(root, commit, branch):
         for key, value in settings.items():
             if value is not None:
                 git(copied, "config", key, value, cwd=path, env=env)
-        git("checkout", "--quiet", "--no-track", "-B", branch, commit, cwd=path, env=env)
+        git("checkout", "--quiet", "--no-track", "-B", branch, commit, cwd=path, env=env, timeout=timeout)
         yield path
 
 
@@ -360,7 +366,7 @@ _SECRET_NAME = re.compile(r"(?i)(token|secret|passw(or)?d|api[-_]?key|access[-_]
 # The third line finds eyJ..., but starts only once per word, because trying it from every eyJ takes very long for some texts.
 _SECRET_VALUE = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}"
-    r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]+:[^/\s@]+@)")
+    r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]*:[^/\s@]+@)")
 
 
 def without_secrets(text):
