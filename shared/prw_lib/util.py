@@ -52,8 +52,11 @@ class Result:
         return self.code == 0
 
 
-def run(argv, cwd=None, env=None, timeout=60, stdin=None):
-    """Run a command without a shell. A timeout stops only the process group started here."""
+def run(argv, cwd=None, env=None, timeout=60, stdin=None, alone=False):
+    """Run a command without a shell. A timeout stops only the process group started here.
+
+    With `alone`, nothing it started goes on after it. Without, that can, such as the maintenance of Git in the background.
+    """
     data = stdin.encode() if stdin is not None else None
     try:
         process = start(
@@ -72,7 +75,10 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     except BaseException:
         _stop(process)
         raise
-    if WINDOWS and not timed_out:
+    finally:
+        if alone:
+            end_group(process, force=True)
+    if WINDOWS and not timed_out and not alone:
         process.job.release()
     return Result(process.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"), timed_out)
 
@@ -208,16 +214,12 @@ def belongs_to(root, path):
 
     Compares the folders themselves, because one can have several names, for example where capitals make no difference.
     """
-    repository, path = os.stat(root), os.path.realpath(path)
-    while True:
-        try:
-            if os.path.samestat(os.stat(path), repository):
-                return True
-        except OSError:
-            pass  # it does not exist, but the folder above it can
-        if os.path.dirname(path) == path:
-            return False
-        path = os.path.dirname(path)
+    path, below = os.path.realpath(path), None
+    while path != below:
+        if os.path.exists(path) and os.path.samefile(path, root):
+            return True
+        path, below = os.path.dirname(path), path
+    return False
 
 
 def without_programs_of(root, env):
@@ -227,7 +229,7 @@ def without_programs_of(root, env):
 
 
 def run_outside(argv, root, cwd, env, timeout):
-    """Run a program that is in a folder of this environment's PATH, but not a link into the repository.
+    """Run a program that is in a folder of this environment's PATH, but not a link into the repository. Nothing it starts goes on after it.
 
     For a plain name, Windows would look in the current folder first, and then in the PATH of this process instead.
     """
@@ -237,7 +239,7 @@ def run_outside(argv, root, cwd, env, timeout):
                  and not (root and belongs_to(root, path))), None)
     if not path:
         return Result(127, "", f"{argv[0]} is not in PATH.", missing=True)
-    return run([path, *argv[1:]], cwd=cwd, env=env, timeout=timeout)
+    return run([path, *argv[1:]], cwd=cwd, env=env, timeout=timeout, alone=True)
 
 
 def without_repository(env):
@@ -359,6 +361,13 @@ _SECRET_NAME = re.compile(r"(?i)(token|secret|passw(or)?d|api[-_]?key|access[-_]
 _SECRET_VALUE = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}"
     r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]+:[^/\s@]+@)")
+
+
+def without_secrets(text):
+    """A text for reports without the words that contain a known form of secret. `hide_secrets` would hide all of it."""
+    if "PRIVATE KEY-----" in text:  # it contains spaces, and the key follows in other words
+        return "(hidden, because it contains a private key)"
+    return "".join("(hidden, because it looks like a secret)" if _SECRET_VALUE.search(word) else word for word in re.split(r"(\s+)", text))
 
 
 def looks_secret(text):

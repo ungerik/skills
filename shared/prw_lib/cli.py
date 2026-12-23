@@ -342,7 +342,8 @@ def cmd_review(options):
         except Problem as error:
             if options.kind not in scheduling.SERVICES:
                 raise
-            answer.update(problem=str(error), usable=False)  # the review can have cost something, so its answer is not lost
+            # The review can have cost something, so its answer is not lost.
+            answer.update(problem=" ".join(filter(None, (answer["problem"], str(error)))), usable=False)
     return answer
 
 

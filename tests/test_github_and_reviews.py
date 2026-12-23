@@ -760,6 +760,51 @@ class Services(RepositoryTest):
                 self.assertIn("did not finish in time", self.directly(name, 0.1)["reason"])
                 self.assertIn("cannot start", self.directly(name, PATH="/usr/bin:/bin")["reason"])
 
+    def test_no_answer_shows_a_secret(self):
+        # A service, git or a file name can contain one, also where the user agreed to send it.
+        made_up = "ghp_" + "a1B2" * 9
+        self.write(made_up + ".log", "Forced.")
+        self.write(".gitignore", "*.log\n")
+        self.git("add", "--force", "-A")
+        self.git("commit", "-q", "-m", "change")
+        finding = {**FINDING, "comment": f"Remove {made_up}, please."}
+        for errors, code in ((f"warning: 1 possibly sensitive file found: {made_up}\n", 0), (made_up + " " * 470 + "end", 1)):  # the second one is cut in the middle
+            self.service("coderabbit", [finding, {**COMPLETE, "findings": 1}] if not code else "", errors=errors, code=code)
+            self.service("greptile", self.review(result={"body": made_up, "findings": [{"body": f"Remove {made_up}, please."}]}), errors=errors, code=code)
+            for name in ("coderabbit", "greptile"):
+                with self.subTest(name, code=code):
+                    approval = re.search(r"--secrets-approved (\w+)", self.prw("review", name)["reason"])[1]
+                    answer = self.prw("review", name, "--secrets-approved", approval)
+                    self.assertEqual(answer["ran"], not code)
+                    self.assertNotIn("a1B2a1B2", json.dumps(answer))
+                    if not code:
+                        self.assertRegex(answer["result"][0]["text"], r"^Remove \(.*\) please\.$")
+        self.write(".gitignore", "*.txt\n*.log\n")
+        self.git("mv", made_up + ".log", made_up + ".txt")
+        self.git("add", "--force", "-A")
+        self.git("commit", "-q", "-m", "change")
+        self.git("config", "core.excludesFile", os.path.join(self.root, ".gitignore"))
+        approval = re.search(r"--secrets-approved (\w+)", self.prw("review", "greptile")["reason"])[1]
+        self.assertNotIn("a1B2a1B2", json.dumps(self.prw("review", "greptile", "--secrets-approved", approval)))
+
+    @unittest.skipIf(os.name == "nt", "simulated in test_windows.py")
+    def test_nothing_that_a_service_started_goes_on(self):
+        late = os.path.join(self.temporary, "late")
+        child = f'subprocess.Popen(["/bin/sh", "-c", "sleep 2; touch {late}"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)'
+        self.service("coderabbit", [COMPLETE], action=child)
+        self.service("greptile", self.review(), action=child)
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                self.assertTrue(self.prw("review", name)["ran"])
+        time.sleep(2.5)
+        self.assertFalse(os.path.exists(late))
+
+    def test_asking_for_the_included_reviews_counts_as_review_time(self):
+        self.program("coderabbit", "#!/bin/sh\nsleep 50\n")
+        started = time.monotonic()
+        self.assertFalse(self.directly("coderabbit", 0.05)["ran"])
+        self.assertLess(time.monotonic() - started, 30)
+
     def test_no_review_starts_after_its_time(self):
         # Preparing it takes time too, and a started review could cost credits even if it is stopped here.
         self.service("coderabbit", [COMPLETE])

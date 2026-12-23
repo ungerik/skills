@@ -12,7 +12,7 @@ import time
 from . import records
 from .situation import secret_file
 from .skills import replaces_official_review
-from .util import Problem, _SECRET_VALUE, _stop, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, without_programs_of, without_repository
+from .util import Problem, _SECRET_VALUE, _stop, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, without_programs_of, without_repository, without_secrets
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -328,24 +328,41 @@ def _secret_reason(root, start, commit, service, approved):
     code = hashlib.sha256(json.dumps([service, found]).encode()).hexdigest()[:16]
     if not found or approved == code:
         return None
-    names = ", ".join("(a file with a secret in its name)" if _SECRET_VALUE.search(name) else name for name, *_ in found)
+    names = ", ".join(without_secrets(name) for name, *_ in found)
     return f"These changed files look like they contain a secret, perhaps in a removed or unchanged line: {names}. Nothing was sent to {service}. Ask, then use --secrets-approved {code}."
 
 
 NO_TIME = "No review time was left when everything was prepared, so nothing was sent."
 
 
+def _call_service(argv, root, cwd, env, timeout):
+    result = run_outside(argv, root, cwd=cwd, env=env, timeout=timeout)
+    result.err = without_secrets(result.err)  # here, because half of a secret, after shortening the text, would not be recognized
+    return result
+
+
 def _service_answer(name, reason, incomplete, findings, changed, problem, **more):
-    """`incomplete` says why findings are real, but the review did not look at everything."""
+    """`incomplete` says why findings are real, but the review did not look at everything.
+
+    The answer is for reports, so it contains no secret, even if the user agreed to send it to the service.
+    """
+    def hide(value):
+        if isinstance(value, dict):
+            return {key: hide(item) for key, item in value.items()}
+        return [hide(item) for item in value] if isinstance(value, list) else without_secrets(value) if isinstance(value, str) else value
+
     if reason and findings:
         reason, incomplete = None, reason
-    return {"reviewer": name, "ran": not reason, "reason": reason, "incomplete": incomplete, "changedFiles": changed, "problem": problem,
-            "usable": not reason and not problem, "result": None if reason else findings, **more}
+    return hide({"reviewer": name, "ran": not reason, "reason": reason, "incomplete": incomplete, "changedFiles": changed, "problem": problem,
+                 "usable": not reason and not problem, "result": None if reason else findings, **more})
 
 
-def _coderabbit_allowance(root, env):
+def _coderabbit_allowance(root, env, deadline):
     """Why no review can start without possibly costing money, or None."""
-    result = run_outside(["coderabbit", "usage", "--agent"], root, cwd=root, env=env, timeout=60)
+    left = deadline - time.monotonic()
+    if left <= 0:
+        return NO_TIME
+    result = _call_service(["coderabbit", "usage", "--agent"], root, cwd=root, env=env, timeout=min(60, left))
     if result.missing:
         return f"coderabbit cannot start: {result.err}"
     if result.timed_out:
@@ -389,12 +406,12 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
     env, removed = service_environment(root)
     before = _state_of(root, commit)
     start = _branch_start(root, target, before["head"])
-    reason, incomplete, findings = _secret_reason(root, start, before["head"], "CodeRabbit", secrets_approved) or _coderabbit_allowance(root, env), None, []
+    reason, incomplete, findings = _secret_reason(root, start, before["head"], "CodeRabbit", secrets_approved) or _coderabbit_allowance(root, env, deadline), None, []
     if not reason:
         # An empty folder is enough: CodeRabbit takes the changes and its settings from the commit. So it cannot send a local file.
         with temporary_worktree(root, before["head"], checkout=False) as folder:
             left = deadline - time.monotonic()
-            result = run_outside(["coderabbit", "review", "--agent", "--committed", "--fresh", "--base-commit", start], root,
+            result = _call_service(["coderabbit", "review", "--agent", "--committed", "--fresh", "--base-commit", start], root,
                                  cwd=folder, env=env, timeout=left) if left > 0 else None
         reason = None if result else NO_TIME
     if not reason:
@@ -467,7 +484,7 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
         left = deadline - time.monotonic()
         if left <= 0:
             return _service_answer("Greptile", NO_TIME, None, [], [], None)
-        result = run_outside(["greptile", "review", "--json", "--target-branch", start, *(["--tier", tier.upper()] if tier != "account" else [])], root,
+        result = _call_service(["greptile", "review", "--json", "--target-branch", start, *(["--tier", tier.upper()] if tier != "account" else [])], root,
                              cwd=folder, env=env, timeout=left)
     try:
         review = json.loads(result.out)
