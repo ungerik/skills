@@ -556,6 +556,29 @@ class Services(RepositoryTest):
         for service in ("coderabbit", "greptile"):
             with self.subTest("UTF-16", service=service):
                 refused(service, "export.txt")
+        # Keys without a known form are recognized by their name, and the names of files in any capitals.
+        for name, text in (("deploy.sh", "export AWS_SECRET_ACCESS_" + "KEY=" + "aB3/" * 10), ("app.json", '{"api_' + 'key": "' + "aB3x" * 6 + '"}'), ("old/.ENV", "NAME=value")):
+            self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            self.write(name, text)
+            self.commit()
+            for service in ("coderabbit", "greptile"):
+                with self.subTest(name, service=service):
+                    refused(service, name)
+        # Code that only mentions such a name is not one.
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("app.py", "api_key = settings.production.api_key_2\ntoken = get_token_for_user_number_1()\npassword: string\n")
+        self.commit()
+        for service in ("coderabbit", "greptile"):
+            with self.subTest("harmless", service=service):
+                self.assertTrue(self.prw("review", service)["ran"])
+        # A very large file is not searched, because that needs too much memory, so the user decides.
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.write("large.bin", "x" * (21 << 20))
+        self.commit()
+        for service in ("coderabbit", "greptile"):
+            with self.subTest("large", service=service):
+                refused(service, "large.bin")
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
         # The answer of the user counts for these files only. A file can also be suspicious because of its name, which must not show a key.
         self.write(".env", "NAME=value")
         self.write(made_up + ".txt", "")
@@ -606,10 +629,20 @@ class Services(RepositoryTest):
         self.write(".gitattributes", "*.txt filter=own text eol=crlf\n")
         self.write("a.txt", "encrypted\n")
         self.commit()
+        # The template for new repositories can contain links to files of the user, which must stay as they are.
+        own = os.path.join(self.temporary, "own-attributes")
+        with open(own, "w", encoding="utf-8") as file:
+            file.write("*.psd filter=lfs\n")
+        os.makedirs(os.path.join(self.temporary, "template", "info"))
+        for name in ("attributes", "exclude"):
+            os.symlink(own, os.path.join(self.temporary, "template", "info", name))
+        self.git("config", "--global", "init.templateDir", os.path.join(self.temporary, "template"))
         self.service("greptile", self.review(), action='assert open("a.txt", "rb").read() == b"encrypted\\n"')
         self.assertTrue(self.prw("review", "greptile")["usable"])
         self.assertEqual(self.calls("greptile")[-1]["status"], "")
         self.assertFalse(os.path.exists(filtered))
+        with open(own, encoding="utf-8") as file:
+            self.assertEqual(file.read(), "*.psd filter=lfs\n")
 
     def test_coderabbit_never_costs_money(self):
         used_up = {**FREE, "includedReviews": {"limit": 3, "remaining": 0, "fullCapacityInMs": 3_400_000}}
@@ -822,7 +855,8 @@ class Services(RepositoryTest):
         self.write(".gitignore", "*.log\n")
         self.git("add", "--force", "-A")
         self.git("commit", "-q", "-m", "change")
-        finding = {**FINDING, "comment": f"Remove {made_up}, please."}
+        assigned = "client_" + "secret = " + "aB3/" * 6 + "$end"
+        finding = {**FINDING, "comment": f"Remove {made_up}, please.", "suggestions": [assigned]}
         for errors, code in ((f"warning: 1 possibly sensitive file found: {made_up}\n", 0), (made_up + " " * 470 + "end", 1)):  # the second one is cut in the middle
             self.service("coderabbit", [finding, {**COMPLETE, "findings": 1}] if not code else "", errors=errors, code=code)
             self.service("greptile", self.review(result={"body": made_up, "findings": [{"body": f"Remove {made_up}, please."}]}), errors=errors, code=code)
@@ -832,6 +866,7 @@ class Services(RepositoryTest):
                     answer = self.prw("review", name, "--secrets-approved", approval)
                     self.assertEqual(answer["ran"], not code)
                     self.assertNotIn("a1B2a1B2", json.dumps(answer))
+                    self.assertNotRegex(json.dumps(answer), r"aB3/|\$end")
                     if not code:
                         self.assertRegex(answer["result"][0]["text"], r"^Remove \(.*\) please\.$")
         self.write(".gitignore", "*.txt\n*.log\n")

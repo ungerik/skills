@@ -330,7 +330,8 @@ def temporary_clone(root, commit, branch, env):
     excludes_file = os.path.join(root, git_out("config", "--type=path", "--get", "core.excludesFile", cwd=root) or default)
     with temporary_folder() as folder:
         path = os.path.join(folder, "copy")
-        git("clone", "--quiet", "--shared", "--no-checkout", "--no-tags", "--origin", "origin", "-c", f"core.hooksPath={os.devnull}", root, path,
+        # Without a template, because it could contain links, and writing the files below would change what they lead to.
+        git("clone", "--quiet", "--template=", "--shared", "--no-checkout", "--no-tags", "--origin", "origin", "-c", f"core.hooksPath={os.devnull}", root, path,
             cwd=folder, env=env, timeout=3600)  # large repositories take long, and `time_limit` ends it before
         copied = f"--git-dir={os.path.join(path, '.git')}"
         git(copied, "remote", "remove", "origin", cwd=path, env=env)
@@ -429,11 +430,26 @@ _SECRET_VALUE = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}"
     r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]*:[^/\s@]+@)")
 
+# A long value with letters and digits after a name like AWS_SECRET_ACCESS_KEY. Without quotes, it must not be a call or an attribute
+# in code. All repetitions before the value is found have a limit, so that no text takes long.
+_SECRET_ASSIGNMENT = re.compile(
+    r"""(?ix)((?:token|secret|passw(?:or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credential|authorization)[\w-]{0,40}
+    (?:\\?["'`])?\s{0,9}(?:=>|:=|=|:)\s{0,9}(?:(?:bearer|basic|token)\s{1,9})?)
+    (?:\\?["'`](?![$<{%/])(?=[^\s"'`]{0,200}?[0-9])(?=[^\s"'`]{0,200}?[a-z])[^\s"'`]{20}
+    |(?![$<%/])(?=[^\s"'`()\[\]{}.,;<>]{0,200}?[0-9])(?=[^\s"'`()\[\]{}.,;<>]{0,200}?[a-z])
+    (?![^\s"'`()\[\]{}.,;<>]{0,200}[(\[.])[^\s"'`()\[\]{}.,;<>]{20})[^\s"'`]*""")
+
+
+def contains_secret(text):
+    """Whether a text contains a known form of secret. Unlike `looks_secret`, it is for whole files, so it avoids false alarms."""
+    return bool(_SECRET_VALUE.search(text) or _SECRET_ASSIGNMENT.search(text))
+
 
 def without_secrets(text):
-    """A text for reports without the words that contain a known form of secret. `hide_secrets` would hide all of it."""
+    """A text for reports without everything that `contains_secret` finds. `hide_secrets` would hide all of it."""
     if "PRIVATE KEY-----" in text:  # it contains spaces, and the key follows in other words
         return "(hidden, because it contains a private key)"
+    text = _SECRET_ASSIGNMENT.sub(r"\1(hidden, because it looks like a secret)", text)
     return "".join("(hidden, because it looks like a secret)" if _SECRET_VALUE.search(word) else word for word in re.split(r"(\s+)", text))
 
 

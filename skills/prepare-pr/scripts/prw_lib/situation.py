@@ -7,9 +7,9 @@ from .notes import find
 from .util import Problem, _SECRET_VALUE, default_branch, git, git_out, git_path, patch, resolve
 from .records import _hash_file
 
-SECRET_FILES = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]+\.(pem|key|p12|pfx|keystore)|credentials(\.json)?"
+SECRET_FILES = re.compile(r"(?i)(^|/)(\.env(\.[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]+\.(pem|key|p12|pfx|keystore)|credentials(\.json)?"
                           r"|service-account[^/]*\.json|\.npmrc|\.pypirc|\.netrc)$")
-HARMLESS_FILES = re.compile(r"\.env\.(example|sample|template|dist)$")
+HARMLESS_FILES = re.compile(r"(?i)\.env\.(example|sample|template|dist)$")
 
 
 def unfinished(root):

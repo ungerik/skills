@@ -435,6 +435,22 @@ print(json.dumps([exits, all(cleaned)]))"""
         time.sleep(1.5)
         self.assertEqual([name for name in os.listdir(self.temporary) if re.fullmatch(r"(run|stream)\d+", name)], [])
 
+    @unittest.skipIf(os.name == "nt", "Windows has no SIGTERM handler")
+    def test_a_second_signal_does_not_leave_a_timer(self):
+        # The program would only end when the time of the reviewer is over.
+        code = f"""import os, signal, sys
+sys.path.insert(0, {SCRIPTS!r})
+from prw_lib import reviewers, util
+signal.signal(signal.SIGTERM, util.stop)
+def end_group(process, force=False):
+    original(process, force)
+    if force:
+        os.kill(os.getpid(), signal.SIGTERM)
+original, reviewers.end_group = reviewers.end_group, end_group
+reviewers._stream(["true"], None, None, 60, None, print)"""
+        result = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 128 + signal.SIGTERM, result.stderr)
+
     @unittest.skipIf(os.name == "nt", "Windows ends programs with a job")
     def test_what_starts_during_a_forced_stop_is_stopped_too(self):
         # macOS does not send the signal for a group to a process that is just being created. Some of these stops always hit one.

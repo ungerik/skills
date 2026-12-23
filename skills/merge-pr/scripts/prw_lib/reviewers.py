@@ -12,7 +12,7 @@ import time
 from . import records
 from .situation import secret_file
 from .skills import replaces_official_review
-from .util import OutOfTime, Problem, _SECRET_VALUE, _stop, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, without_programs_of, without_repository, without_secrets
+from .util import OutOfTime, Problem, _stop, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, without_programs_of, without_repository, without_secrets
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -24,6 +24,7 @@ CLAUDE_VARIABLES = re.compile(r"^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_
 CODEX_VARIABLES = re.compile(r"^(OPENAI_(API_KEY|BASE_URL|ORGANIZATION|PROJECT)|CODEX_(API_KEY|ACCESS_TOKEN|THREAD_ID|SESSION_ID|SANDBOX.*))$")
 ANTIGRAVITY_VARIABLES = re.compile(r"^ANTIGRAVITY_")
 GRACE_SECONDS = 5
+SEARCH_BYTES = 20 << 20  # larger files are not searched for secrets
 VERIFY_SECONDS = 60  # to look at the repository after a review, even if that used all of its time
 CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.I | re.S)
 # Antigravity runs these files of a repository without asking, and has no option to leave them out.
@@ -107,6 +108,7 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
     # The loop below waits for output, so a program that ignores the first signal has to be stopped from here.
     timer = threading.Timer(timeout, expire)
     killer = threading.Timer(timeout + GRACE_SECONDS, lambda: end_group(process, True))
+    timer.daemon = killer.daemon = True  # if a signal skips the end of this function, the program does not wait for them
     try:
         process = start(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,
                         stdout=subprocess.PIPE, stderr=errors)
@@ -323,20 +325,30 @@ def _secret_reason(root, start, commit, service, approved):
 
     `approved` is the code of an earlier answer. It stands for the files the user was asked about, in exactly these versions, and for this service.
     """
-    found = []
+    found, large = [], set()
     entries = git("diff-tree", "-r", "-z", "--no-renames", start, commit, cwd=root).out.split("\0")
+    files = []
     for entry, name in zip(entries[::2], entries[1::2]):  # :<old mode> <new mode> <old blob> <new blob> <status>
         modes, blobs = entry[1:].split(" ")[:2], entry.split(" ")[2:4]
-        texts = [git("cat-file", "blob", blob, cwd=root).out
-                 for mode, blob in zip(modes, blobs) if mode not in ("000000", "160000")]  # neither missing nor a submodule
-        if secret_file(name) or any(_SECRET_VALUE.search(text.replace("\0", "")) for text in (name, *texts)):  # UTF-16 has a zero in each letter
+        files.append((name, blobs, [blob for mode, blob in zip(modes, blobs) if mode not in ("000000", "160000")]))  # neither missing nor a submodule
+    wanted = "".join(f"{blob}\n" for *_, existing in files for blob in existing)
+    lines = git("cat-file", "--batch-check=%(objectname) %(objectsize)", cwd=root, stdin=wanted).out.splitlines()
+    sizes = dict(line.split(" ") for line in lines)
+    for name, blobs, existing in files:
+        if any(not sizes[blob].isdigit() for blob in existing):
+            raise Problem(f"Nothing was sent, because Git cannot read {without_secrets(name)}.")
+        if any(int(sizes[blob]) > SEARCH_BYTES for blob in existing):
+            large.add(name)
+        # One version at a time, because all of them together could need too much memory. UTF-16 has a zero in each letter.
+        if name in large or secret_file(name) or contains_secret(name) \
+                or any(contains_secret(git("cat-file", "blob", blob, cwd=root).out.replace("\0", "")) for blob in existing):
             found.append((name, *blobs))
     if any("\ufffd" in name for name, *_ in found):
         return "A changed file looks like it contains a secret, but its name is not in UTF-8, so an approval could count for another file. Nothing was sent."
     code = hashlib.sha256(json.dumps([service, found]).encode()).hexdigest()[:16]
     if not found or approved == code:
         return None
-    names = ", ".join(without_secrets(name) for name, *_ in found)
+    names = ", ".join(without_secrets(name) + (" (too large to be searched)" if name in large else "") for name, *_ in found)
     return f"These changed files look like they contain a secret, perhaps in a removed or unchanged line: {names}. Nothing was sent to {service}. Ask, then use --secrets-approved {code}."
 
 
