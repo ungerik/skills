@@ -201,6 +201,14 @@ class InstalledScheduler(RepositoryTest):
         blocked = self.prw(*args, "--failed", "performance", "--failed", "cross-cutting", "--", "--set", "reviews.onMissing=stop")
         self.assertEqual(blocked["start"], [])
         self.assertEqual(blocked["action"], "stop")
+        ask = ("--", "--set", "reviews.onMissing=ask")
+        partial = self.prw(*args, "--failed", "performance", *ask)
+        self.assertEqual(partial["action"], "ask")
+        self.assertEqual(partial["start"], [])
+        resumed = self.prw(*args, "--failed", "performance", "--failed", "cross-cutting", *ask)
+        self.assertNotIn("action", resumed)
+        self.assertEqual(resumed["start"], initial["start"])
+        self.assertEqual(set(resumed["incomplete"]), set(initial["missing"]))
 
     def test_legacy_deep_review_trace(self):
         # Before scheduling was configurable, both specialists found the same defect.
