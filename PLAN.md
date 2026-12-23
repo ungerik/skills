@@ -285,7 +285,7 @@ Settings live in `.pr-workflow.json`. Later sources win:
 
 Objects are merged key by key, so a repository file with one key changes only that key. An explicit `false`, `0` or `null` is kept. Lists are replaced as a whole.
 
-A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed value and default. Files are checked against it. An invalid value or unknown key stops the run and names the file, the key and, for typing mistakes, the closest known key. `"$schema"` is allowed in the files. It should point to a local copy of the schema, because a private repository cannot serve it to an editor.
+A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed value and default. Files are checked against it. An invalid value or unknown key stops the run and names the file, the key and, for typing mistakes, the closest known key. If the target branch has a settings file that Git cannot read, the run stops too, instead of using the defaults. `"$schema"` is allowed in the files. It should point to a local copy of the schema, because a private repository cannot serve it to an editor.
 
 ### A PR cannot give itself permissions
 
@@ -486,7 +486,7 @@ Each run, except with [`--help`](#what---help-does), starts with a quick check o
 
 1. **Skills loaded in this session.** The harness's own list decides whether a skill can be called.
 2. **Skills on disk.** If one is not loaded, look in the folders and plugins below. "Installed but not loaded" needs only a new session, and the message says so.
-3. **Command-line tools.** Distinguish three states: not installed, installed but not logged in, ready. Use `gh auth status`, `claude auth status` (exit code 0 means logged in) and `codex login status`.
+3. **Command-line tools.** Distinguish these states: not installed, installed but not logged in, ready. Use `gh auth status`, `claude auth status` (exit code 0 means logged in), `codex login status`, `coderabbit auth status --agent` and `greptile whoami --json`. If CodeRabbit or Greptile cannot tell, for example without a network, say that the login is not confirmed. Greptile must be version 4.1 or newer.
 4. **Report** missing reviewers in one message and continue. `reviews.onMissing` can change that to `"ask"` or `"stop"`.
 5. **If no code review can run at all,** say so now. `prepare-pr` asks before publishing, see [No review at all](#no-review-at-all).
 
@@ -891,7 +891,7 @@ Keep two things apart:
 - **The review found problems.** Handle them.
 - **The review did not work:** not installed, not logged in, crashed, no usable answer, timed out. This says nothing about the code.
 
-Keep usable peer results for the same candidate. Retry a temporary failure once after confirmed exit if time remains. Report incomplete coverage by reviewer, reason and remedy in the report and PR description. A missing reviewer follows `reviews.onMissing`. A failed, stale, skipped or unfinished job never counts as a pass. If no code review succeeded, see [No review at all](#no-review-at-all).
+Keep usable peer results for the same candidate. Retry a temporary failure once after confirmed exit if time remains, except for CodeRabbit and Greptile, because each run can use up an included review or cost credits. Report incomplete coverage by reviewer, reason and remedy in the report and PR description. A missing reviewer follows `reviews.onMissing`. A failed, stale, skipped or unfinished job never counts as a pass. If no code review succeeded, see [No review at all](#no-review-at-all).
 
 ### No review at all
 
@@ -1016,7 +1016,7 @@ Models differ in how clearly they write. `documentation.models` names who writes
 
 The writer can edit files, but not commit or push. With `--commit <commit>`, `prw document` runs the writer in a temporary copy of that commit and returns its file edits as a proposal without touching the current checkout (used by `document-pr` when another branch is checked out, and by `merge-pr` after the final push). The calling agent checks the writer's text against the code and handles all GitHub actions.
 
-The writer must not run repository configuration or Git hooks, because a PR could bring its own commands or modify scripts run by hooks. Git hooks are disabled for every writer (and when creating a temporary worktree). Codex and Claude Code ignore repository configuration when present. Antigravity has no option to ignore it, so it is not started in any repository containing hooks, plugins, agents, MCP servers or a `config.json` for it (such as `.agents/hooks.json` or `.gemini/config.json`), even if Git ignores those files or they are inside a nested repository.
+The writer must not run repository configuration or Git hooks, because a PR could bring its own commands or modify scripts run by hooks. Git hooks and Git's file system monitor are disabled for every writer (and when creating a temporary worktree). Codex and Claude Code ignore repository configuration when present. Antigravity has no option to ignore it, so it is not started in any repository containing hooks, plugins, agents, MCP servers or a `config.json` for it (such as `.agents/hooks.json` or `.gemini/config.json`), even if Git ignores those files or they are inside a nested repository.
 
 ### Documentation
 
@@ -1573,6 +1573,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | `--security` in Codex. | gstack's security specialist and Claude Code's `/security-review` both run. |
 | Claude Code is not logged in and answers with an error. | Reported as not run. Not counted as "no findings". |
 | `--coderabbit`, and no included review is left this hour. | No review starts and nothing is charged. The report says when reviews are available again. |
+| A changed file looks like it contains a secret, or is above 20 MB. | CodeRabbit and Greptile get nothing until the user agrees, for each service. |
 | Greptile holds back a file that looks like a secret. | Its findings are handled, and the report names the file. It does not count as a complete code review. |
 | Two reviewers report the same bug. | One fix and one regression test. |
 | A read-only reviewer changes a file or tries to push. | The change is noticed, the result is not used, and the run asks. |

@@ -15,9 +15,11 @@ Later sources take priority, in this order.
 4. [Command flags](commands.md) and answers for this run
 
 Objects combine key by key. Arrays replace the previous array. A settings
-file with duplicate or unknown keys fails validation. The optional top-level
-`$schema` string is for editors. The top-level boolean `verbose` defaults to
-`false` and adds detail to progress messages.
+file with duplicate or unknown keys fails validation. If the target
+branch has a settings file that Git cannot read, the skills stop instead of
+using the defaults. The optional top-level `$schema` string is for editors. The
+top-level boolean `verbose` defaults to `false` and adds detail to progress
+messages.
 
 The skills warn about proposed settings on the current branch. For your own
 branch before publication or your own PR in the same repository, they can
@@ -137,8 +139,8 @@ no answer. Antigravity reports remaining usage in advance; Codex and Claude
 Code report it only when they refuse. Antigravity is skipped in any
 repository containing configuration that it would run without asking, such as
 `.agents/hooks.json` or `.gemini/config.json`, even if Git ignores the file or
-it is inside a nested repository. Git hooks are disabled for every
-documentation writer.
+it is inside a nested repository. Git hooks and Git's file system monitor
+are disabled for every documentation writer.
 If none can write, the current model writes. This applies
 in quick mode too (at level `essential`), and the final report names who
 wrote and which preferred models could not.
@@ -238,9 +240,13 @@ only the flags count.
 
 Each runs once per preparation, on all committed changes of the branch, and
 sends them to that company. CodeRabbit follows the committed `.coderabbit.yaml`,
-but not `AGENTS.md`. If a changed file has a name such as `.env`, or contains
-something that looks like a key or an address with a password, nothing is sent
-until you agree. Other passwords are not recognized.
+but not `AGENTS.md`.
+
+Nothing is sent until you agree if a changed file has a name such as `.env`, or
+if its old or new version contains something that looks like a key, an address
+with a password, or a long value with letters and digits after a name like
+`API_KEY`. The same applies to files above 20 MB, which are not searched. This
+finds most secrets, but not every one, such as a short password.
 
 - **CodeRabbit** needs `coderabbit` ([install](https://docs.coderabbit.ai/cli))
   and `coderabbit auth login`. The skill checks first that your plan has an
