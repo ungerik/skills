@@ -556,9 +556,10 @@ class Services(RepositoryTest):
         for service in ("coderabbit", "greptile"):
             with self.subTest("UTF-16", service=service):
                 refused(service, "export.txt")
-        # Keys without a known form are recognized by their name, and the names of files in any capitals.
+        # Keys without a known form are recognized by their name in many notations, and the names of files in any capitals.
         for name, text in (("header.json", '{"Authori' + 'zation": "Bearer ' + "aB3x" * 6 + '"}'), ("header.js", 'headers.set("Authori' + 'zation", "Bearer ' + "aB3x" * 6 + '")'),
-                           ("settings.py", 'settings["api_' + 'key"] = "' + "aB3x" * 6 + '"'), ("settings.xml", "<pass" + "word>" + "aB3x" * 6 + "</pass" + "word>"), ("deploy.sh", "export AWS_SECRET_ACCESS_" + "KEY=" + "aB3/" * 10), ("app.json", '{"api_' + 'key": "' + "aB3x" * 6 + '"}'), ("old/.ENV", "NAME=value")):
+                           ("settings.py", 'settings["api_' + 'key"] = "' + "aB3x" * 6 + '"'), ("settings.xml", "<pass" + "word>" + "aB3x" * 6 + "</pass" + "word>"), ("deploy.sh", "export AWS_SECRET_ACCESS_" + "KEY=/" + "aB3/" * 10),
+                           ("call.sh", 'curl -H "Authori' + 'zation: Bearer "' + "aB3x" * 6 + '""'), ("login.sh", "login --pass" + "word " + "aB3x" * 6), ("block.yaml", "pass" + "word: |\n  " + "aB3x" * 6), ("app.json", '{"api_' + 'key": "' + "aB3x" * 6 + '"}'), ("old/.ENV", "NAME=value")):
             self.git("update-ref", "refs/remotes/origin/main", "HEAD")
             self.write(name, text)
             self.commit()
@@ -848,6 +849,33 @@ class Services(RepositoryTest):
                 self.service(name, "", action="import time; time.sleep(60)")
                 self.assertIn("did not finish in time", self.directly(name, 0.1)["reason"])
                 self.assertIn("cannot start", self.directly(name, PATH="/usr/bin:/bin")["reason"])
+
+    def test_a_complete_review_counts_even_if_the_service_does_not_end(self):
+        # It can have cost something. Without findings, nothing else shows that it is complete.
+        hang = "import atexit, functools, time; print = functools.partial(print, flush=True); atexit.register(time.sleep, 60)"
+        for name, output, found in (("coderabbit", [FINDING, {**COMPLETE, "findings": 1}], 1), ("coderabbit", [COMPLETE], 0),
+                                    ("greptile", self.review(), 1), ("greptile", self.review(result={"body": "Fine.", "findings": []}), 0)):
+            with self.subTest(name, found=found):
+                self.service(name, output, action=hang)
+                answer = self.directly(name, 0.1)
+                self.assertEqual((answer["usable"], answer["incomplete"]), (True, None), answer["reason"])
+                self.assertEqual(len(answer["result"]), found)
+
+    @unittest.skipIf(os.name == "nt", "the hooks are shell scripts")
+    def test_no_hook_of_the_pr_runs(self):
+        ran = os.path.join(self.temporary, "hook-ran")
+        for hook in ("reference-transaction", "post-index-change", "post-checkout"):
+            self.write(f".githooks/{hook}", f"#!/bin/sh\ntouch '{ran}'\n")
+            os.chmod(os.path.join(self.root, ".githooks", hook), 0o755)
+        self.commit()
+        self.git("config", "core.hooksPath", ".githooks")
+        self.service("coderabbit", [COMPLETE], action='git("update-ref", "refs/own", "HEAD")')
+        self.service("greptile", self.review())
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                os.utime(os.path.join(self.root, "a.txt"))  # git status updates its index
+                self.assertTrue(self.directly(name)["usable"])
+                self.assertFalse(os.path.exists(ran))
 
     def test_no_answer_shows_a_secret(self):
         # A service, git or a file name can contain one, also where the user agreed to send it.

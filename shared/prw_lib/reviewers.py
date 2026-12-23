@@ -12,7 +12,7 @@ import time
 from . import records
 from .situation import secret_file
 from .skills import replaces_official_review
-from .util import OutOfTime, Problem, _stop, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, without_programs_of, without_repository, without_secrets
+from .util import OutOfTime, Problem, _stop, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, turn_hooks_off, without_programs_of, without_repository, without_secrets
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -425,6 +425,7 @@ def _count_problem(last, findings, unreadable):
 def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
     """A review of all committed changes by CodeRabbit. Only uses reviews that are included in the user's plan."""
     incomplete, findings = None, []
+    turn_hooks_off()
     try:
         with time_limit(time.monotonic() + timeout_minutes * 60):
             env, removed = service_environment(root)
@@ -455,7 +456,7 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
             elif message.get("type") in ("complete", "error", "action_required"):
                 last = message
         missed = last.get("unreviewedFileCount") or 0
-        if result.timed_out:
+        if result.timed_out and last.get("status") != "review_completed":  # a complete one counts, even if the program does not end
             reason = "It did not finish in time."
         elif result.missing:
             reason = f"coderabbit cannot start: {result.err}"
@@ -463,7 +464,7 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
             reason = f"CodeRabbit wants to charge for this review: {last.get('message') or 'no details'}"
         elif last.get("status") == "review_skipped":
             reason = f"CodeRabbit reviewed nothing: {last.get('message')}"
-        elif result.code != 0 or last.get("status") != "review_completed" or last.get("outcome") == "failed":
+        elif (result.code != 0 and not result.timed_out) or last.get("status") != "review_completed" or last.get("outcome") == "failed":
             reason = f"CodeRabbit failed (exit code {result.code}): {last.get('message') or _said(result) or 'no result'}"
         else:
             reason = _count_problem(last, findings, unreadable)
@@ -484,6 +485,7 @@ def _is_greptile_result(content):
 
 def greptile(root, target, commit, secrets_approved=None, tier="account", timeout_minutes=30):
     """A review of all committed changes by Greptile. Each completed review can cost credits."""
+    turn_hooks_off()
     try:
         with time_limit(time.monotonic() + timeout_minutes * 60):
             env, removed = service_environment(root)
@@ -518,14 +520,14 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
         review = None
     review = review if isinstance(review, dict) else {}
     content, reason, findings = review.get("result"), None, []
-    if result.timed_out:
+    if result.timed_out and review.get("status") != "COMPLETED":  # a complete one counts, even if the program does not end
         # The review goes on at Greptile, and can still cost credits. Its messages name the command that fetches it.
         reason = f"It did not finish in time. {_said(result)}".rstrip()
     elif result.missing:
         reason = f"greptile cannot start: {_said(result)}"
     elif review.get("status") in ("SKIPPED", "FAILED"):
         reason = f"Greptile {review['status'].lower()} the review: {review.get('skipReason') or review.get('failureReason') or 'no reason given'}"
-    elif result.code != 0 or review.get("status") != "COMPLETED" or not _is_greptile_result(content):
+    elif (result.code != 0 and not result.timed_out) or review.get("status") != "COMPLETED" or not _is_greptile_result(content):
         reason = f"Greptile failed (exit code {result.code}): {_said(result) or 'no usable answer'}"
     else:
         findings = [{"severity": item.get("severity"), "verified": True, "file": item.get("filePath"), "lines": [item.get("lineStart"), item.get("lineEnd")],

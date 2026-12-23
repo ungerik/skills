@@ -306,6 +306,12 @@ def run_outside(argv, root, cwd, env, timeout):
     return run([path, *argv[1:]], cwd=cwd, env=env, timeout=timeout, alone=True)
 
 
+def turn_hooks_off():
+    """Even `git status` can run a hook, which can be a script of the PR. Through the environment, this also counts for the programs that are started afterwards."""
+    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    os.environ.update({f"GIT_CONFIG_KEY_{count}": "core.hooksPath", f"GIT_CONFIG_VALUE_{count}": os.devnull, "GIT_CONFIG_COUNT": str(count + 1)})
+
+
 def without_repository(env):
     """The environment without the variables that tell Git where its repository is, wherever it is started. A Git hook gets them, for example."""
     return {name: value for name, value in env.items() if name not in REPOSITORY_VARIABLES}
@@ -430,13 +436,16 @@ _SECRET_VALUE = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}"
     r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]*:[^/\s@]+@)")
 
-# A long value with letters and digits after a name like AWS_SECRET_ACCESS_KEY. Without quotes, it must not be a call or an attribute
-# in code. All repetitions before the value is found have a limit, so that no text takes long.
-_SECRET_ASSIGNMENT = re.compile(
-    r"""(?ix)((?:token|secret|passw(?:or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credential|authorization)[\w-]{0,40}
-    (?:\\?["'`]\]?)?\s{0,9}(?:=>|:=|[=:>]|(?<=["'`]),)\s{0,9})
-    (?:\\?["'`](?:(?:bearer|basic|token)\s{1,9})?(?![$<{%/])(?=[^\s"'`]{0,200}?[0-9])(?=[^\s"'`]{0,200}?[a-z])[^\s"'`]{20}
-    |(?:(?:bearer|basic|token)\s{1,9})?(?![$<%/])(?=[^\s"'`()\[\]{}.,;<>]{0,200}?[0-9])(?=[^\s"'`()\[\]{}.,;<>]{0,200}?[a-z])
+# A name like AWS_SECRET_ACCESS_KEY, then punctuation of any notation, then a long value with letters and digits. Only quotes or a scheme
+# such as Bearer show that a value is not code, so without them, a call or an attribute is not one. All repetitions before the value is
+# found have a limit, so that no text takes long.
+_SECRET_ASSIGNMENT = re.compile(r"""(?ix)
+    ((?:(?:token|secret|passw(?:or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credential|authorization|bearer)[\w-]{0,40}|\bbasic)
+    (?=\s{0,9}[^\w\s-]|[ ]{1,9}\w)  # a name alone at the end of a line does not count
+    (?:[\s"'`\\\]:=>|+]|(?<=["'`]),|\((?=\s{0,9}["'`])){1,12})
+    (?![$<{%\s"'`\\\]:=>|+])  # a placeholder, or more punctuation
+    (?:(?:(?<=["'`])|(?<=bearer\ )|(?<=basic\ ))(?=[^\s"'`]{0,200}?[0-9])(?=[^\s"'`]{0,200}?[a-z])[^\s"'`]{20}
+    |(?=[^\s"'`()\[\]{}.,;<>]{0,200}?[0-9])(?=[^\s"'`()\[\]{}.,;<>]{0,200}?[a-z])
     (?![^\s"'`()\[\]{}.,;<>]{0,200}[(\[.])[^\s"'`()\[\]{}.,;<>]{20})[^\s"'`]*""")
 
 

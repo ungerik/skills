@@ -6,7 +6,7 @@ import tempfile
 
 from . import doctor
 from .reviewers import _judge_changes, _state, _stream, claude, clean_environment, codex
-from .util import Problem, git, git_out, read_text, resolve, temporary_worktree
+from .util import Problem, git, git_out, read_text, resolve, temporary_worktree, turn_hooks_off
 
 RULES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../references/documentation.md")
 # Not `git diff`, `git log` and `git show`: with `--output=<file>` they write any file, also outside the repository.
@@ -107,18 +107,12 @@ def _start(root, target, start, item, prompt, timeout_minutes):
     return claude(root, "documentation", target, prompt=prompt, fix=True, **common)
 
 
-def _turn_hooks_off():
-    """Even `git status` can run a hook, which can be a script of the PR. Through the environment, this also counts for the writer."""
-    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
-    os.environ.update({f"GIT_CONFIG_KEY_{count}": "core.hooksPath", f"GIT_CONFIG_VALUE_{count}": os.devnull, "GIT_CONFIG_COUNT": str(count + 1)})
-
-
 def propose(root, commit, *arguments):
     """Like `write`, but for a commit that is not checked out or must not change any more. Changes no file here, and returns the changes as `proposal`."""
     found = resolve(root, commit)
     if not found:
         raise Problem(f"The commit {commit} does not exist here.")
-    _turn_hooks_off()
+    turn_hooks_off()
     with temporary_worktree(root, found) as copy:
         answer = write(copy, *arguments)
         git("add", "--all", "--force", cwd=copy)  # also new files that git ignores
@@ -131,7 +125,7 @@ def write(root, target, models, stage, level, brief, timeout_minutes=30):
         raise Problem("The brief is empty. Describe the change in it.")
     if not target or not resolve(root, target):
         raise Problem("The target branch is not known. Use --base.")
-    _turn_hooks_off()
+    turn_hooks_off()
     start = git_out("merge-base", target, "HEAD", cwd=root)
     if not start:
         # Without it, the writer would only see what is not committed yet.
