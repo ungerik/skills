@@ -844,6 +844,36 @@ exec {shlex.quote(shutil.which("git"))} "$@"
                 self.assertNotIn("clone", called)
                 os.remove(log)
 
+    def test_time_counts_from_the_start_of_the_call(self):
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        self.program("git", f"""#!/bin/sh
+case "$1" in status) sleep 2;; esac
+exec {shlex.quote(shutil.which("git"))} "$@"
+""")
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                self.assertIn("No review time", self.prw_error("review", name, "--remaining", "2"))
+                self.assertEqual(self.calls(name), [])
+
+    def test_no_review_starts_if_the_settings_of_the_target_cannot_be_read(self):
+        # They could turn off a service that the user has turned on for all repositories.
+        self.git("switch", "-q", "main")
+        self.write(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": false}, "greptile": {"enabled": false}}}')
+        self.commit()
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "feature")
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        blob = self.git("rev-parse", "origin/main:.pr-workflow.json")
+        for damaged, words in ((False, "turned off"), (True, "cannot be read")):
+            if damaged:
+                os.remove(os.path.join(self.root, ".git", "objects", blob[:2], blob[2:]))
+            for name in ("coderabbit", "greptile"):
+                with self.subTest(name, damaged=damaged):
+                    self.assertIn(words, self.prw_error("review", name))
+                    self.assertEqual(self.calls(name), [])
+
     def test_no_review_starts_after_its_time(self):
         # Preparing it takes time too, and a started review could cost credits even if it is stopped here.
         self.service("coderabbit", [COMPLETE])
@@ -906,6 +936,8 @@ exec {shlex.quote(shutil.which("git"))} "$@"
         for name in ("coderabbit", "greptile"):
             self.service(name, [COMPLETE] if name == "coderabbit" else self.review())
             self.write("tools/" + name, "#!/bin/sh\necho started >> " + os.path.join(self.temporary, "replaced") + "\n", executable=True)
+        # It could also bring a git that hides what a service would get.
+        self.write("tools/git", "#!/bin/sh\necho started >> " + os.path.join(self.temporary, "replaced") + "\n", executable=True)
         self.commit()
         # A link in another folder can lead into the repository, for example after `npm link`.
         linked = os.path.join(self.temporary, "linked")

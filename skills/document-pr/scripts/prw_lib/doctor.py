@@ -32,10 +32,10 @@ def tool(name, root=None):
 
 
 def _tool(name, folder, root):
-    # The review services are looked for in the same places as when they review.
+    # Git and the review services are looked for in the same places as when they are used.
     service = name in scheduling.SERVICES
     env = reviewer_tools.service_environment(root if service else None)[0] if name in REVIEWER_TOOLS or name in PROGRAMS.values() else None
-    version = run_outside([name, "--version"], root, cwd=folder, timeout=30, env=env) if service else run([name, "--version"], cwd=folder, timeout=30, env=env)
+    version = run_outside([name, "--version"], root, cwd=folder, timeout=30, env=env or os.environ) if service or name == "git" else run([name, "--version"], cwd=folder, timeout=30, env=env)
     if version.missing:
         return {"state": "not installed", "fix": f"Install it: {INSTALL_HELP.get(name, 'see its documentation')}"}
     row = {"state": "ready", "version": _first_line(version)}

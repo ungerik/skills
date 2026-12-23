@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
 from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, write_atomic
@@ -354,11 +355,12 @@ def _run_review(options, loaded):
         raise Problem("The target branch is not known. Use --base.")
 
     def timeout(rules):
-        if options.remaining is None:
-            return rules["timeoutMinutes"]
-        if options.remaining <= 0:
+        """The minutes that are left. What this call did before the review counts too."""
+        seconds = rules["timeoutMinutes"] * 60
+        left = min(seconds, seconds if options.remaining is None else options.remaining) - (time.monotonic() - options.started)
+        if left <= 0:
             raise Problem("No review time remains.")
-        return min(rules["timeoutMinutes"], options.remaining / 60)
+        return left / 60
 
     head = "HEAD"
     if options.candidate:
@@ -533,6 +535,7 @@ def _parser():
 
 
 def main(argv):
+    started = time.monotonic()
     own, arguments = argv, []
     if "--" in argv:
         position = argv.index("--")
@@ -540,7 +543,7 @@ def main(argv):
     options = _parser().parse_args(own)
     if options.command == "review":
         options.kind = options.action
-    options.arguments = arguments
+    options.arguments, options.started = arguments, started
     try:
         if options.command in ("release",) and options.pr is None and options.action != "text":
             raise Problem(f"release {options.action} needs --pr.")

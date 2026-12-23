@@ -2,6 +2,8 @@
 import ctypes
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -48,6 +50,10 @@ CHILD = """import subprocess, sys; child = subprocess.Popen([sys.executable, '-c
 
 
 class Windows(RepositoryTest):
+    def setUp(self):
+        super().setUp()
+        self.program("git.exe", f"#!/bin/sh\nexec {shlex.quote(shutil.which('git'))} \"$@\"\n")
+
     def simulate(self, code, *arguments, job="allowed"):
         process = subprocess.run([sys.executable, "-B", "-c", SIMULATION + code, SCRIPTS, job, *arguments], cwd=self.root, env=self.env, capture_output=True, text=True)
         self.assertEqual(process.returncode, 0, process.stderr)

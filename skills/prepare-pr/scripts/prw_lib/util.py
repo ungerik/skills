@@ -1,5 +1,6 @@
 """Processes, Git access, and small text helpers used by all modules."""
 import difflib
+import functools
 import json
 import os
 import re
@@ -163,9 +164,21 @@ def _stop_politely(process):
     return b"", b""
 
 
+@functools.lru_cache(maxsize=None)
+def _git_program(path, folder):
+    """Git itself, and not a program with this name that the PR brings along."""
+    root = folder
+    while not os.path.exists(os.path.join(root, ".git")):
+        if os.path.dirname(root) == root:
+            return find_program("git", path)
+        root = os.path.dirname(root)
+    return find_program("git", path, root)
+
+
 def git(*args, cwd=None, check=True, timeout=120, stdin=None, env=None):
-    result = run(["git", *args], cwd=cwd, timeout=timeout, stdin=stdin, env=env)
-    if result.missing:
+    program = _git_program(os.environ.get("PATH", os.defpath), os.getcwd())
+    result = run([program, *args], cwd=cwd, timeout=timeout, stdin=stdin, env=env) if program else None
+    if not result or result.missing:
         raise Problem("git is not installed.")
     if check and result.timed_out:
         raise OutOfTime(f"git {args[0]} did not finish in time.")
@@ -198,9 +211,15 @@ def git_path(root, name):
 
 
 def show_file(root, ref, path):
-    """Content of a file in a commit, or None if the commit or file does not exist."""
+    """Content of a file in a commit, or None if the commit or file does not exist. A file that cannot be read is a problem instead."""
     result = git("show", f"{ref}:{path}", cwd=root, check=False)
-    return result.out if result.ok else None
+    if result.ok:
+        return result.out
+    # Git ends in the same way for all reasons, and the settings in an unreadable file could forbid what follows.
+    names = git("ls-tree", "--full-tree", "--name-only", ref, "--", path, cwd=root, check=False)
+    if names.ok and not names.out or git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=root, check=False).code == 1:
+        return None
+    raise Problem(f"{path} in {ref} cannot be read: {result.err.strip()}")
 
 
 @contextmanager
@@ -234,15 +253,19 @@ def without_programs_of(root, env):
     return {**env, "PATH": os.pathsep.join(folders)}
 
 
-def run_outside(argv, root, cwd, env, timeout):
-    """Run a program that is in a folder of this environment's PATH, but not a link into the repository. Nothing it starts goes on after it.
+def find_program(name, path, root=None):
+    """The full path of a program in a folder of PATH, or None. One of the repository does not count, also if it is only linked.
 
-    For a plain name, Windows would look in the current folder first, and then in the PATH of this process instead.
+    For a plain name, Windows would look in the current folder first.
     """
-    name = argv[0] + (".exe" if WINDOWS else "")
-    paths = (os.path.join(folder, name) for folder in env.get("PATH", "").split(os.pathsep) if os.path.isabs(folder))
-    path = next((path for path in paths if os.path.isfile(path) and os.access(path, os.X_OK)
-                 and not (root and belongs_to(root, path))), None)
+    name += ".exe" if WINDOWS else ""
+    paths = (os.path.join(folder, name) for folder in path.split(os.pathsep) if os.path.isabs(folder))
+    return next((path for path in paths if os.path.isfile(path) and os.access(path, os.X_OK) and not (root and belongs_to(root, path))), None)
+
+
+def run_outside(argv, root, cwd, env, timeout):
+    """Run a program that does not come from the repository. Nothing it starts goes on after it."""
+    path = find_program(argv[0], env.get("PATH", ""), root)
     if not path:
         return Result(127, "", f"{argv[0]} is not in PATH.", missing=True)
     return run([path, *argv[1:]], cwd=cwd, env=env, timeout=timeout, alone=True)
