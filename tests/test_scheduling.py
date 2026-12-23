@@ -95,6 +95,58 @@ class Selection(unittest.TestCase):
 
 
 class Queue(unittest.TestCase):
+    def test_legacy_review_outcomes_across_harnesses(self):
+        normal = {"gstackReview", "standards", "spec", "audit"}
+        cases = [
+            ([], False, normal, True),
+            ([], True, normal | {"adversarial"}, True),
+            (["--quick"], False, {"focused"}, False),
+            (["--no-fix"], False, normal | {"code-review"}, False),
+        ]
+        replies = {"spec": "defect", "focused": "defect", "standards": "advice",
+                   "adversarial": "false positive"}
+        for harness in ("claude", "codex", "antigravity"):
+            for args, risk, expected, fix in cases:
+                for capacity in (1, 4):
+                    with self.subTest(harness=harness, args=args, risk=risk, capacity=capacity):
+                        reviews, jobs, writer, _ = selection(*args, harness=harness, risk=risk)
+                        running, finished, writes = [], {}, []
+                        while True:
+                            queue = scheduling.refill(reviews, jobs, capacity=capacity,
+                                                      running=running, done=finished)
+                            if queue["readersStopped"]:
+                                self.assertFalse(running)
+                                break
+                            running.extend(queue["start"])
+                            self.assertLessEqual(len(running), capacity)
+                            self.assertEqual(len(set(running)), len(running))
+                            if capacity == 1 and queue["waiting"]:
+                                self.assertTrue(all(queue["waiting"].values()))
+                            name = running.pop()
+                            self.assertNotIn(name, finished)
+                            finished[name] = replies.get(name)
+                        self.assertEqual(finished, {name: replies.get(name) for name in expected})
+                        if writer:
+                            writes.append("code-review --fix")
+                        self.assertEqual(writes, ["code-review --fix"] if fix else [])
+
+    def test_parallel_readers_share_one_wall_clock(self):
+        reviews, jobs, *_ = selection()
+        start = scheduling.refill(reviews, jobs)
+        self.assertEqual(len(start["start"]), 4)
+        hour = 3600
+        after = scheduling.refill(reviews, jobs, done=start["start"], elapsed=hour)
+        self.assertTrue(after["readersStopped"])
+        self.assertEqual(after["remainingSeconds"], 3 * hour)
+        # Only the hour of concurrent reads and three hours of fixes count.
+        # The host subtracts time spent waiting for CI and the user before refilling.
+        waits = 2 * hour
+        wall_time = hour + waits + 3 * hour
+        _, rechecks, *_ = selection(recheck=True, risk=True)
+        expired = scheduling.refill(reviews, rechecks, elapsed=wall_time - waits)
+        self.assertEqual(expired["start"], [])
+        self.assertEqual(set(expired["waiting"]), {"recheck", "adversarial"})
+
     def test_elapsed_time_and_results_with_the_same_four_jobs(self):
         def simulate(capacity):
             reviews, jobs, *_ = selection()
@@ -190,6 +242,16 @@ class InstalledScheduler(RepositoryTest):
             self.assertEqual(report.returncode, 0, report.stderr)
             self.assertRegex(report.stdout, r"Needs attention: .*performance")
 
+    def test_override_saved_sequential_mode(self):
+        self.publish_main({".pr-workflow.json": json.dumps({"reviews": {
+            "execution": "sequential", "maxParallel": 2}})})
+        args = ("schedule", "--harness", "codex", "--")
+        self.assertEqual(self.prw(*args, "--parallel")["limit"], 2)
+        self.assertEqual(self.prw(*args, "--parallel", "1")["limit"], 1)
+        deep = self.prw(*args, "--sequential", "--deep")
+        self.assertEqual(deep["limit"], 1)
+        self.assertIn("cross-cutting", deep["jobs"])
+
     def test_old_settings_and_quick_mode(self):
         self.publish_main({".pr-workflow.json": json.dumps({"reviews": {
             "gstackReview": {"level": "deep", "specialists": ["performance"]}}})})
@@ -198,6 +260,8 @@ class InstalledScheduler(RepositoryTest):
         self.assertEqual((initial["execution"], initial["limit"]), ("auto", 4))
         self.assertEqual(set(initial["missing"]), {"performance", "cross-cutting"})
         self.assertEqual(self.prw(*args, "--", "--quick", "--parallel")["start"], ["focused"])
+        secure = self.prw(*args, "--", "--quick", "--parallel", "--security")
+        self.assertEqual(set(secure["jobs"]), {"focused", "security", "security-review"})
         blocked = self.prw(*args, "--failed", "performance", "--failed", "cross-cutting", "--", "--set", "reviews.onMissing=stop")
         self.assertEqual(blocked["start"], [])
         self.assertEqual(blocked["action"], "stop")
