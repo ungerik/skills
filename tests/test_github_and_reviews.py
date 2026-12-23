@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tracemalloc
 import unittest
 
 from helpers import SCRIPTS, RepositoryTest
@@ -599,6 +600,8 @@ class Services(RepositoryTest):
                      "secrets_manager_of_the_production_database_admin_NAME=KEY", "NAME='(KEY'", "NAME = b'KEY'", 'char NAME[64] = "KEY"',
                      # A value ends with the quote it starts with.
                      '{"NAME": "ab1\'KEY"}', '{"NAME": "KEY\'words"}', "NAME = 'ab1\"KEY`words'", '{"NAME": "ab1\\"KEY\\"words"}', '{\\"NAME\\": \\"ab1\'KEY\\"}',
+                     # A real password can start like a placeholder.
+                     '{"NAME": "%KEY"}', "NAME: '$KEY'", 'NAME = "<KEY"', "NAME = '{KEY'", "NAME=%KEY", "NAME=$2b$10$KEY",
                      'NAME_passphrase = "KEY is three words"', 'NAME_passphrase = "it\'s KEY and more words"', 'NAME_passphrase = "7 words of a long one"'):
             for name in ("api_key", "PASSWORD", "clientSecret", "access-token"):
                 with self.subTest(text, name=name):
@@ -607,10 +610,21 @@ class Services(RepositoryTest):
                     self.assertNotRegex(without_secrets(changed), "aB3x|words")
         for text in ("token = get_token_for_user_number_1()", "password=${PASSWORD_FROM_ENVIRONMENT_1}", "token: ${{ secrets.PRODUCTION_TOKEN_1 }}", "'password': '<your-password-here-123456>'", "api_key = settings.production.api_key_2",
                      '"Authorization": "Bearer $TOKEN_FROM_ENVIRONMENT_1"', "def f(token, other_argument_with_number_1): pass", "load_token(configuration_name_v2_long)", "token\nanother_long_name_with_1 = 2", "access_token: string", '"password": "It needs at least 8 characters"',
-                     "auth = 'Basic ' + base64.b64encode(credentials)", "f('token')\nanother_long_name_with_1 = 2"):
+                     "auth = 'Basic ' + base64.b64encode(credentials)", "f('token')\nanother_long_name_with_1 = 2",
+                     "login --token %TOKEN_FROM_ENVIRONMENT_1%", "'token': '%(token_of_the_configuration_1)s'", '"token": "{{token_of_the_configuration_1}}"', "token = '{token_of_the_configuration_1}'",
+                     "$token = $tokenOfTheConfiguration1;"):
             with self.subTest(text):
                 self.assertFalse(contains_secret(text))
                 self.assertEqual(without_secrets(text), text)
+
+    def test_a_very_long_value_needs_little_memory(self):
+        text = "api_key = '" + "aB3x" * 500_000 + "' # end"
+        tracemalloc.start()
+        try:
+            self.assertEqual(without_secrets(text), "api_key = '(hidden, because it looks like a secret)' # end")
+            self.assertLess(tracemalloc.get_traced_memory()[1], 5 * len(text))
+        finally:
+            tracemalloc.stop()
 
     def test_nothing_is_sent_if_git_shows_other_contents(self):
         # Git can be told to show another object here. The copy for Greptile would contain the original one.

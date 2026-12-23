@@ -459,6 +459,11 @@ _NAMED_VALUE = re.compile(
     r"""(\\?["'`])?((?:[\s"'`\\\]:=>|,(]|-(?=[\s"'`])|\+(?=[\s"'`=\\])|(?<=bearer)\+|(?<=basic)\+|<-(?=[\s"'`])|(?<![\w-])value(?![\w-])|(?<!\w)[a-z@$]{1,2}(?=["'])){0,100})""")
 
 
+# A place for a value, like ${NAME}, "$NAME", {{name}}, <your-password>, %NAME%, %(name)s, %s or {function("x")}. A real password can start with the same characters.
+_WORDS = r"(?:[A-Z]+|[a-z]+)(?:_[A-Za-z0-9]*)*"
+_PLACEHOLDER = re.compile(rf"\$[{{(]|\${_WORDS}(?!\w)|\{{\{{|\{{[^{{}}]*\}}|\{{\w+\(|<[^<>]*>|%[({{]|%{_WORDS}%|%[a-z](?!\w)")
+
+
 def _value_pattern(between, spaces=False):
     """What a value consists of, after this text in front of it. If it starts with a quote, only the same one ends it, unless that is escaped."""
     space = "\\n" if spaces else "\\s"
@@ -488,8 +493,11 @@ def _named_secrets(text):
             listed = re.search("[,(]", between) and not (closing and re.match(r"[\]\s]*,", between))  # in a list or a call. A quoted name can be one of CSV
             if called or alone or listed:
                 value = ""
-        if len(value) >= 20 and found[0] not in "$<{%" and re.search("[0-9]", value) and re.search("[A-Za-z]", value):
-            start, position = position, pattern.match(text, position).end()
+        placeholder = _PLACEHOLDER.match(found) or not quoted and re.match(r"\$[^\W\d]", found)  # without quotes, it is a variable
+        if len(value) >= 20 and not placeholder and re.search("[0-9]", value) and re.search("[A-Za-z]", value):
+            start, end = position, position + len(found)
+            while end > position:  # in parts, because a long match needs much memory
+                position, end = end, pattern.match(text, end, end + 10000).end()
             yield start, position
         name = _NAMED_VALUE.search(text, position)
 
