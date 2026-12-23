@@ -463,7 +463,7 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
             reason = f"CodeRabbit wants to charge for this review: {last.get('message') or 'no details'}"
         elif last.get("status") == "review_skipped":
             reason = f"CodeRabbit reviewed nothing: {last.get('message')}"
-        elif (result.code != 0 and not result.timed_out) or last.get("status") != "review_completed" or last.get("outcome") == "failed":
+        elif (result.code != 0 and not result.timed_out) or last.get("type") != "complete" or last.get("status") != "review_completed" or last.get("outcome") == "failed":
             reason = f"CodeRabbit failed (exit code {result.code}): {last.get('message') or _said(result) or 'no result'}"
         else:
             reason = _count_problem(last, findings, unreadable)

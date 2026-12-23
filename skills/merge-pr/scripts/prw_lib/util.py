@@ -318,9 +318,13 @@ def run_outside(argv, root, cwd, env, timeout):
 
 
 def turn_hooks_off():
-    """Even `git status` can run a hook, which can be a script of the PR. Through the environment, this also counts for the programs that are started afterwards."""
+    """Even `git status` can run a hook or a file system monitor, which can be a script of the PR.
+
+    Through the environment, this also counts for the programs that are started afterwards.
+    """
     count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
-    os.environ.update({f"GIT_CONFIG_KEY_{count}": "core.hooksPath", f"GIT_CONFIG_VALUE_{count}": os.devnull, "GIT_CONFIG_COUNT": str(count + 1)})
+    for number, (key, value) in enumerate((("core.hooksPath", os.devnull), ("core.fsmonitor", "false")), count):
+        os.environ.update({f"GIT_CONFIG_KEY_{number}": key, f"GIT_CONFIG_VALUE_{number}": value, "GIT_CONFIG_COUNT": str(number + 1)})
 
 
 def without_repository(env):
@@ -451,8 +455,8 @@ _SECRET_VALUE = re.compile(
 # notation, also in pairs like `name: API_KEY, value: ...`.
 _NAMED_VALUE = re.compile(
     r"""(?i)(?:(?:token|secret|passw(?:or)?d|passphrase|(?:api|access|private|account|auth|encryption|signing|master)[-_]?key|credential|authorization|bearer)"""
-    r"""[\w-]{0,40}(?![\w-])|\bbasic)(?:(?:&'static[ ]|[^\W\d]|[:.,*&|?\[\]<> \t]){1,80}?(?==[ \t]{0,9}["'`]))?"""
-    r"""(\\?["'`])?((?:[\s"'`\\\]:=>|,(]|-(?=[\s"'`])|\+(?=[\s"'`=\\])|(?<=bearer)\+|(?<=basic)\+|<-(?=[\s"'`])|(?<![\w-])value(?![\w-])){0,100})""")
+    r"""[\w-]{0,40}(?![\w-])|\bbasic)(?:(?:&'static[ ]|\[\d{1,6}\]|[^\W\d]|[:.,*&|?\[\]<> \t]){1,80}?(?==[ \t]{0,9}["'`]))?"""
+    r"""(\\?["'`])?((?:[\s"'`\\\]:=>|,(]|-(?=[\s"'`])|\+(?=[\s"'`=\\])|(?<=bearer)\+|(?<=basic)\+|<-(?=[\s"'`])|(?<![\w-])value(?![\w-])|(?<!\w)[a-z@$]{1,2}(?=["'])){0,100})""")
 
 
 def _named_secrets(text):
@@ -472,8 +476,10 @@ def _named_secrets(text):
             listed = re.search("[,(]", between) and not (closing and re.match(r"[\]\s]*,", between))  # in a list or a call. A quoted name can be one of CSV
             if called or alone or listed:
                 value = ""
+        elif quoted and "passphrase" in name[0].lower():
+            value = found = re.match("[^\n\"'`]*", text[position:position + 200])[0]  # with its spaces
         if len(value) >= 20 and found[0] not in "$<{%" and re.search("[0-9]", value) and re.search("[A-Za-z]", value):
-            start, position = position, re.compile(r"""[^\s"'`]*""").match(text, position).end()
+            start, position = position, re.compile("[^\n\"'`]*" if " " in found else "[^\\s\"'`]*").match(text, position).end()
             yield start, position
         name = _NAMED_VALUE.search(text, position)
 

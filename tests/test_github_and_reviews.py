@@ -596,14 +596,15 @@ class Services(RepositoryTest):
                      "NAME=ab1.KEY.v1", '"Authorization": "Bearer KEY"', '"Authorization": "token ab1.KEY"', '"Authorization": "Bearer  ab1.KEY"', 'curl -H "Authorization: Bearer "KEY""', "AUTHORIZATION=Bearer 'KEY'",
                      "Authorization: Basic KEY", '"Bearer " + "KEY"', "login --NAME \\\n  KEY", "set_NAME('-KEY')", "set('NAME', '+KEY')", '"NAME",KEY', "Authorization: Bearer -KEY", "NAME+='KEY'",
                      "NAME: str = 'KEY'", 'var NAME string = "KEY"', "const NAME: &'static str = \"KEY\"", 'char NAME[] = "KEY"', 'NAME <- "KEY"', '{"name": "NAME", "value": "KEY"}', "- name: NAME\n  value: KEY",
-                     "secrets_manager_of_the_production_database_admin_NAME=KEY", "NAME='(KEY'"):
+                     "secrets_manager_of_the_production_database_admin_NAME=KEY", "NAME='(KEY'", "NAME = b'KEY'", 'char NAME[64] = "KEY"',
+                     'NAME_passphrase = "KEY is three words"', 'NAME_passphrase = "7 words of a long one"'):
             for name in ("api_key", "PASSWORD", "clientSecret", "access-token"):
                 with self.subTest(text, name=name):
                     changed = text.replace("NAME", name).replace("KEY", "aB3x" * 6)
                     self.assertTrue(contains_secret(changed))
-                    self.assertNotIn("aB3x", without_secrets(changed))
+                    self.assertNotRegex(without_secrets(changed), "aB3x|words")
         for text in ("token = get_token_for_user_number_1()", "password=${PASSWORD_FROM_ENVIRONMENT_1}", "token: ${{ secrets.PRODUCTION_TOKEN_1 }}", "'password': '<your-password-here-123456>'", "api_key = settings.production.api_key_2",
-                     '"Authorization": "Bearer $TOKEN_FROM_ENVIRONMENT_1"', "def f(token, other_argument_with_number_1): pass", "load_token(configuration_name_v2_long)", "token\nanother_long_name_with_1 = 2", "access_token: string",
+                     '"Authorization": "Bearer $TOKEN_FROM_ENVIRONMENT_1"', "def f(token, other_argument_with_number_1): pass", "load_token(configuration_name_v2_long)", "token\nanother_long_name_with_1 = 2", "access_token: string", '"password": "It needs at least 8 characters"',
                      "auth = 'Basic ' + base64.b64encode(credentials)", "f('token')\nanother_long_name_with_1 = 2"):
             with self.subTest(text):
                 self.assertFalse(contains_secret(text))
@@ -693,6 +694,7 @@ class Services(RepositoryTest):
         skipped = {"type": "complete", "status": "review_skipped", "findings": 0, "message": "No committed changes detected"}
         for output, code, words in (([skipped], 0, "reviewed nothing"), ([{"type": "error", "message": "Too many files"}], 1, "Too many files"),
                                     ([], 0, "no result"), ([{**COMPLETE, "outcome": "failed"}], 0, "failed"), ([COMPLETE], 1, "exit code 1"),
+                                    ([{**COMPLETE, "type": "error", "message": "Contradictory"}], 0, "Contradictory"),
                                     ([{"type": "action_required", "message": "$3"}], 0, "charge"),
                                     # Something that cannot be read must not pass as a review without findings.
                                     ([{**COMPLETE, "findings": []}], 0, "how many findings"), ([{**COMPLETE, "findings": True}], 0, "how many findings"),
@@ -902,6 +904,9 @@ class Services(RepositoryTest):
             os.chmod(os.path.join(self.root, ".githooks", hook), 0o755)
         self.commit()
         self.git("config", "core.hooksPath", ".githooks")
+        self.git("config", "core.fsmonitor", ".githooks/post-checkout")
+        if os.path.exists(ran):
+            os.unlink(ran)  # by the Git commands of this test
         self.service("coderabbit", [COMPLETE], action='git("update-ref", "refs/own", "HEAD")')
         self.service("greptile", self.review())
         for name in ("coderabbit", "greptile"):
