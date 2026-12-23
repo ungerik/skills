@@ -443,8 +443,8 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
         last, unreadable = {}, 0
         for message in json_messages(result.out):
             if message.get("type") in ("finding", "unverified_finding"):
-                text = message.get("comment") or message.get("codegenInstructions")
-                if not isinstance(text, str) or not isinstance(message.get("fileName"), str):
+                text = next((text for text in (message.get("comment"), message.get("codegenInstructions")) if _is_text(text)), None)
+                if not text or not isinstance(message.get("fileName"), str):
                     unreadable += 1
                     continue
                 findings.append({"severity": message.get("severity"), "verified": message["type"] == "finding", "file": message.get("fileName"),
@@ -476,10 +476,8 @@ def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
                            **({"changedConfiguration": edited.splitlines()} if edited else {}))
 
 
-def _is_greptile_result(content):
-    """Anything else must not pass as a review without findings."""
-    found = content.get("findings") if isinstance(content, dict) else None
-    return isinstance(found, list) and all(isinstance(item, dict) and isinstance(item.get("body"), str) for item in found)
+def _is_text(value):
+    return isinstance(value, str) and bool(value.strip())
 
 
 def greptile(root, target, commit, secrets_approved=None, tier="account", timeout_minutes=30):
@@ -517,7 +515,7 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
     except ValueError:
         review = None
     review = review if isinstance(review, dict) else {}
-    content, reason, findings = review.get("result"), None, []
+    content, reason, findings, unreadable = review.get("result"), None, [], 0
     if result.timed_out and review.get("status") != "COMPLETED":  # a complete one counts, even if the program does not end
         # The review goes on at Greptile, and can still cost credits. Its messages name the command that fetches it.
         reason = f"It did not finish in time. {_said(result)}".rstrip()
@@ -525,13 +523,19 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
         reason = f"greptile cannot start: {_said(result)}"
     elif review.get("status") in ("SKIPPED", "FAILED"):
         reason = f"Greptile {review['status'].lower()} the review: {review.get('skipReason') or review.get('failureReason') or 'no reason given'}"
-    elif (result.code != 0 and not result.timed_out) or review.get("status") != "COMPLETED" or not _is_greptile_result(content):
+    elif (result.code != 0 and not result.timed_out) or review.get("status") != "COMPLETED" \
+            or not isinstance(content, dict) or not isinstance(content.get("findings"), list):  # must not pass as a review without findings
         reason = f"Greptile failed (exit code {result.code}): {_said(result) or 'no usable answer'}"
     else:
         findings = [{"severity": item.get("severity"), "verified": True, "file": item.get("filePath"), "lines": [item.get("lineStart"), item.get("lineEnd")],
-                     "title": item.get("title"), "text": item.get("body"), "suggestions": []} for item in content["findings"]]
+                     "title": item.get("title"), "text": item["body"], "suggestions": []} for item in content["findings"] if isinstance(item, dict) and _is_text(item.get("body"))]
+        unreadable = len(content["findings"]) - len(findings)
+        if unreadable and not findings:
+            reason = "No finding of Greptile could be read."
     warnings = [line.partition(":")[2].strip() for line in result.err.splitlines() if line.startswith("warning:")]
     left_out = [line for line in warnings if "possibly sensitive" in line or "not included in the review" in line]
+    if unreadable and findings:
+        left_out.append(f"{unreadable} {'finding' if unreadable == 1 else 'findings'} of Greptile could not be read")
     if ignored:
         left_out.append(f"files that git ignores: {', '.join(ignored)}")
     changed, problem = _judge_service(root, before)

@@ -242,13 +242,15 @@ def show_file(root, ref, path):
 
 @contextmanager
 def temporary_folder():
-    """A folder that is removed afterwards. If that fails, the system cleans it up some day, and the result of the work in it is not lost."""
+    """A folder that is removed afterwards. If that fails, the user gets a message, and the result of the work in it is not lost."""
     folder = tempfile.TemporaryDirectory(prefix="prw-")
     try:
         yield os.path.realpath(folder.name)
     finally:
-        with suppress(OSError):
+        try:
             folder.cleanup()
+        except OSError as error:
+            print(f"The temporary folder {folder.name} could not be removed: {error.strerror or error}", file=sys.stderr)
 
 
 @contextmanager
@@ -436,27 +438,29 @@ _SECRET_VALUE = re.compile(
     r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abprs]-[\w-]{10,}|AKIA[A-Z0-9]{16}"
     r"|(?<![\w-])(?=[\w-]+\.[\w-]{10})[\w-]*?eyJ[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|://[^/\s:@]*:[^/\s@]+@)")
 
+# A name like AWS_SECRET_ACCESS_KEY, the quote after it, and what else can be between it and its value in some notation.
 _NAMED_VALUE = re.compile(
     r"""(?i)(?:(?:token|secret|passw(?:or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credential|authorization|bearer)[\w-]{0,40}|\bbasic)"""
-    r"""([\s"'`\\\]:=>|+,(-]{1,100})""")
+    r"""(\\?["'`])?((?:[\s"'`\\\]:=>|,(]|-(?=[\s"'`])|\+(?=[\s"'`=])){0,100})""")
 
 
 def _named_secrets(text):
-    """Start and end of each long value with letters and digits after a name like AWS_SECRET_ACCESS_KEY, in any notation.
+    """Start and end of each long value with letters and digits after the name of a secret. Prefers a false alarm to a leak.
 
     Without quotes, it could be code. Everything this looks at has a limit, so that no text takes long.
     """
     name = _NAMED_VALUE.search(text)
     while name:
-        position, between = name.end(), name[1]
+        position, (closing, between) = name.end(), name.groups()
         found = re.match(r"""[^\s"'`]*""", text[position:position + 200])[0]
-        value = found
-        if between[-1] not in "\"'`" and between.strip(" \t"):  # neither quoted nor like `Bearer <value>` or `--token <value>`
-            if not re.search("[:=>|+]", between) or re.search("[,(]", between):
-                value = ""  # a name in a list or a call
-            else:
-                value = re.match(r"[^()\[\]{},;<>]*", found)[0]
-                value = "" if found[len(value):len(value) + 1] in ("(", "[") else max(value.split("."), key=len)  # a call, or perhaps an attribute
+        value, last = found, re.split("[,(]", between)[-1]
+        if not re.search("[\"'`][^+]*$", last) and not re.fullmatch(r"(?:[ \t]|\\\r?\n)+", between):  # neither quoted nor like `Bearer <value>`
+            value = max(re.match(r"[^()\[\]{},;<>]*", found)[0].split("."), key=len)  # perhaps an attribute
+            called = re.match(r"[^()\[\]{},;<>]*[(\[]", found)
+            alone = not between and not closing or between.isspace()  # at the end of a line, or just text
+            listed = last != between and not (closing and re.match(r"[\]\s]*,", between))  # in a list or a call. A quoted name can be one of CSV
+            if called or alone or listed:
+                value = ""
         if len(value) >= 20 and found[0] not in "$<{%" and re.search("[0-9]", value) and re.search("[A-Za-z]", value):
             start, position = position, re.compile(r"""[^\s"'`]*""").match(text, position).end()
             yield start, position

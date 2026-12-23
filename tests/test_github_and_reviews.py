@@ -594,14 +594,15 @@ class Services(RepositoryTest):
         for text in ("NAME=KEY", "NAME: 'KEY'", 'NAME = "KEY"', "NAME := `KEY`", "NAME => 'KEY'", "x['NAME'] = 'KEY'", "<NAME>KEY</NAME>", '{\\"NAME\\": \\"KEY\\"}', "set('NAME', 'KEY')", "set_NAME('KEY')",
                      "NAME     =       'KEY'", "NAME:\n    'KEY'", "NAME: |\n  KEY", "NAME: >-\n  KEY", "| NAME | KEY |", "login --NAME KEY", "?NAME=KEY&x=1", "?NAME=$X&NAME=KEY", "my_NAME_2=/KEY", "The NAME=KEY. It",
                      "NAME=ab1.KEY.v1", '"Authorization": "Bearer KEY"', '"Authorization": "token ab1.KEY"', '"Authorization": "Bearer  ab1.KEY"', 'curl -H "Authorization: Bearer "KEY""', "AUTHORIZATION=Bearer 'KEY'",
-                     "Authorization: Basic KEY", '"Bearer " + "KEY"'):
+                     "Authorization: Basic KEY", '"Bearer " + "KEY"', "login --NAME \\\n  KEY", "set_NAME('-KEY')", "set('NAME', '+KEY')", '"NAME",KEY', "Authorization: Bearer -KEY", "NAME+='KEY'"):
             for name in ("api_key", "PASSWORD", "clientSecret", "access-token"):
                 with self.subTest(text, name=name):
                     changed = text.replace("NAME", name).replace("KEY", "aB3x" * 6)
                     self.assertTrue(contains_secret(changed))
                     self.assertNotIn("aB3x", without_secrets(changed))
         for text in ("token = get_token_for_user_number_1()", "password=${PASSWORD_FROM_ENVIRONMENT_1}", "token: ${{ secrets.PRODUCTION_TOKEN_1 }}", "'password': '<your-password-here-123456>'", "api_key = settings.production.api_key_2",
-                     '"Authorization": "Bearer $TOKEN_FROM_ENVIRONMENT_1"', "def f(token, other_argument_with_number_1): pass", "load_token(configuration_name_v2_long)", "token\nanother_long_name_with_1 = 2", "access_token: string"):
+                     '"Authorization": "Bearer $TOKEN_FROM_ENVIRONMENT_1"', "def f(token, other_argument_with_number_1): pass", "load_token(configuration_name_v2_long)", "token\nanother_long_name_with_1 = 2", "access_token: string",
+                     "auth = 'Basic ' + base64.b64encode(credentials)", "f('token')\nanother_long_name_with_1 = 2"):
             with self.subTest(text):
                 self.assertFalse(contains_secret(text))
                 self.assertEqual(without_secrets(text), text)
@@ -696,7 +697,8 @@ class Services(RepositoryTest):
                                     ([{key: value for key, value in COMPLETE.items() if key != "findings"}], 0, "how many findings"),
                                     ([{**COMPLETE, "unverifiedFindings": "1"}], 0, "how many findings"),
                                     ([{"type": "finding"}, {**COMPLETE, "findings": 1}], 0, "0 of 1"),
-                                    ([{**FINDING, "comment": ["x"]}, {**COMPLETE, "findings": 1}], 0, "0 of 1"),
+                                    ([{**FINDING, "comment": ["x"], "codegenInstructions": None}, {**COMPLETE, "findings": 1}], 0, "0 of 1"),
+                                    ([{**FINDING, "comment": " ", "codegenInstructions": "\n"}, {**COMPLETE, "findings": 1}], 0, "0 of 1"),
                                     ([{"type": "unverified_finding", "fileName": "a.txt"}, COMPLETE], 0, "1 message of CodeRabbit could not be read"),
                                     ('{"type": "unverified_finding", "comm\n' + json.dumps(COMPLETE), 0, "1 message of CodeRabbit could not be read")):
             with self.subTest(words):
@@ -839,13 +841,21 @@ class Services(RepositoryTest):
                                     (self.review(status="FAILED", failureReason="INTERNAL", result=None), 1, "INTERNAL"),
                                     ("", 1, "not signed in"), (self.review(result=None), 0, "failed"), ("[]", 0, "failed"),
                                     (self.review(), 1, "exit code 1"), (self.review(result={}), 0, "exit code 0"),
-                                    (self.review(result={"body": "Fine.", "findings": [None]}), 0, "exit code 0"),
-                                    (self.review(result={"body": "Fine.", "findings": [{"title": "No text"}]}), 0, "exit code 0")):
+                                    (self.review(result={"body": "Fine.", "findings": [None]}), 0, "No finding of Greptile could be read"),
+                                    (self.review(result={"body": "Fine.", "findings": [{"title": "No text"}, {"body": " \n"}]}), 0, "No finding of Greptile could be read")):
             with self.subTest(words):
                 self.service("greptile", output, code=code, errors="error: not signed in.")
                 answer = self.prw("review", "greptile")
                 self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
                 self.assertIn(words, answer["reason"])
+
+    def test_one_unreadable_finding_of_greptile_does_not_hide_the_others(self):
+        review = self.review()
+        review["result"]["findings"].append(None)
+        self.service("greptile", review)
+        answer = self.prw("review", "greptile")
+        self.assertEqual((answer["usable"], len(answer["result"]), answer["credits"]), (True, 1, 1))
+        self.assertIn("1 finding of Greptile could not be read", answer["incomplete"])
 
     def directly(self, name, minutes=1, commit=None, first="pass", **env):
         """Call the reviewer in a process of its own: the settings allow no timeout below a minute, and all tests share one environment."""
