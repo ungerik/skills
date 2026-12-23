@@ -6,7 +6,7 @@ These rules are the whole of `document-pr`. `prepare-pr` and `merge-pr` contain 
 
 **Result to the parent:** files changed or proposed changes, title, description, notes, suggested bump with reason, open documentation gaps, questions, and which commit it describes. The parent checks the result before using it.
 
-In the stage `audit`, only report. Edit nothing. `--no-fix` and `reviews.autoFix: false` are about findings of reviews: the audit's findings are then listed, not fixed. In the stages `prepare` and `release`, release notes, title, description and the documentation of this change are still written.
+In the stage `audit`, use the independent reader brief without peer results and only report. Edit nothing. `--no-fix` and `reviews.autoFix: false` are about findings of reviews: the audit's findings are then listed, not fixed. In the stages `prepare` and `release`, release notes, title, description and the documentation of this change are still written.
 
 ## Who writes
 

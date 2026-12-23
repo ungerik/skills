@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 
-from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, settings, situation, skills, versions
+from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
 from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, write_atomic
 
 SKILLS = ("prepare-pr", "document-pr", "merge-pr")
@@ -107,7 +107,7 @@ def cmd_dependencies(options):
 
 def cmd_doctor(options):
     parsed = flags.parse(options.skill, options.arguments)
-    return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options))[0]
+    return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options), parsed)[0]
 
 
 def cmd_situation(options):
@@ -274,12 +274,83 @@ def cmd_github(options):
     return github.read_pr(root, _need(options.pr, "pr needs --pr."), options.repo)
 
 
+def cmd_schedule(options):
+    parsed, loaded = _context(options)
+    if options.skill == "document-pr":
+        raise Problem("document-pr does not start reviews.")
+    root, target = loaded["root"] or repo_root(), loaded["target"]
+    harness = _harness(options)
+    candidate = scheduling.candidate(root, target, options.candidate)
+    if parsed["mode"] != "dry-run" and situation.status(root):
+        raise Problem("The candidate has uncommitted changes. Stop readers and check the working tree.")
+    if (options.running or options.done) and not options.candidate:
+        raise Problem("Pass --candidate with the original commit range when updating the queue.")
+    reviews = scheduling.effective_reviews(loaded["values"], parsed)
+    jobs, writer, skipped = scheduling.select(
+        reviews, parsed, harness, risk=options.risk, domains=options.domain, consequential=options.consequential,
+        spec=not options.no_spec, recheck=options.recheck)
+    missing = {}
+    if options.skill == "merge-pr" and "security-review" in jobs:
+        missing["security-review"] = "Claude's security review cannot be limited to the merge patch."
+    selected = jobs.keys() & set(scheduling.specialists())
+    if selected:
+        found = skills.find(harness, root, doctor.chosen_skills(loaded["values"]), _loaded(options))
+        skill = found["gstackReview"]["skill"]
+        for name, path in skills.checklists(skill, sorted(selected), root).items():
+            if path:
+                jobs[name]["checklist"] = path
+            else:
+                missing[name] = "Missing or unusable checklist. Check the gstack installation."
+    failed = scheduling.failed_jobs(options.failed, jobs, writer)
+    unavailable_writer = writer is not None and "code-review" in failed
+    if unavailable_writer:
+        writer = None
+        failed.remove("code-review")
+    queue = scheduling.refill(reviews, jobs, running=options.running, done=options.done,
+                              failed=failed | missing.keys(), capacity=options.capacity,
+                              providers=options.provider_limit, workers=options.workers, opaque=options.opaque,
+                              elapsed=options.elapsed)
+    if unavailable_writer:
+        queue["incomplete"].append("code-review")
+    policy = reviews["onMissing"]
+    if missing and (policy == "stop" or (policy == "ask" and missing.keys() - failed)):
+        queue.update(start=[], shareResultsFrom=[], action=policy)
+    return {**queue, "candidate": candidate, "jobs": jobs, "claudeFix": writer, "skipped": skipped, "missing": missing}
+
+
 def cmd_review(options):
-    _, loaded = _context(options)
+    parsed, loaded = _context(options)
+    if parsed["mode"] != "run":
+        raise Problem(f"With --{parsed['mode']}, no reviewer runs.")
+    if options.skill == "merge-pr" and options.kind != "adversarial":
+        raise Problem(f"{options.kind} cannot be limited to the merge patch. Report it as unavailable.")
+    root, target = loaded["root"] or repo_root(), loaded["target"]
+    if options.candidate:
+        scheduling.candidate(root, target, options.candidate)
+        if situation.status(root):
+            raise Problem("The candidate changed before review. Stop readers and check the working tree.")
+    answer = _run_review(options, loaded)
+    if options.candidate:
+        scheduling.candidate(root, target, options.candidate)
+    return answer
+
+
+def _run_review(options, loaded):
     root, reviews = loaded["root"] or repo_root(), loaded["values"]["reviews"]
     target = loaded["target"]
     if not target or not resolve(root, target):
         raise Problem("The target branch is not known. Use --base.")
+
+    def timeout(rules):
+        if options.remaining is None:
+            return rules["timeoutMinutes"]
+        if options.remaining <= 0:
+            raise Problem("No review time remains.")
+        return min(rules["timeoutMinutes"], options.remaining / 60)
+
+    head = "HEAD"
+    if options.candidate:
+        target, head = options.candidate.split("...")
     if options.patch and options.kind != "adversarial":
         raise Problem("--patch is only supported for the adversarial review.")
     if options.kind == "adversarial":
@@ -291,13 +362,13 @@ def cmd_review(options):
         if reviewer not in ("codex", "claude"):
             raise Problem("Say who reviews: --reviewer codex or claude.")
         request = read_text(options.request) if options.request else None
-        prompt = reviewers.adversarial_prompt(target, request, options.risk, patch)
-        common = {"model": rules["model"], "effort": rules["effort"], "timeout_minutes": rules["timeoutMinutes"]}
+        prompt = reviewers.adversarial_prompt(target, request, options.risk, patch, head=head)
+        common = {"model": rules["model"], "effort": rules["effort"], "timeout_minutes": timeout(rules)}
         return reviewers.codex(root, prompt, **common) if reviewer == "codex" else reviewers.claude(root, "adversarial", target, prompt=prompt, **common)
     rules = reviews["claudeCodeReview" if options.kind == "code-review" else "security"]
-    fix = options.kind == "code-review" and loaded["claudeCodeReviewFixes"] and not options.read_only
-    return reviewers.claude(root, options.kind, target, level=rules.get("level", "medium"), fix=fix, model=rules["model"],
-                            effort=rules["effort"], timeout_minutes=rules["timeoutMinutes"])
+    fix = options.kind == "code-review" and loaded["claudeCodeReviewFixes"] and not (options.read_only or options.candidate)
+    return reviewers.claude(root, options.kind, target, head=head, level=rules.get("level", "medium"), fix=fix, model=rules["model"],
+                            effort=rules["effort"], timeout_minutes=timeout(rules))
 
 
 def cmd_document(options):
@@ -408,7 +479,21 @@ def _parser():
     command.add_argument("--pr", type=int)
     command.add_argument("--branch")
     command.add_argument("--repo", help="owner/name, if it is not this repository")
+    command = add("schedule", cmd_schedule, "select review jobs and refill the read-only queue without starting reviewers")
+    harness(command)
+    command.add_argument("--candidate", help="original base...head commit IDs, required when refilling")
+    command.add_argument("--risk", action="store_true", help="the change has an adversarial risk")
+    command.add_argument("--domain", action="append", default=[], choices=scheduling.specialists(), help="relevant domain for deep review")
+    command.add_argument("--consequential", action="store_true", help="consequential change across domains")
+    command.add_argument("--no-spec", action="store_true")
+    command.add_argument("--recheck", action="store_true", help="only changes made by fixes")
+    command.add_argument("--capacity", type=int, help="total safe reader slots, including running jobs")
+    command.add_argument("--elapsed", type=int, default=0, help="seconds spent reviewing, fixing and checking")
+    for option in ("running", "done", "failed", "opaque", "workers", "provider-limit"):
+        command.add_argument("--" + option, action="append", default=[], metavar="NAME=N" if option in ("workers", "provider-limit") else "JOB")
     command = add("review", cmd_review, "run Claude Code or Codex as reviewer", ("code-review", "security-review", "adversarial"))
+    command.add_argument("--candidate", help="read-only review of the pinned base...head from schedule")
+    command.add_argument("--remaining", type=int, help="seconds remaining in the overall review budget")
     command.add_argument("--read-only", action="store_true", help="without --fix, even if fixes are on")
     command.add_argument("--reviewer", choices=("codex", "claude"))
     command.add_argument("--request", help="file with the original request")

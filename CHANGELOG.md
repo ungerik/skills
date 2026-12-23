@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0] - 2026-12-23
+
+### Added
+
+- **Choose how many reviewers run together.** Use `/prepare-pr --parallel 2` to limit reviews to two at a time or `--sequential` to run one at a time. Save your preference with [`reviews.execution` and `reviews.maxParallel`](docs/settings.md#reviewers).
+- **Ask for specialist reviews** with `/prepare-pr --deep`. The skills select relevant checklists even for small changes and check for interactions after the independent reviews finish.
+
+### Changed
+
+- **Get independent reviews in parallel by default.** Up to four readers check the same commit when the host supports it. Fixes wait for readers to stop. After a fix, reviewers check the changed code without repeating the whole review.
+- **Check saved specialist names when upgrading.** Unknown names in `reviews.gstackReview.specialists` now fail validation. The [supported names](shared/references/reviews.md#specialist-domains) are `security`, `data-migration`, `api-contract`, `design`, `performance`, `state-machines`, `testing`, `maintainability`, `simplification` and `cross-cutting`.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

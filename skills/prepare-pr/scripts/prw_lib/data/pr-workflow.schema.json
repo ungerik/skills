@@ -66,6 +66,8 @@
       "additionalProperties": false,
       "properties": {
         "autoFix": {"type": "boolean", "default": true, "description": "Fix verified findings without asking."},
+        "execution": {"enum": ["auto", "parallel", "sequential"], "default": "auto", "description": "Run independent readers concurrently where supported, request parallel execution explicitly, or run one at a time."},
+        "maxParallel": {"type": "integer", "minimum": 1, "default": 4, "description": "Limit across all concurrent read-only reviewers."},
         "timeLimitMinutes": {"type": "number", "minimum": 0, "default": 240, "description": "Time for reviewing and fixing before asking how to go on. 0: no limit."},
         "onMissing": {"enum": ["continue", "ask", "stop"], "default": "continue", "description": "What to do if a reviewer is missing."},
         "gstackReview": {
@@ -77,8 +79,9 @@
             "effort": {"type": ["string", "null"], "default": null},
             "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30},
             "skill": {"type": "string", "minLength": 1, "default": "auto"},
-            "level": {"enum": ["standard", "deep"], "default": "standard"},
-            "specialists": {"type": "array", "items": {"type": "string", "minLength": 1}, "default": []}
+            "level": {"enum": ["standard", "deep", "all"], "default": "standard"},
+            "specialists": {"type": "array", "items": {"$ref": "#/$defs/specialist"}, "default": []},
+            "excludeSpecialists": {"type": "array", "items": {"$ref": "#/$defs/specialist"}, "default": []}
           }
         },
         "standards": {
@@ -174,6 +177,7 @@
     }
   },
   "$defs": {
+    "specialist": {"enum": ["security", "data-migration", "api-contract", "design", "performance", "state-machines", "testing", "maintainability", "simplification", "cross-cutting"]},
     "command": {
       "anyOf": [
         {"type": "array", "minItems": 1, "items": {"type": "string"}},

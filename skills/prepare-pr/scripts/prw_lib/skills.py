@@ -156,3 +156,38 @@ def current_root():
         return repo_root()
     except Problem:
         return None
+
+
+def checklists(skill, names, root):
+    """Look only in the verified review skill and its own gstack checkout."""
+    if not skill:
+        return dict.fromkeys(names)
+    folder = skill["realPath"]
+    locations = [folder]
+    if skill["origin"].startswith("checkout of "):
+        checkout = git_out("-C", folder, "rev-parse", "--show-toplevel")
+        if checkout:
+            locations.append(os.path.join(os.path.realpath(checkout), "review"))
+    return {name: _find_checklist(locations, name, root) for name in names}
+
+
+def _find_checklist(locations, name, root):
+    files = [os.path.join("specialists", name + ".md")]
+    if name == "design":
+        files.append("design-checklist.md")
+    for location in locations:
+        for filename in files:
+            path = os.path.join(location, filename)
+            real = os.path.realpath(path)
+            if real != path or (root and real.startswith(os.path.realpath(root) + os.sep)) or not os.path.isfile(real):
+                continue
+            try:
+                with open(real, encoding="utf-8") as file:
+                    text = re.sub(r"<!--.*?-->", "", file.read(), flags=re.S).strip()
+            except (OSError, UnicodeError):
+                continue
+            heading, _, body = text.partition("\n")
+            topic = "state machine" if name == "state-machines" else name.replace("-", " ")
+            if heading.startswith("# ") and topic in heading.lower().replace("-", " ") and body.strip():
+                return real
+    return None

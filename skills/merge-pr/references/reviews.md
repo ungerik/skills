@@ -1,22 +1,62 @@
 # Reviews
 
-## The reviewers
+## Run the queue
 
-| Reviewer | When | How to call it |
-| --- | --- | --- |
-| **gstack's review** (`reviews.gstackReview`) | normally | In a new subagent, call the skill named by `prw dependencies` read-only: "Report only. Do not edit, commit or push. Compare with `<target>`." Set `GSTACK_NO_VOICE=1` (its second-model pass is our adversarial review) and `GSTACK_SESSION_KIND=spawned` (no questions) for its commands. Level `deep` adds `--deep`, each of `specialists` adds `--<specialist>`. |
-| **Standards** and **Spec** (`reviews.standards`, `reviews.spec`) | normally; Spec only if a spec exists | In a new subagent, call Matt Pocock's skill once for both, with the target branch as the fixed point and the spec. If only one is enabled, ask for only that one. Add: "Do not call this skill again and do not start further agents beyond the two reviewers." |
-| **Claude Code `/code-review`** (`reviews.claudeCodeReview`) | normally, from every harness | See below. |
-| **Security** (`reviews.security`) | with `--security` | gstack's review with `--security`, and Claude Code's `/security-review`. |
-| **Adversarial** (`reviews.adversarial`) | `"risk"`: if the change touches a risk below. `"always"`, `"never"` | See below. |
+The parent in this thread runs one queue across all providers. Use the harness's native isolated workers, subject to the user's permissions. The helper selects jobs and calculates free slots. Only the parent starts workers. No additional thread, lock or receipt.
 
-**The spec** is the user's original request. Use the first that exists: the request in this conversation, a linked issue, a plan or spec file for this change, the existing PR description. Without any, report the Spec review as "no spec available".
+1. Commit and finish checks first. Take one `prw writers snapshot` for the whole round. Choose the first available spec from the original request, linked issue, plan or existing PR description. Use `--no-spec` if none exists. Read the diff and relevant sources for [risks](#the-adversarial-review) and [specialist domains](#specialist-domains).
+2. Call the helper below. Pass `--risk` for any risk, repeat `--domain NAME` for every relevant domain, and add `--consequential` for consequential changes across domains. Use `--recheck` only for fixes. With `--skill merge-pr` the scope is always limited to its own changes.
+3. Start all jobs in `start` together. On each exit, immediately call again with the same selection arguments, the original `--candidate`, updated time and **every** running and finished job. Start the new `start` list without waiting for a batch. Keep results and worker handles in memory. A job absent from the status arguments is pending. Never duplicate a live or successful job.
+4. Keep timed-out workers in `--running` until cancellation and exit of all their children are confirmed. If termination is uncertain, stop and report before any write, retry or cleanup. On interruption, drift, attempted writes or budget expiry stop dispatch and drain or cancel every worker. If the candidate changed, discard affected results, show the change and ask.
+5. Before each refill and after the last exit check for unexpected changes. Use `prw writers compare --since <snapshot>` before allowing writes. Verify all handles are closed, `readersStopped` is true and the candidate still matches. Never overlap readers with fixes, mutable tests, generation, documentation writes, Git writes, metadata updates or Copilot requests and replies.
 
-`model` and `effort` of a reviewer: pass them if the harness can start a subagent with them. If a value is not supported, report it and use the default. Stop waiting for a reviewer after its `timeoutMinutes`.
+```sh
+prw schedule --skill <skill> --harness <harness> --base <target> --capacity <total slots> \
+  [--provider-limit claude=2] [--risk] [--domain security] [--elapsed <seconds>] -- <flags of the call>
+# Example refill after Standards finishes while gstack is still reading
+prw schedule --skill prepare-pr --harness codex --base main --capacity 2 \
+  --candidate <baseSHA...headSHA> --running gstackReview --done standards --elapsed 43 -- <same flags>
+```
+
+- **Capacity.** Give the total safe slots, including running jobs. Use one if concurrency or independent contexts are unavailable. In a dry run omit unknown capacity and label it unknown. Preview only, without taking a snapshot or dispatching anything. Lower capacity under pressure. Repeat `--provider-limit NAME=N` for provider quotas, including zero during a rate limit. If no work fits and nobody is running, explain the constraint and wait for capacity or mark unavailable jobs failed.
+- **Nested work.** Disable sub-dispatch and recursion. Otherwise reserve the full known concurrent count with `--workers JOB=N`, including the parent worker. Split jobs that cannot fit. Use `--opaque JOB` for unobservable internal workers. These run alone and the limit covers only visible workers. Claude's built-in reviews default to opaque. Override with a worker count only when enforceable. Never launch known unbounded dispatchers.
+- **Results.** Repeat `--done JOB` for usable results and `--failed JOB` for failed or unavailable jobs, including each key from `prw dependencies` → `missing` on every call. Quote names containing spaces. The scheduler ignores dependencies outside this round and omits unavailable writers. Handle `missing` checklists as incomplete coverage and follow `action` (ask or stop) if present. If the user chooses to continue after a question, acknowledge the missing jobs with `--failed`. A queued job is never proof a review ran. Only a successful code review counts, including the later Claude writer if successful.
+- **Brief.** Give each reader a fresh context even in sequence. Include only the pinned commit range from `candidate`, source paths, spec and its source, repository instructions, scope and task. Enforce read-only permissions or use isolated snapshots of that commit. If unsafe even alone, report unavailable. Prohibit edits, Git writes, GitHub actions and further delegation. Keep the conversation, rationale and peer results private. Ask for file, line, trigger, consequence and evidence.
+- **Progress.** With `--verbose` explain selection, caps, starts, waits, completions, retries and fallback reasons. Report fallback from explicit parallel execution even without verbose mode. Optionally summarize per-reviewer calls, durations, completed reviews, confirmed unique defects, false positives and available cost locally. Keep only in-memory totals, never prompts or secrets. Never use statistics to gate work or suppress a reviewer.
+
+## Job instructions
+
+Pass the configured model and effort if supported. Otherwise explain the fallback. Timeout starts at dispatch and is the smaller of `timeoutSeconds` and `remainingSeconds`, ignoring nulls. Pass the original `--candidate` and remaining whole seconds with `--remaining` to each `prw review` reader. Omit the latter for unlimited time.
+
+| Job | Task |
+| --- | --- |
+| `gstackReview` | Use the verified gstack core review read-only with `GSTACK_NO_VOICE=1` and `GSTACK_SESSION_KIND=spawned`. Omit Army, depth and specialist flags. |
+| `standards`, `spec` | Give separate workers only the relevant instructions of Matt Pocock's verified skill. Check repository conventions or the request respectively. Never invoke its dispatcher or let workers restart the skill. |
+| `audit` | [Documentation](documentation.md), stage `audit`, without peer results. |
+| `focused` | The current agent reads the whole diff once for serious bugs in quick mode. Count its slot. |
+| `recheck` | One fresh reader checks the isolated changes and their wider effects. |
+| `code-review`, `security-review`, `adversarial` | Use the corresponding adapter below. Always use `--read-only` for the queued code review. |
+| Each specialist | Give one worker its verified `checklist` path. Apply only the checklist, ignoring upstream dispatch and size thresholds. |
+
+### Specialist domains
+
+Depth and scheduling are independent. Standard keeps the normal reviewers. Deep adds relevant domains even for tiny changes. All selects every checklist. `specialists` adds named jobs and `excludeSpecialists` removes them. An explicit `--security` takes precedence over exclusion if that component is enabled. Missing assets are reported individually. Never substitute a generic pass.
+
+- `security` for permissions, trust boundaries or sensitive data, even a one-line login change
+- `data-migration` for schema, backfills and rollback
+- `api-contract` for public interfaces and compatibility
+- `design` for UI and accessibility
+- `performance` for hot paths, repeated I/O and scaling
+- `state-machines` for transitions, retries or invalid states
+- `testing` for new behavior or missing regression cases
+- `maintainability` for coupling and hard-to-change code
+- `simplification` for duplication or unnecessary complexity
+
+The helper schedules `cross-cutting` last for deep, all or consequential multi-domain work. Only this reviewer receives findings from the jobs in `shareResultsFrom`, with sources and coverage gaps, to look for interactions such as rollout order. The parent dispatches checklists on every harness. Gstack's `--army` (alias `--deep`) dispatcher can be absent on Codex and Antigravity.
 
 ### Claude Code
 
-**Inside Claude Code,** call the loaded skill `code-review`, without a plugin prefix, with `<level> --fix <target>...HEAD`. For security, call `security-review`, and name the target if it is not the default branch. Leave out `--fix` if `claudeCodeReviewFixes` is false.
+**Inside Claude Code,** call the loaded skill `code-review`, without a plugin prefix, with `<level> --fix <target>...HEAD` for the writer or `<level> <candidate>` for a reader. For security, call `security-review`, and name the target if it is not the default branch. Leave out `--fix` if `claudeCodeReviewFixes` is false.
 
 **From another harness:**
 
@@ -57,24 +97,18 @@ prw review adversarial --harness <harness> --base <target> --request <file with 
 
 From Claude Code, Codex reviews. From Codex and Antigravity, Claude does. The program reads the setting `reviewer` and the flag `--adversarial`. `usable`, `problem` and `ignoredConfiguration` mean the same as above.
 
-**When merging**, keep `--base` on the real PR target for settings. Pass `--skill merge-pr --patch <temporary file>` to the adversarial reviewer. Give each other reviewer the same isolated changes. Capture fixes with `git diff <before-fix>` including staged and unstaged changes, plus new files. For manual conflict resolutions, save the resolved hunks with their original sides during the rebase and check them against the final diff. Exclude unrelated PR changes. If a reviewer cannot limit itself to that scope, report it as unavailable for this pass. Never substitute the entire PR.
-
-## Independent contexts
-
-Every reviewer starts with a fresh context. Give it the exact commit, the target branch, the original request and the repository's instructions. Do not give it the conversation, your reasoning, or findings of other reviewers.
-
-Reviewers never commit, push, comment on GitHub or change versions. For a subagent, take `prw writers snapshot` before and `prw writers compare` after each read-only review. If something changed, do not use the result, show the change and ask.
+**When merging or rechecking fixes**, keep `--base` on the real PR target for settings. Pass the current skill and `--patch <temporary file>` to the adversarial reviewer. The scheduler marks Claude's built-in security review unavailable for merge patches because it compares the entire branch. The enabled gstack security specialist can still review the patch. Give each other reviewer the same isolated changes. Capture fixes with `git diff <before-fix>` including staged and unstaged changes, plus new files. For manual conflict resolutions, save the resolved hunks with their original sides during the rebase and check them against the final diff. Exclude unrelated PR changes. If a reviewer cannot limit itself to that scope, report it as unavailable for this pass. Never substitute the entire PR.
 
 ## The review and fix loop
 
-1. **Commit** the current state and run the fast checks. All reviewers look at this commit.
-2. **Review in parallel** with all read-only reviewers. The documentation audit ([documentation.md](documentation.md), stage `audit`) runs along. Nobody edits meanwhile.
-3. **Collect.** Merge findings with the same cause. Check each against the code: can it really happen? Discard wrong ones with a reason.
-4. **Fix.** One writer fixes all verified findings within the scope of the change and adds regression tests. List findings outside the scope, do not fix them. Documentation findings wait for the `prepare` stage, where `documentation.models` decides who writes ([documentation.md](documentation.md)).
-5. **Claude Code's `/code-review --fix`** runs next, alone, because it edits. Check each of its edits like a finding: keep, correct or undo. Commit. With fixes turned off, it runs without `--fix` in step 2 with the others.
-6. **Check** with the affected tests.
-7. **Review the fixes.** One fresh reviewer looks at everything that changed since the last reviewed commit, including its effect on the rest. If the fixes touch a new risk, the adversarial review looks at them too. The complete set of reviewers does not run again.
-8. **Repeat from step 3** if there are new verified findings.
+1. **Commit** and run fast checks. Inspect, commit and recheck any intended changes before freezing the candidate.
+2. **Review** with [the queue](#run-the-queue). Wait for all readers including synthesis to exit.
+3. **Verify** each trigger and consequence against the candidate. Group by verified cause, retain all sources, separate advice from defects and record reasons for dismissals. Report gaps.
+4. **Fix** confirmed in-scope defects once with one writer, add regression tests and commit. List other findings. Respect [fix settings](#without-automatic-fixes). Documentation findings wait for the [documentation writer](documentation.md).
+5. **Claude Code** runs alone with `--fix` only if `claudeFix` was selected, once in the initial round. Use the resulting commit and remaining time. Omit `--candidate` for this writer because a pinned review is always read-only. Inspect each edit, keep, correct or undo it and commit.
+6. **Check** affected tests and commit any further intended changes.
+7. **Recheck** changed code with the same queue and `--recheck`, limited to the delta since the last reviewed commit. Pass `--risk` for newly introduced risks. The initial `--adversarial` and `--security` requests do not repeat automatically. If rechecking failed, explain the gap and ask before declaring convergence.
+8. **Repeat from step 3 (verification)** for new findings.
 9. **Converged** when the last review found nothing that must be fixed, all affected checks pass, and no edit followed.
 
 There is **no maximum number of rounds, and the number of findings does not matter**. New real findings are progress, even if a round finds as many as the one before, or more. Keep a short list of all findings with their state, so that you notice returning ones. Ask instead of continuing only when:
@@ -88,17 +122,19 @@ There is **no maximum number of rounds, and the number of findings does not matt
 
 `reviews.timeLimitMinutes` limits the elapsed time of reviewing, fixing and checking. `0` means no limit. Note the start time (`date +%s`). Reviewers running in parallel count once. Waiting for the user or for CI does not count.
 
-When the time is up: start no new reviewer, finish or undo the edit in progress, run the fast checks, commit, and write down open findings and reviews that did not finish. Then ask: continue for the same time again, publish with the open points listed, or stop. A later run gets a new time limit.
+Pass cumulative counted seconds as `--elapsed` on every queue call, including later rounds. At expiry stop dispatch, cancel and confirm exit of readers, mark unstarted jobs failed, finish or undo the edit in progress, run the fast checks, commit, and write down open findings and reviews that did not finish. Then ask: continue for the same time again, publish with the open points listed, or stop. A later run gets a new time limit.
 
 ### When a reviewer fails
 
-A review that **found problems** worked: handle them. A review that **did not work** (not installed, not logged in, crashed, no usable answer, timed out) says nothing about the code. Try once more if the cause looks temporary. Then continue with the others, and name the review, the reason and the fix in the report and the PR description.
+A review that **found problems** worked: handle them. A review that **did not work** (not installed, not logged in, crashed, no usable answer, timed out) says nothing about the code. Keep valid peer results. Retry a temporary failure once after confirmed exit if time remains, leaving that job pending until the retry. Then continue with the others, and name the review, the reason and the fix in the report and the PR description.
 
 ### No review at all
 
-gstack's review, Standards, Spec, Claude Code's `/code-review` and the adversarial review count as code reviews. The security reviews, the documentation audit and Copilot do not. In quick mode, the agent's own focused review counts.
+gstack's review, Standards, Spec, Claude Code's `/code-review` and the adversarial review count as code reviews. Specialists, synthesis, security reviews, the documentation audit and Copilot cannot replace a code review. In quick mode, the agent's own focused review counts.
 
-If not a single code review has succeeded, no matter whether the reviewers were missing, failed, timed out or were turned off in the settings, `prepare-pr` stops before publishing and asks:
+Keep the initial round's `codeReviewed` result across fixes. A successful whole-PR Claude writer review also qualifies. Patch rechecks, including adversarial checks of new risks, cannot establish or erase whole-PR coverage.
+
+If no whole-PR code review has succeeded, whether reviewers were missing, failed, timed out or were turned off in the settings, `prepare-pr` stops before publishing and asks:
 
 - **Let me do a focused review** of the complete diff myself (recommended if the others cannot be repaired quickly).
 - **Repair and try again,** with the command for it, such as `--install` or a login.

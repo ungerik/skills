@@ -1,7 +1,7 @@
 ---
 name: prepare-pr
 description: Bring the work on the current branch up to date, test, review and fix it, and publish it as a GitHub pull request with release notes. Use only when the user asks to prepare, open, publish or update a pull request, or calls prepare-pr. It never merges, tags or releases, for which merge-pr exists.
-argument-hint: "[--quick] [--base <branch>] [--watch] [--no-fix] [--security] [--copilot] [--help]"
+argument-hint: "[--quick | --deep] [--parallel [N] | --sequential] [--base <branch>] [--watch] [--no-fix] [--security] [--copilot] [--help]"
 ---
 
 # prepare-pr
@@ -19,7 +19,7 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 - Never merge, tag, release, turn on auto-merge, or change `VERSION`, other files with the version, or the changelog.
 - Never add names of models or harnesses to commits, titles or descriptions.
 - Never commit, stash, overwrite or discard work of others or unrelated changes. Never force a push past commits you have not seen.
-- Only one agent edits at a time.
+- Run independent read-only reviews concurrently by default. Only one agent edits, after all readers have stopped.
 - Ask when a wrong guess would cost something. Batch questions. Each must be understandable without the conversation, and each option says what it causes. If nobody can answer, state the exact question and stop at a safe point.
 - Report honestly. Something skipped, timed out or broken is never reported as passed.
 - GitHub only. On another host, say so and stop.
@@ -71,7 +71,7 @@ Compare the name with the change before the first push. Replace a placeholder or
 ## 4. Check, review and fix
 
 1. Run the checks and look at coverage: [references/checks.md](references/checks.md).
-2. Run the review and fix loop: [references/reviews.md](references/reviews.md). If no code review succeeded, ask before publishing.
+2. Use `prw schedule` for the review and fix loop, including targeted rechecks. Follow [references/reviews.md](references/reviews.md). If no code review succeeded, ask before publishing.
 3. Bring documentation, notes, title and description to the final state, and store the version step in the notes file: [references/documentation.md](references/documentation.md), stage `prepare`. Its section "Who writes" decides whether you write or another model does.
 4. If documentation changed, run only checks that concern documentation. The code reviews do not start again.
 5. Look at the complete diff once more: unrelated files, leftover debugging, accidental changes. Commit. Then read `possibleSecrets` of `prw situation` again. It also covers every single commit, because a push publishes them all ([references/situation.md](references/situation.md)).
@@ -108,9 +108,9 @@ Without `preparePr.watch`, stop here and do not wait for CI. With it, continue u
 | Other writers, merging by itself, secrets, unrelated changes, no duplicate PR, branch name, rebase | As always. |
 | Whether the work is still needed | Only PRs of this branch and linked issues. Ask if there is clear evidence. |
 | Checks | Formatting, build of the affected parts, targeted tests, steps with `inQuickMode`, and **every check that is required** by the user's or the repository's instructions. In parallel where possible. |
-| Review | Read the complete diff once yourself, looking for serious bugs. Fix them, or only report them if fixes are turned off. |
-| Other reviewers, coverage, documentation audit | Skipped, unless requested in this call, such as `--quick --security`. Saved settings for them do not count as a request. |
-| Notes, version step, title, description | Always, at the level `essential`, while the checks run. |
+| Review | Use the [review queue](references/reviews.md). Read the complete diff once yourself for serious bugs. Finish all reads before fixes. Respect `--no-fix`. |
+| Other reviewers, coverage, documentation audit | Skipped, unless requested in this call, such as `--quick --security`. Saved settings and scheduling flags alone add no reviewers. |
+| Notes, version step, title, description | Always at level `essential`. Draft in memory alongside independent checks and write after readers and checks finish. |
 | Missing version or changelog | Ask, as always. |
 | Copilot | Handle existing reviews after publishing. If requesting is turned on, request and wait, as always. |
 

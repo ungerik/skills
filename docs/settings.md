@@ -167,6 +167,8 @@ belong under `reviews`.
 
 | Key | Default | Accepted values and effect |
 | --- | --- | --- |
+| `execution` | `"auto"` | Run independent readers concurrently when supported. `parallel` also reports any fallback. `sequential` runs one at a time. |
+| `maxParallel` | `4` | Positive integer across providers and nested readers. Available capacity and provider limits may reduce it. |
 | `autoFix` | `true` | Boolean. Fix verified findings automatically. Turning this off also disables Claude Code's fixes. |
 | `timeLimitMinutes` | `240` | Nonnegative number. Overall review and fix budget. Zero removes the limit. |
 | `onMissing` | `"continue"` | `continue`, `ask` or `stop` if a reviewer is missing. Preparation still asks before publishing if no code review succeeded. |
@@ -180,12 +182,29 @@ Each row below is an object under `reviews`. All six accept `model` and
 
 | Object | Enabled | Minutes | Additional keys |
 | --- | --- | --- | --- |
-| `gstackReview` | `true` | 30 | `skill` defaults to `"auto"`. `level` is `standard` (default) or `deep`. `specialists` is an array of nonempty names, default `[]`. |
+| `gstackReview` | `true` | 30 | `skill` defaults to `"auto"`. `level` is `standard` (default), `deep` for relevant specialists or `all` for every checklist. `specialists` adds and `excludeSpecialists` removes [named specialists](../shared/references/reviews.md#specialist-domains). Each list defaults to `[]`. |
 | `standards` | `true` | 20 | `skill` defaults to `"auto"`. Checks coding standards. |
 | `spec` | `true` | 20 | `skill` defaults to `"auto"`. Checks against the request or specification when available. |
 | `claudeCodeReview` | `true` | 30 | `level` accepts `low`, `medium` (default), `high`, `xhigh`, `max`. Boolean `fix` defaults to `true`. |
 | `security` | `false` | 30 | `gstackSpecialist` and `claudeSecurityReview` are booleans, both `true`. The schema accepts `skill` (default `"auto"`). The gstack specialist uses `gstackReview.skill`. |
 | `adversarial` | `"risk"` | 10 | `enabled` accepts `risk`, `always`, `never`. `reviewer` accepts `auto` (default), `codex` or `claude`. Automatic selection uses Codex from Claude Code and Claude from Codex or Antigravity. |
+
+For example, keep normal reviews, add an API check and allow two readers at once.
+
+```json
+{
+  "reviews": {
+    "execution": "auto",
+    "maxParallel": 2,
+    "gstackReview": { "specialists": ["api-contract"] }
+  }
+}
+```
+
+Exclusions win over inclusions. An explicit `--security` still requests the enabled
+security components. Deep review can add the security checklist without invoking
+Claude's security review. Disabling gstack core skips its depth and named
+specialists. Security components have their own switches.
 
 A `skill` value is a nonempty name or `auto`. Standards and Spec share Matt
 Pocock's reviewer. The first explicit name in that order wins. See the
