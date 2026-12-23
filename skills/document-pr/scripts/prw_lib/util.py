@@ -63,6 +63,7 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None):
     except (FileNotFoundError, NotADirectoryError, PermissionError, OSError) as error:
         return Result(127, "", str(error), missing=True)
     try:
+        ready_to_stop(process)
         out, err = process.communicate(data, timeout=timeout)
         timed_out = False
     except subprocess.TimeoutExpired:
@@ -84,31 +85,39 @@ def stop(number, _=None):
     if _starting["now"]:
         _starting["signal"] = number
     else:
+        _starting["signal"] = None  # cleaning up can start other programs, which it must not end
         sys.exit(128 + number)
 
 
 def start(argv, **options):
-    """Start a program so that `end_group` reaches everything it starts. The caller ends it in a `try` that has to follow immediately.
+    """Start a program so that `end_group` reaches everything it starts.
 
-    A signal to `stop` that arrives while the program starts waits until it can be ended. Python handles signals only in the main thread.
+    The caller has to continue with a `try` that ends the program, and call `ready_to_stop` first in it. A signal to `stop`
+    waits until then, because the program would otherwise go on alone.
     """
-    main, process = threading.current_thread() is threading.main_thread(), None
-    if main:
+    if threading.current_thread() is threading.main_thread():  # only there, Python handles signals
         _starting["now"] = True
     try:
         process = subprocess.Popen(argv, start_new_session=True, **options)
         if WINDOWS:
             from .windows import Job
             process.job = Job(process)
-    finally:
-        if main:
-            waiting = _starting["signal"]
-            _starting.update(now=False, signal=None)  # cleaning up afterwards can start other programs
-            if waiting:
-                if process:
-                    end_group(process, force=True)
-                stop(waiting)
+    except BaseException:
+        ready_to_stop()
+        raise
     return process
+
+
+def ready_to_stop(process=None):
+    """From here on, the caller of `start` ends the program if a signal arrives. One that had to wait ends it now."""
+    if threading.current_thread() is not threading.main_thread():
+        return
+    _starting["now"] = False  # first, so that each signal either has been noted or calls `sys.exit` itself
+    waiting = _starting["signal"]
+    if waiting:
+        if process:
+            end_group(process, force=True)
+        stop(waiting)
 
 
 def end_group(process, force=False):
@@ -194,24 +203,38 @@ def temporary_worktree(root, commit, checkout=True):
             git("worktree", "remove", "--force", path, cwd=root, check=False)
 
 
+def belongs_to(root, path):
+    """Whether a file or folder is in the repository, whose files a PR can change.
+
+    Compares the folders themselves, because one can have several names, for example where capitals make no difference.
+    """
+    repository, path = os.stat(root), os.path.realpath(path)
+    while True:
+        try:
+            if os.path.samestat(os.stat(path), repository):
+                return True
+        except OSError:
+            pass  # it does not exist, but the folder above it can
+        if os.path.dirname(path) == path:
+            return False
+        path = os.path.dirname(path)
+
+
 def without_programs_of(root, env):
     """The environment without folders of the repository in PATH, where a PR could put its own version of a program."""
-    real_root = os.path.realpath(root)
-    folders = [folder for folder in env.get("PATH", "").split(os.pathsep)
-               if os.path.isabs(folder) and not (os.path.realpath(folder) + os.sep).startswith(real_root + os.sep)]
+    folders = [folder for folder in env.get("PATH", "").split(os.pathsep) if os.path.isabs(folder) and not belongs_to(root, folder)]
     return {**env, "PATH": os.pathsep.join(folders)}
 
 
 def run_outside(argv, root, cwd, env, timeout):
-    """Run a program that is in a folder of this environment's PATH, but not a link into the repository, whose files a PR can change.
+    """Run a program that is in a folder of this environment's PATH, but not a link into the repository.
 
     For a plain name, Windows would look in the current folder first, and then in the PATH of this process instead.
     """
-    real_root = os.path.realpath(root) + os.sep if root else None
     name = argv[0] + (".exe" if WINDOWS else "")
     paths = (os.path.join(folder, name) for folder in env.get("PATH", "").split(os.pathsep) if os.path.isabs(folder))
     path = next((path for path in paths if os.path.isfile(path) and os.access(path, os.X_OK)
-                 and not (real_root and os.path.realpath(path).startswith(real_root))), None)
+                 and not (root and belongs_to(root, path))), None)
     if not path:
         return Result(127, "", f"{argv[0]} is not in PATH.", missing=True)
     return run([path, *argv[1:]], cwd=cwd, env=env, timeout=timeout)

@@ -7,11 +7,12 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 
 from . import records
 from .situation import secret_file
 from .skills import replaces_official_review
-from .util import Problem, _SECRET_VALUE, _stop, default_branch, end_group, git, git_out, resolve, run_outside, start, temporary_clone, temporary_worktree, without_programs_of, without_repository
+from .util import Problem, _SECRET_VALUE, _stop, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, without_programs_of, without_repository
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -111,6 +112,7 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
     except OSError as error:
         return None, f"{argv[0]} cannot start: {error}", ""
     try:
+        ready_to_stop(process)
         timer.start()
         killer.start()
         try:
@@ -134,10 +136,10 @@ def _stream(argv, env, cwd, timeout, stdin, on_message):
             end_group(process, force=True)
             code = process.wait()
     finally:
+        # Also after its end, because something it started could go on editing. First, because a signal could skip the rest.
+        end_group(process, force=True)
         timer.cancel()
         killer.cancel()
-        # Also after its end, because something it started could go on editing.
-        end_group(process, force=True)
         process.wait()
         errors.seek(0)
         said = errors.read().decode("utf-8", "replace").strip()[-500:]
@@ -241,6 +243,7 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False)
             with open(errors, "wb") as log:
                 process = start(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=log, stderr=log)
                 try:
+                    ready_to_stop(process)
                     process.communicate(prompt.encode(), timeout=timeout_minutes * 60)
                 except subprocess.TimeoutExpired:
                     _stop(process)
@@ -248,8 +251,9 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False)
                 except BaseException:
                     _stop(process)
                     raise
-                # Also after its end, because something it started could go on editing.
-                end_group(process, force=True)
+                finally:
+                    # Also after its end, because something it started could go on editing.
+                    end_group(process, force=True)
                 code = process.returncode
         except OSError as error:
             reason = f"codex cannot start: {error}"
@@ -309,10 +313,10 @@ def _state_of(root, commit):
     return before
 
 
-def _secret_reason(root, start, commit, approved):
+def _secret_reason(root, start, commit, service, approved):
     """Why the changes are not sent, or None. A service can get all of a changed file, so its old and new version are searched.
 
-    `approved` is the code of an earlier answer. It stands for the files the user was asked about, in exactly these versions.
+    `approved` is the code of an earlier answer. It stands for the files the user was asked about, in exactly these versions, and for this service.
     """
     found = []
     entries = git("diff-tree", "-r", "-z", "--no-renames", start, commit, cwd=root).out.split("\0")
@@ -321,11 +325,14 @@ def _secret_reason(root, start, commit, approved):
         texts = [git("cat-file", "blob", blob, cwd=root).out for mode, blob in zip(modes, blobs) if mode not in ("000000", "160000")]  # neither missing nor a submodule
         if secret_file(name) or any(_SECRET_VALUE.search(text) for text in (name, *texts)):
             found.append((name, *blobs))
-    code = hashlib.sha256(json.dumps(found).encode()).hexdigest()[:16]
+    code = hashlib.sha256(json.dumps([service, found]).encode()).hexdigest()[:16]
     if not found or approved == code:
         return None
-    names = ", ".join(_SECRET_VALUE.sub("...", name) for name, *_ in found)
-    return f"These changed files look like they contain a secret, perhaps in a removed or unchanged line: {names}. Nothing was sent. Ask, then use --secrets-approved {code}."
+    names = ", ".join("(a file with a secret in its name)" if _SECRET_VALUE.search(name) else name for name, *_ in found)
+    return f"These changed files look like they contain a secret, perhaps in a removed or unchanged line: {names}. Nothing was sent to {service}. Ask, then use --secrets-approved {code}."
+
+
+NO_TIME = "No review time was left when everything was prepared, so nothing was sent."
 
 
 def _service_answer(name, reason, incomplete, findings, changed, problem, **more):
@@ -378,15 +385,19 @@ def _count_problem(last, findings, unreadable):
 
 def coderabbit(root, target, commit, secrets_approved=None, timeout_minutes=30):
     """A review of all committed changes by CodeRabbit. Only uses reviews that are included in the user's plan."""
+    deadline = time.monotonic() + timeout_minutes * 60
     env, removed = service_environment(root)
     before = _state_of(root, commit)
     start = _branch_start(root, target, before["head"])
-    reason, incomplete, findings = _secret_reason(root, start, before["head"], secrets_approved) or _coderabbit_allowance(root, env), None, []
+    reason, incomplete, findings = _secret_reason(root, start, before["head"], "CodeRabbit", secrets_approved) or _coderabbit_allowance(root, env), None, []
     if not reason:
         # An empty folder is enough: CodeRabbit takes the changes and its settings from the commit. So it cannot send a local file.
         with temporary_worktree(root, before["head"], checkout=False) as folder:
+            left = deadline - time.monotonic()
             result = run_outside(["coderabbit", "review", "--agent", "--committed", "--fresh", "--base-commit", start], root,
-                                 cwd=folder, env=env, timeout=timeout_minutes * 60)
+                                 cwd=folder, env=env, timeout=left) if left > 0 else None
+        reason = None if result else NO_TIME
+    if not reason:
         last, unreadable = {}, 0
         for message in json_messages(result.out):
             if message.get("type") in ("finding", "unverified_finding"):
@@ -430,6 +441,7 @@ def _is_greptile_result(content):
 
 def greptile(root, target, commit, secrets_approved=None, tier="account", timeout_minutes=30):
     """A review of all committed changes by Greptile. Each completed review can cost credits."""
+    deadline = time.monotonic() + timeout_minutes * 60
     env, removed = service_environment(root)
     before = _state_of(root, commit)
     start = _branch_start(root, target, before["head"])
@@ -438,7 +450,7 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
     names = git("diff", "--name-only", "--no-renames", "-z", start, before["head"], cwd=root).out
     if "\ufffd" in names:
         return _service_answer("Greptile", "The name of a changed file is not in UTF-8, so nothing can tell whether git ignores it, and Greptile would send it.", None, [], [], None)
-    secret = _secret_reason(root, start, before["head"], secrets_approved)
+    secret = _secret_reason(root, start, before["head"], "Greptile", secrets_approved)
     if secret:
         return _service_answer("Greptile", secret, None, [], [], None)
     # Greptile reads the checked-out branch when it starts, and somebody could check out another one just before.
@@ -452,8 +464,11 @@ def greptile(root, target, commit, secrets_approved=None, tier="account", timeou
             return _service_answer("Greptile", f"Git cannot tell which files are ignored, and Greptile would send them: {(here.err or there.err).strip()}", None, [], [], None)
         if more:
             return _service_answer("Greptile", f"Greptile would send files that git ignores here: {', '.join(more)}", None, [], [], None)
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return _service_answer("Greptile", NO_TIME, None, [], [], None)
         result = run_outside(["greptile", "review", "--json", "--target-branch", start, *(["--tier", tier.upper()] if tier != "account" else [])], root,
-                             cwd=folder, env=env, timeout=timeout_minutes * 60)
+                             cwd=folder, env=env, timeout=left)
     try:
         review = json.loads(result.out)
     except ValueError:

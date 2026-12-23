@@ -337,7 +337,12 @@ def cmd_review(options):
             raise Problem("The candidate changed before review. Stop readers and check the working tree.")
     answer = _run_review(options, loaded)
     if options.candidate:
-        scheduling.candidate(root, target, options.candidate)
+        try:
+            scheduling.candidate(root, target, options.candidate)
+        except Problem as error:
+            if options.kind not in scheduling.SERVICES:
+                raise
+            answer.update(problem=str(error), usable=False)  # the review can have cost something, so its answer is not lost
     return answer
 
 

@@ -1,6 +1,8 @@
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -522,7 +524,8 @@ class Services(RepositoryTest):
             answer = self.prw("review", service, *arguments)
             self.assertEqual((answer["ran"], answer["usable"], answer["result"]), (False, False, None))
             self.assertIn(name, answer["reason"])
-            self.assertNotIn("ghp_", json.dumps(answer))
+            for part in ("ghp_", "IHsibmFt", "c2lnbmF0"):
+                self.assertNotIn(part, json.dumps(answer))
             self.assertEqual(len(self.calls(service)), before)
             return re.search(r"--secrets-approved (\w+)", answer["reason"])[1]
 
@@ -536,9 +539,13 @@ class Services(RepositoryTest):
                 with self.subTest(number, service=service):
                     code = refused(service, "docs/a b.txt")
                     self.assertTrue(self.prw("review", service, "--secrets-approved", code)["ran"])
+                    other = {"coderabbit": "greptile", "greptile": "coderabbit"}[service]
+                    refused(other, "docs/a b.txt", "--secrets-approved", code)  # the user agreed to one recipient
         # The answer of the user counts for these files only. A file can also be suspicious because of its name, which must not show a key.
         self.write(".env", "NAME=value")
         self.write(made_up + ".txt", "")
+        claims = "IHsibmFtZSI6Im1hZGUgdXAifQ"
+        self.write(".".join(("eyJ" + "hbGciOiJIUzI1NiJ9", claims, "c2lnbmF0dXJl")), "")
         self.commit()
         for service in ("coderabbit", "greptile"):
             with self.subTest(service):
@@ -750,18 +757,45 @@ class Services(RepositoryTest):
                 self.assertIn("Files changed", self.directly(name)["problem"])
                 self.git("checkout", "-q", ".")
                 self.service(name, "", action="import time; time.sleep(60)")
-                self.assertIn("did not finish in time", self.directly(name, 0.02)["reason"])
+                self.assertIn("did not finish in time", self.directly(name, 0.1)["reason"])
                 self.assertIn("cannot start", self.directly(name, PATH="/usr/bin:/bin")["reason"])
+
+    def test_no_review_starts_after_its_time(self):
+        # Preparing it takes time too, and a started review could cost credits even if it is stopped here.
+        self.service("coderabbit", [COMPLETE])
+        self.service("greptile", self.review())
+        self.program("git", f"""#!/bin/sh
+case "$1 $2" in clone*|"worktree add") sleep 1.5;; esac
+exec {shlex.quote(shutil.which("git"))} "$@"
+""")
+        for name in ("coderabbit", "greptile"):
+            with self.subTest(name):
+                answer = self.directly(name, 0.02)
+                self.assertEqual((answer["ran"], answer["usable"]), (False, False))
+                self.assertIn("time", answer["reason"])
+                self.assertEqual([call for call in self.calls(name) if call["arguments"][0] == "review"], [])
+
+    def test_a_review_is_kept_if_the_target_moves_meanwhile(self):
+        # It can have cost something, so its answer is shown, but it does not count.
+        moved = self.git("commit-tree", "HEAD^{tree}", "-m", "of somebody else", "-p", "origin/main")
+        action = f'import subprocess; subprocess.run(["git", "-C", {self.root!r}, "update-ref", "refs/remotes/origin/main", {moved!r}], check=True)'
+        for name, output in (("coderabbit", [FINDING, {**COMPLETE, "findings": 1}]), ("greptile", self.review())):
+            with self.subTest(name):
+                self.git("update-ref", "refs/remotes/origin/main", self.start)
+                self.service(name, output, action=action)
+                answer = self.prw("review", name)
+                self.assertEqual((len(answer["result"]), answer["usable"]), (1, False))
+                self.assertIn("target or head changed", answer["problem"])
 
     def test_a_review_that_takes_too_long_keeps_what_it_said(self):
         # In sh, which starts fast enough to say something before the short timeout.
         self.program("coderabbit", f"#!/bin/sh\n[ $1 = usage ] && echo '{json.dumps(FREE)}' && exit\necho '{json.dumps(FINDING)}'\nsleep 60\n")
-        answer = self.directly("coderabbit", 0.05)
+        answer = self.directly("coderabbit", 0.1)
         self.assertEqual((answer["ran"], [item["title"] for item in answer["result"]]), (True, ["Empty list"]))
         self.assertIn("did not finish in time", answer["incomplete"])
         # Greptile goes on with the review, and says how to fetch it without paying for a second one.
         self.program("greptile", "#!/bin/sh\necho 'Fetch it with: greptile review show 7' >&2\nsleep 60\n")
-        answer = self.directly("greptile", 0.05)
+        answer = self.directly("greptile", 0.1)
         self.assertEqual((answer["ran"], answer["result"]), (False, None))
         self.assertIn("greptile review show 7", answer["reason"])
 
@@ -794,7 +828,15 @@ class Services(RepositoryTest):
         os.mkdir(linked)
         for name in ("coderabbit", "greptile"):
             os.symlink(os.path.join(self.root, "tools", name), os.path.join(linked, name))
-        for folder in ("tools", os.path.join(self.root, "tools"), linked):
+        folders = ["tools", os.path.join(self.root, "tools"), linked]
+        capitals = os.path.join(os.path.dirname(self.root), os.path.basename(self.root).upper(), "tools")
+        if os.path.exists(capitals):  # where capitals make no difference, one folder has several names
+            folders.append(capitals)
+            os.mkdir(os.path.join(self.temporary, "linked2"))
+            for name in ("coderabbit", "greptile"):
+                os.symlink(os.path.join(capitals, name), os.path.join(self.temporary, "linked2", name))
+            folders.append(os.path.join(self.temporary, "linked2"))
+        for folder in folders:
             for name in ("coderabbit", "greptile"):
                 with self.subTest(folder, name=name):
                     self.assertTrue(self.prw("review", name, env={"PATH": folder + os.pathsep + os.pathsep + self.env["PATH"]})["ran"])

@@ -10,7 +10,7 @@ if __name__ == "__main__":
     from prw_lib.cli import main
     from prw_lib.util import stop
 
-    for number in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):  # Windows has no SIGHUP
+    for number in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGHUP", None)):  # Windows has no SIGHUP
         if number and signal.getsignal(number) != signal.SIG_IGN:  # as after nohup
             signal.signal(number, stop)
     sys.exit(main(sys.argv[1:]))

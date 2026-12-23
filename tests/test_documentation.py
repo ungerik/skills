@@ -1,6 +1,7 @@
 """Which model writes the documentation, and what happens when one cannot."""
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -391,12 +392,56 @@ print("not stopped")"""
                 time.sleep(1.5)
                 self.assertFalse(os.path.exists(late))
 
+    @unittest.skipIf(os.name == "nt", "Windows has no SIGTERM handler")
+    def test_a_signal_is_never_lost_while_a_program_starts(self):
+        # Sends the signal before each line, from before the start until the caller waits for the program.
+        code = f"""import json, os, signal, sys
+sys.path.insert(0, {SCRIPTS!r})
+from prw_lib import reviewers, util
+signal.signal(signal.SIGTERM, util.stop)
+how, last = sys.argv[1:]
+number, reached, exits, cleaned = 0, False, [], []
+while not reached:
+    number, lines = number + 1, 0
+    def trace(frame, event, _):
+        global lines, reached
+        name = os.path.basename(frame.f_code.co_filename)
+        reached = event == "call" and name + ":" + frame.f_code.co_name == last
+        if not reached and name not in ("util.py", "reviewers.py"):
+            return None
+        lines += event == "line"
+        if reached or lines == number:
+            sys.settrace(None)
+            os.kill(os.getpid(), signal.SIGTERM)
+        return trace
+    program = ["/bin/sh", "-c", "sleep 1; touch " + os.path.join({self.temporary!r}, how + str(number))]
+    sys.settrace(trace)
+    try:
+        util.run(program) if how == "run" else reviewers._stream(program, None, None, 60, None, print)
+        exits.append(None)
+    except SystemExit as error:
+        exits.append(error.code)
+    finally:
+        sys.settrace(None)
+    cleaned.append(util.run(["true"]).ok)  # cleaning up can need other programs
+print(json.dumps([exits, all(cleaned)]))"""
+        for how, last in (("run", "subprocess.py:communicate"), ("stream", "threading.py:start")):
+            with self.subTest(how):
+                result = subprocess.run([sys.executable, "-B", "-c", code, how, last], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                exits, cleaned = json.loads(result.stdout)
+                self.assertGreater(len(exits), 8)
+                self.assertEqual((set(exits), cleaned), ({128 + signal.SIGTERM}, True), exits)
+        time.sleep(1.5)
+        self.assertEqual([name for name in os.listdir(self.temporary) if re.fullmatch(r"(run|stream)\d+", name)], [])
+
     @unittest.skipIf(os.name == "nt", "Windows ends programs with a job")
     def test_what_starts_during_a_forced_stop_is_stopped_too(self):
         # macOS does not send the signal for a group to a process that is just being created. Some of these stops always hit one.
         for _ in range(60):
             process = util.start(["/bin/sh", "-c", "for _ in $(seq 200); do sleep 2 & done"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
+                util.ready_to_stop(process)
                 time.sleep(0.02)
             finally:
                 util.end_group(process, force=True)
