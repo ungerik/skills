@@ -90,6 +90,19 @@ class Situation(RepositoryTest):
         self.git("revert", "--no-edit", "HEAD")
         self.assertEqual([(item["file"], item["commit"][:7]) for item in self.prw("situation")["possibleSecrets"]], [("new.py", added)])
 
+    def test_a_damaged_target_branch_is_not_replaced_by_the_local_one(self):
+        self.publish_main({"a.txt": "1\n"})
+        file = os.path.join(self.root, ".git", "refs", "remotes", "origin", "main")
+        self.assertEqual(self.prw("target")["target"], "origin/main")
+        for content in ("", "1234567890" * 4 + "\n"):  # as after a crash, and with a commit that is missing
+            with open(file, "w", encoding="utf-8") as damaged:
+                damaged.write(content)
+            for flags in ((), ("--base", "main")):
+                with self.subTest(content, flags=flags):
+                    self.assertIn("origin/main cannot be read", self.prw_error("target", *flags))
+        os.remove(file)
+        self.assertEqual(self.prw("target")["target"], "main")
+
     def test_an_unreadable_remote_is_not_reported_as_unchanged(self):
         self.publish_main({"a.txt": "1\n"})
         snapshot = self.prw("writers", "snapshot")["snapshot"]

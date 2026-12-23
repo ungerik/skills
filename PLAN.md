@@ -285,7 +285,7 @@ Settings live in `.pr-workflow.json`. Later sources win:
 
 Objects are merged key by key, so a repository file with one key changes only that key. An explicit `false`, `0` or `null` is kept. Lists are replaced as a whole.
 
-A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed value and default. Files are checked against it. An invalid value or unknown key stops the run and names the file, the key and, for typing mistakes, the closest known key. If the target branch has a settings file that Git cannot read, the run stops too, instead of using the defaults. `"$schema"` is allowed in the files. It should point to a local copy of the schema, because a private repository cannot serve it to an editor.
+A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed value and default. Files are checked against it. An invalid value or unknown key stops the run and names the file, the key and, for typing mistakes, the closest known key. If Git cannot read the fetched target branch or its settings file, the run stops too, instead of using other settings. `"$schema"` is allowed in the files. It should point to a local copy of the schema, because a private repository cannot serve it to an editor.
 
 ### A PR cannot give itself permissions
 

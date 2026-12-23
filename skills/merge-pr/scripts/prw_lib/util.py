@@ -379,12 +379,18 @@ def resolve(root, ref):
     return git_out("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=root)
 
 
+def _is_damaged(root, ref):
+    """Whether this fetched branch, which does not resolve to a commit, exists nevertheless."""
+    result = git("rev-parse", "--verify", "--quiet", f"refs/remotes/{ref}", cwd=root, check=False)
+    return bool(result.out.strip()) or ref in result.err
+
+
 def default_branch(root):
     head = git_out("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD", cwd=root)
     if head:
         return head.split("/", 1)[1]
     for name in ("main", "master"):
-        if resolve(root, f"refs/remotes/origin/{name}") or resolve(root, f"refs/heads/{name}"):
+        if resolve(root, f"refs/remotes/origin/{name}") or resolve(root, f"refs/heads/{name}") or _is_damaged(root, f"origin/{name}"):
             return name
     return None
 
@@ -401,6 +407,8 @@ def target_ref(root, base=None):
             raise Problem(f"A local branch or tag is named {ref}, like the fetched target branch. Rename it.")
         if found:
             return ref
+        if ref.startswith("origin/") and _is_damaged(root, ref):  # its settings could forbid what those of the local branch allow
+            raise Problem(f"The fetched target branch {ref} cannot be read. Repair it first, for example with git fetch.")
     if base and base != "auto":
         raise Problem(f"The target branch {name} does not exist. Fetch it, or name another one.")
     return None

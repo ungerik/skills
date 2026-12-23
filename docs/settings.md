@@ -15,10 +15,10 @@ Later sources take priority, in this order.
 4. [Command flags](commands.md) and answers for this run
 
 Objects combine key by key. Arrays replace the previous array. A settings
-file with duplicate or unknown keys fails validation. If the target
-branch has a settings file that Git cannot read, the skills stop instead of
-using the defaults. The optional top-level `$schema` string is for editors. The
-top-level boolean `verbose` defaults to `false` and adds detail to progress
+file with duplicate or unknown keys fails validation. If Git cannot
+read the fetched target branch or its settings file, the skills stop instead of
+using other settings. The optional top-level `$schema` string is for editors.
+The top-level boolean `verbose` defaults to `false` and adds detail to progress
 messages.
 
 The skills warn about proposed settings on the current branch. For your own
@@ -246,7 +246,8 @@ Nothing is sent until you agree if a changed file has a name such as `.env`, or
 if its old or new version contains something that looks like a key, an address
 with a password, or a long value with letters and digits after a name like
 `API_KEY`. The same applies to files above 20 MB, which are not searched. This
-finds most secrets, but not every one, such as a short password.
+finds most secrets, but not every one. For example, it misses short passwords,
+and less common kinds of keys without a name like `API_KEY` next to them.
 
 - **CodeRabbit** needs `coderabbit` ([install](https://docs.coderabbit.ai/cli))
   and `coderabbit auth login`. The skill checks first that your plan has an

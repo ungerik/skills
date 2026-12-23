@@ -10,9 +10,9 @@
 
 ### Fixed
 
-- **Stop if the settings of the target branch cannot be read.** Git errors were taken for missing settings, so the skills could continue with the defaults.
+- **Stop if the target branch or its settings cannot be read.** Git errors were taken for a missing branch or missing settings, so the skills could continue with other settings.
 - **Stop a reviewer or documentation writer that is just starting.** If you cancelled at that moment, it could go on running.
-- **Do not run a program named `git` from the repository.** A pull request could bring one along if your `PATH` contained a folder of the repository.
+- **Do not run a program named `git` from the repository.** If your `PATH` contained a folder of the repository, the skills' own Git commands could start a program that a pull request brought along.
 - **Turn off Git's file system monitor while documentation is written.** It can be a script of the pull request, like the hooks that were already turned off.
 - **Recognize names of secret files in capital letters**, such as `.ENV` or `ID_RSA`.
 
