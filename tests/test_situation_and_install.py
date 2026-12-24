@@ -1,8 +1,11 @@
 import json
 import os
+import subprocess
+import sys
+import time
 import unittest
 
-from helpers import ROOT, RepositoryTest
+from helpers import ROOT, SCRIPTS, RepositoryTest
 
 GSTACK = "---\nname: {}\ndescription: Review (gstack)\n---\n# Pre-Landing PR Review\n"
 MATT = "---\nname: code-review\n---\nTwo-axis review:\n- **Standards**: x\n- **Spec**: y\n"
@@ -44,6 +47,15 @@ class Situation(RepositoryTest):
         self.git("config", "diff.external", "true")
         self.assertEqual(len(self.prw("situation")["possibleSecrets"]), 2)
 
+    def test_a_long_token_is_found_in_a_moment(self):
+        # The header of a token can contain certificates. Without a limit, the second text would take minutes.
+        self.publish_main({"a.txt": "1"})
+        self.write("long.txt", "eyJ" + "a1" * 2000 + "." + "eyJ" + "b2" * 20 + "\n")
+        self.write("other.txt", "eyJ" * 100_000 + "\n")
+        start = time.monotonic()
+        self.assertEqual({item["file"] for item in self.prw("situation")["possibleSecrets"]}, {"long.txt"})
+        self.assertLess(time.monotonic() - start, 20)
+
     def test_a_removed_secret_file_is_found_whatever_its_name(self):
         self.publish_main({"a.txt": "1\n"})
         names = ["schl\u00fcssel/server.p12", 'a "b"/server.p12', "plain.p12"]
@@ -77,6 +89,19 @@ class Situation(RepositoryTest):
         added = self.commit("add")[:7]
         self.git("revert", "--no-edit", "HEAD")
         self.assertEqual([(item["file"], item["commit"][:7]) for item in self.prw("situation")["possibleSecrets"]], [("new.py", added)])
+
+    def test_a_damaged_target_branch_is_not_replaced_by_the_local_one(self):
+        self.publish_main({"a.txt": "1\n"})
+        file = os.path.join(self.root, ".git", "refs", "remotes", "origin", "main")
+        self.assertEqual(self.prw("target")["target"], "origin/main")
+        for content in ("", "1234567890" * 4 + "\n"):  # as after a crash, and with a commit that is missing
+            with open(file, "w", encoding="utf-8") as damaged:
+                damaged.write(content)
+            for flags in ((), ("--base", "main")):
+                with self.subTest(content, flags=flags):
+                    self.assertIn("origin/main cannot be read", self.prw_error("target", *flags))
+        os.remove(file)
+        self.assertEqual(self.prw("target")["target"], "main")
 
     def test_an_unreadable_remote_is_not_reported_as_unchanged(self):
         self.publish_main({"a.txt": "1\n"})
@@ -182,6 +207,58 @@ class Skills(RepositoryTest):
         security = self.find("claude", "--", "--quick", "--security")
         self.assertEqual(set(security["tools"]), {"git", "claude"})
         self.assertIn("security: gstack", security["missing"])
+
+    def test_review_services_are_off_unless_asked_for(self):
+        self.program("coderabbit", '#!/bin/sh\n[ "$1" = auth ] && echo \'{"type": "status", "authenticated": true}\'\nexit 0\n')
+        self.program("greptile", '#!/bin/sh\n[ "$1" = whoami ] && echo "error: not signed in." >&2 && exit 1\necho 4.1.0\n')
+        answer = self.find("claude")
+        self.assertEqual((answer["reviewers"]["coderabbit"], answer["reviewers"]["greptile"]), ("turned off", "turned off"))
+        self.assertFalse({"coderabbit", "greptile"} & set(answer["tools"]))
+        self.write_home(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}}}')
+        answer = self.find("claude", "--", "--greptile")
+        self.assertEqual(answer["reviewers"]["coderabbit"], "ready")
+        self.assertEqual((answer["tools"]["greptile"]["state"], answer["tools"]["greptile"]["fix"]), ("installed, not logged in", "greptile login"))
+        self.assertIn("greptile", answer["missing"])
+        self.assertEqual(self.find("claude", "--", "--no-coderabbit")["reviewers"]["coderabbit"], "turned off")
+        # A saved setting does not count in quick mode, and merge-pr never uses them.
+        self.assertEqual(self.find("claude", "--", "--quick")["reviewers"]["coderabbit"], "turned off")
+        self.assertEqual(self.find("claude", "--", "--quick", "--coderabbit")["reviewers"]["coderabbit"], "ready")
+        self.assertEqual(self.find("claude", "--skill", "merge-pr")["reviewers"]["coderabbit"], "turned off")
+        # They count as a code review, also without any other reviewer.
+        none = [part for name in ("gstackReview", "standards", "spec", "claudeCodeReview") for part in ("--set", f"reviews.{name}.enabled=false")]
+        none += ["--set", 'reviews.adversarial.enabled="never"']
+        self.assertFalse(self.find("claude", "--", *none, "--no-coderabbit")["anyCodeReview"])
+        self.assertTrue(self.find("claude", "--", *none, "--coderabbit")["anyCodeReview"])
+        self.program("coderabbit", "#!/bin/sh\nexit 0\n")
+        self.assertEqual(self.find("claude")["tools"]["coderabbit"]["state"], "installed, login not confirmed")
+        self.program("coderabbit", '#!/bin/sh\necho \'{"type": "status", "authenticated": false}\'\n')
+        self.program("greptile", '#!/bin/sh\n[ "$1" = whoami ] && echo "error: fetch failed" >&2 && exit 1\necho 4.1.0\n')
+        self.write_home(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
+        tools = self.find("claude")["tools"]
+        self.assertEqual((tools["coderabbit"]["state"], tools["coderabbit"]["fix"]), ("installed, not logged in", "coderabbit auth login"))
+        self.assertEqual(tools["greptile"]["state"], "installed, login not confirmed")
+        for output, code, state in (('{"type": "status", "authenticated": "false"}', 0, "installed, login not confirmed"),
+                                    ('{"type": "status", "authenticated": true}', 1, "installed, login not confirmed")):
+            self.program("coderabbit", f"#!/bin/sh\n[ $1 = auth ] || exit 0\necho '{output}'\nexit {code}\n")
+            self.assertEqual(self.find("claude")["tools"]["coderabbit"]["state"], state)
+        for version, login, state in (("4.0.0", "{}", "installed, but older than 4.1"), ("4.1.0", "", "installed, login not confirmed"),
+                                      *(("4.1.0", answer, "installed, login not confirmed") for answer in ("null", "Bad Gateway", '{"authenticated": false}'))):
+            self.program("greptile", f"#!/bin/sh\n[ $1 = whoami ] && echo '{login}' && exit 0\necho {version}\n")
+            self.assertEqual(self.find("claude")["tools"]["greptile"]["state"], state)
+        self.program("greptile", "#!/bin/sh\n[ $1 = whoami ] && echo '{\"organizations\": []}' && exit 0\necho 4.10.0\n")
+        self.assertEqual(self.find("claude")["reviewers"]["greptile"], "ready")
+        for skill in ("merge-pr", "document-pr"):
+            self.assertFalse({"coderabbit", "greptile"} & set(self.find("claude", "--skill", skill)["tools"]), skill)
+
+    def test_doctor_starts_no_program_of_a_repository_that_git_refuses(self):
+        self.write("tools/coderabbit", "#!/bin/sh\necho 1.0\n")
+        os.chmod(os.path.join(self.root, "tools/coderabbit"), 0o755)
+        self.write(".git/config", "[")
+        self.write("docs/a.md", "")
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from prw_lib import doctor; print(doctor.tool('coderabbit')['state'])"
+        result = subprocess.run([sys.executable, "-B", "-c", code, SCRIPTS], cwd=os.path.join(self.root, "docs"), capture_output=True, text=True,
+                                env={**self.env, "PATH": os.path.join(self.root, "tools")})
+        self.assertEqual(result.stdout.strip(), "not installed", result.stderr)
 
     def test_doctor_changes_nothing(self):
         self.publish_main({"a.txt": "1"})

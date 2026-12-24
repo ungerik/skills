@@ -2,7 +2,7 @@
 import os
 import re
 
-from .util import git_out, repo_root, Problem
+from .util import belongs_to, git_out, repo_root, Problem
 
 HARNESSES = ("claude", "codex", "antigravity")
 
@@ -76,7 +76,7 @@ def _skill_folders(folder, place, plugin):
 
 def _origin(real, rules, root):
     """Where the files really come from, or None if that is not a known source."""
-    if root and (real + os.sep).startswith(os.path.realpath(root) + os.sep):
+    if root and belongs_to(root, real):
         return None  # the PR could have changed it
     if re.search(rules["plugin"], real + "/") and "/plugins/" in real:
         return "plugin"
@@ -117,7 +117,7 @@ def find(harness, root=None, chosen=None, loaded=None):
             elif name not in rules["names"] and os.path.basename(path) not in rules["names"]:
                 continue
             item = {"name": called, "folder": os.path.basename(path), "path": path, "realPath": os.path.dirname(real), "place": place}
-            if place == "repository" or (root and real.startswith(os.path.realpath(root) + os.sep)):
+            if place == "repository" or (root and belongs_to(root, real)):
                 rejected.append({**item, "why": "It belongs to the repository being reviewed, which the PR could have changed."})
             elif not all(re.search(pattern, text) for pattern in rules["content"]):
                 rejected.append({**item, "why": f"Found another skill with this name: the content is not {rules['title']}."})
@@ -179,7 +179,7 @@ def _find_checklist(locations, name, root):
         for filename in files:
             path = os.path.join(location, filename)
             real = os.path.realpath(path)
-            if real != path or (root and real.startswith(os.path.realpath(root) + os.sep)) or not os.path.isfile(real):
+            if real != path or (root and belongs_to(root, real)) or not os.path.isfile(real):
                 continue
             try:
                 with open(real, encoding="utf-8") as file:

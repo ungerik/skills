@@ -1,7 +1,7 @@
 ---
 name: prepare-pr
 description: Bring the work on the current branch up to date, test, review and fix it, and publish it as a GitHub pull request with release notes. Use only when the user asks to prepare, open, publish or update a pull request, or calls prepare-pr. It never merges, tags or releases, for which merge-pr exists.
-argument-hint: "[--quick | --deep] [--parallel [N] | --sequential] [--base <branch>] [--watch] [--no-fix] [--security] [--copilot] [--help]"
+argument-hint: "[--quick | --deep] [--parallel [N] | --sequential] [--base <branch>] [--watch] [--no-fix] [--security] [--coderabbit] [--greptile] [--copilot] [--help]"
 ---
 
 # prepare-pr
@@ -109,7 +109,7 @@ Without `preparePr.watch`, stop here and do not wait for CI. With it, continue u
 | Whether the work is still needed | Only PRs of this branch and linked issues. Ask if there is clear evidence. |
 | Checks | Formatting, build of the affected parts, targeted tests, steps with `inQuickMode`, and **every check that is required** by the user's or the repository's instructions. In parallel where possible. |
 | Review | Use the [review queue](references/reviews.md). Read the complete diff once yourself for serious bugs. Finish all reads before fixes. Respect `--no-fix`. |
-| Other reviewers, coverage, documentation audit | Skipped, unless requested in this call, such as `--quick --security`. Saved settings and scheduling flags alone add no reviewers. |
+| Other reviewers, coverage, documentation audit | Skipped, unless requested in this call, such as `--quick --security` or `--quick --coderabbit`. Saved settings and scheduling flags alone add no reviewers. |
 | Notes, version step, title, description | Always at level `essential`. Draft in memory alongside independent checks and write after readers and checks finish. |
 | Missing version or changelog | Ask, as always. |
 | Copilot | Handle existing reviews after publishing. If requesting is turned on, request and wait, as always. |

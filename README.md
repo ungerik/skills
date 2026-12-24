@@ -58,7 +58,7 @@ where supported. Fixes wait for all readers to stop. See [review settings](docs/
 - [Matt Pocock's](https://github.com/mattpocock/skills) `code-review`
 - Claude Code's own `/code-review`
 - a second look by Codex or Claude Code that tries to break risky changes
-- optionally, security reviews and GitHub Copilot
+- optionally, security reviews, [CodeRabbit, Greptile](docs/settings.md#coderabbit-and-greptile) and GitHub Copilot
 
 Documentation, release notes, and the PR's title and description are written by the first available model with remaining usage:
 

@@ -7,9 +7,9 @@ from .notes import find
 from .util import Problem, _SECRET_VALUE, default_branch, git, git_out, git_path, patch, resolve
 from .records import _hash_file
 
-SECRET_FILES = re.compile(r"(^|/)(\.env(\.[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]+\.(pem|key|p12|pfx|keystore)|credentials(\.json)?"
+SECRET_FILES = re.compile(r"(?i)(^|/)(\.env(\.[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|[^/]+\.(pem|key|p12|pfx|keystore)|credentials(\.json)?"
                           r"|service-account[^/]*\.json|\.npmrc|\.pypirc|\.netrc)$")
-HARMLESS_FILES = re.compile(r"\.env\.(example|sample|template|dist)$")
+HARMLESS_FILES = re.compile(r"(?i)\.env\.(example|sample|template|dist)$")
 
 
 def unfinished(root):
@@ -70,7 +70,7 @@ def _secret_lines(text):
                 yield commit, path, line, row[1:]
 
 
-def _secret_file(name):
+def secret_file(name):
     return SECRET_FILES.search(name) and not HARMLESS_FILES.search(name)
 
 
@@ -84,7 +84,7 @@ def _earlier_secrets(root, target, known):
         if row.startswith("//"):
             commit, _, row = row[2:].partition("\n")
         row = row.lstrip("\n")  # stands before the first name of a commit
-        if row and _secret_file(row) and (row, None) not in known:
+        if row and secret_file(row) and (row, None) not in known:
             known.add((row, None))
             found.append({"file": row, "commit": commit, "why": "The file name is typical for secrets. " + why})
     text = git("-c", "core.quotePath=false", "log", "--format=%x00%h", "--find-renames", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv",
@@ -104,7 +104,7 @@ def possible_secrets(root, target):
     if merge_base:
         names.update(name for name in git("diff", "--name-only", "-z", "--diff-filter=d", merge_base, "HEAD", cwd=root).out.split("\0") if name)
     for name in sorted(names):
-        if _secret_file(name) and os.path.exists(os.path.join(root, name)):
+        if secret_file(name) and os.path.exists(os.path.join(root, name)):
             known.add((name, None))
             found.append({"file": name, "why": "The file name is typical for secrets."})
     base = merge_base or resolve(root, "HEAD")

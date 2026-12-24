@@ -15,9 +15,11 @@ Later sources take priority, in this order.
 4. [Command flags](commands.md) and answers for this run
 
 Objects combine key by key. Arrays replace the previous array. A settings
-file with duplicate or unknown keys fails validation. The optional top-level
-`$schema` string is for editors. The top-level boolean `verbose` defaults to
-`false` and adds detail to progress messages.
+file with duplicate or unknown keys fails validation. If Git cannot
+read the fetched target branch or its settings file, the skills stop instead of
+using other settings. The optional top-level `$schema` string is for editors.
+The top-level boolean `verbose` defaults to `false` and adds detail to progress
+messages.
 
 The skills warn about proposed settings on the current branch. For your own
 branch before publication or your own PR in the same repository, they can
@@ -137,8 +139,8 @@ no answer. Antigravity reports remaining usage in advance; Codex and Claude
 Code report it only when they refuse. Antigravity is skipped in any
 repository containing configuration that it would run without asking, such as
 `.agents/hooks.json` or `.gemini/config.json`, even if Git ignores the file or
-it is inside a nested repository. Git hooks are disabled for every
-documentation writer.
+it is inside a nested repository. Git hooks and Git's file system monitor
+are disabled for every documentation writer.
 If none can write, the current model writes. This applies
 in quick mode too (at level `essential`), and the final report names who
 wrote and which preferred models could not.
@@ -175,7 +177,7 @@ belong under `reviews`.
 | `copilot.request` | `false` | Boolean. Request a review during preparation. Merging requires an explicit `--copilot` request. |
 | `copilot.timeoutMinutes` | `15` | Number at least 1. Wait this long for a requested review. |
 
-Each row below is an object under `reviews`. All six accept `model` and
+Each row below is an object under `reviews`. These six accept `model` and
 `effort` (strings or null, both default to `null` for the agent's defaults),
 `timeoutMinutes` (number at least 1) and `enabled` (boolean except for
 `adversarial`). The table gives the remaining settings and their defaults.
@@ -209,6 +211,54 @@ specialists. Security components have their own switches.
 A `skill` value is a nonempty name or `auto`. Standards and Spec share Matt
 Pocock's reviewer. The first explicit name in that order wins. See the
 [review rules](../shared/references/reviews.md) for risk triggers and timeouts.
+
+### CodeRabbit and Greptile
+
+Both are off by default, and only `prepare-pr` uses them. Turn them on for one
+call with `--coderabbit` or `--greptile`, for a repository in its
+`.pr-workflow.json`, or for all your projects in the one in your home folder:
+
+```json
+{
+  "reviews": {
+    "coderabbit": {"enabled": true},
+    "greptile": {"enabled": true, "tier": "base"}
+  }
+}
+```
+
+`--no-coderabbit` and `--no-greptile` turn them off for one call. In quick mode
+only the flags count.
+
+| Key under `reviews` | Default | Accepted values and effect |
+| --- | --- | --- |
+| `coderabbit.enabled` | `false` | Boolean. Review with CodeRabbit's command line tool. |
+| `coderabbit.timeoutMinutes` | `30` | Number at least 1. |
+| `greptile.enabled` | `false` | Boolean. Review with Greptile's command line tool. |
+| `greptile.timeoutMinutes` | `30` | Number at least 1. |
+| `greptile.tier` | `"account"` | `account` uses the tier set at Greptile. `base`, `plus`, `apex` and `auto` choose one. Higher tiers cost more credits. |
+
+Each runs once per preparation, on all committed changes of the branch, and
+sends them to that company. CodeRabbit follows the committed `.coderabbit.yaml`,
+but not `AGENTS.md`.
+
+Nothing is sent until you agree if a changed file has a name such as `.env`, or
+if its old or new version contains something that looks like a key, an address
+with a password, or a long value with letters and digits after a name like
+`API_KEY`. The same applies to files above 20 MB, which are not searched. This
+finds most secrets, but not every one. For example, it misses short passwords,
+and less common kinds of keys without a name like `API_KEY` next to them.
+
+- **CodeRabbit** needs `coderabbit` ([install](https://docs.coderabbit.ai/cli))
+  and `coderabbit auth login`. The skill checks first that your plan has an
+  included review left, and otherwise skips it. It never uses paid credits.
+- **Greptile** needs `greptile` 4.1 or newer
+  ([install](https://www.greptile.com/docs/code-review/greptile-cli)),
+  `greptile login`, and a trial or paid plan with the repository enabled.
+  Files that look like secrets or that git ignores are held back, and the
+  report names them.
+
+Neither needs its GitHub app or skills for this.
 
 ## Merging
 

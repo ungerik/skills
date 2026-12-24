@@ -1,6 +1,7 @@
 """Which model writes the documentation, and what happens when one cannot."""
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -8,8 +9,8 @@ import sys
 import time
 import unittest.mock
 
-from helpers import PRW, RepositoryTest
-from prw_lib import documentation
+from helpers import PRW, SCRIPTS, RepositoryTest
+from prw_lib import documentation, util
 
 # Simulated writers. Each logs its call, then does what the test asks for.
 # The questions about version, login and usage must not be asked inside the repository, which could contain hooks.
@@ -357,6 +358,113 @@ class Writers(RepositoryTest):
                 self.assertEqual(process.wait(), 128 + signal.SIGTERM)
                 time.sleep(3.5)
                 self.assertEqual(self.git("status", "--porcelain"), "")
+
+    @unittest.skipIf(os.name == "nt", "Windows has no SIGTERM handler")
+    def test_a_program_that_is_just_starting_is_stopped_too(self):
+        # The signal arrives when the program runs, but before anything could end it.
+        late = os.path.join(self.temporary, "late")
+        code = f"""import os, signal, subprocess, sys
+sys.path.insert(0, {SCRIPTS!r})
+from prw_lib import reviewers, util
+signal.signal(signal.SIGTERM, util.stop)
+original = subprocess.Popen
+class Popen(subprocess.Popen):
+    def __init__(self, *arguments, **options):
+        super().__init__(*arguments, **options)
+        os.kill(os.getpid(), signal.SIGTERM)
+        for _ in range(100):  # Python handles the signal here
+            pass
+subprocess.Popen = Popen
+program = ["/bin/sh", "-c", "trap '' TERM; sleep 1; touch {late}"]
+if sys.argv[1] == "run":
+    try:
+        util.run(program)
+    finally:  # cleaning up can need other programs
+        subprocess.Popen = original
+        print(util.run(["echo", "cleaned up"]).out, end="")
+else:
+    reviewers._stream(program, None, None, 60, None, print)
+print("not stopped")"""
+        for how, said in (("run", "cleaned up\n"), ("stream", "")):
+            with self.subTest(how):
+                result = subprocess.run([sys.executable, "-B", "-c", code, how], capture_output=True, text=True)
+                self.assertEqual((result.returncode, result.stdout), (128 + signal.SIGTERM, said), result.stderr)
+                time.sleep(1.5)
+                self.assertFalse(os.path.exists(late))
+
+    @unittest.skipIf(os.name == "nt", "Windows has no SIGTERM handler")
+    def test_a_signal_is_never_lost_while_a_program_starts(self):
+        # Sends the signal before each line, from before the start until the caller waits for the program.
+        code = f"""import json, os, signal, sys
+sys.path.insert(0, {SCRIPTS!r})
+from prw_lib import reviewers, util
+signal.signal(signal.SIGTERM, util.stop)
+how, last = sys.argv[1:]
+number, reached, exits, cleaned = 0, False, [], []
+while not reached:
+    number, lines = number + 1, 0
+    def trace(frame, event, _):
+        global lines, reached
+        name = os.path.basename(frame.f_code.co_filename)
+        reached = event == "call" and name + ":" + frame.f_code.co_name == last
+        if not reached and name not in ("util.py", "reviewers.py"):
+            return None
+        lines += event == "line"
+        if reached or lines == number:
+            sys.settrace(None)
+            os.kill(os.getpid(), signal.SIGTERM)
+        return trace
+    program = ["/bin/sh", "-c", "sleep 1; touch " + os.path.join({self.temporary!r}, how + str(number))]
+    sys.settrace(trace)
+    try:
+        util.run(program) if how == "run" else reviewers._stream(program, None, None, 60, None, print)
+        exits.append(None)
+    except SystemExit as error:
+        exits.append(error.code)
+    finally:
+        sys.settrace(None)
+    cleaned.append(util.run(["true"]).ok)  # cleaning up can need other programs
+print(json.dumps([exits, all(cleaned)]))"""
+        for how, last in (("run", "subprocess.py:communicate"), ("stream", "threading.py:start")):
+            with self.subTest(how):
+                result = subprocess.run([sys.executable, "-B", "-c", code, how, last], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                exits, cleaned = json.loads(result.stdout)
+                self.assertGreater(len(exits), 8)
+                self.assertEqual((set(exits), cleaned), ({128 + signal.SIGTERM}, True), exits)
+        time.sleep(1.5)
+        self.assertEqual([name for name in os.listdir(self.temporary) if re.fullmatch(r"(run|stream)\d+", name)], [])
+
+    @unittest.skipIf(os.name == "nt", "Windows has no SIGTERM handler")
+    def test_a_second_signal_does_not_leave_a_timer(self):
+        # The program would only end when the time of the reviewer is over.
+        code = f"""import os, signal, sys
+sys.path.insert(0, {SCRIPTS!r})
+from prw_lib import reviewers, util
+signal.signal(signal.SIGTERM, util.stop)
+def end_group(process, force=False):
+    original(process, force)
+    if force:
+        os.kill(os.getpid(), signal.SIGTERM)
+original, reviewers.end_group = reviewers.end_group, end_group
+reviewers._stream(["true"], None, None, 60, None, print)"""
+        result = subprocess.run([sys.executable, "-B", "-c", code], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 128 + signal.SIGTERM, result.stderr)
+
+    @unittest.skipIf(os.name == "nt", "Windows ends programs with a job")
+    def test_what_starts_during_a_forced_stop_is_stopped_too(self):
+        # macOS does not send the signal for a group to a process that is just being created. Some of these stops always hit one.
+        for _ in range(60):
+            process = util.start(["/bin/sh", "-c", "for _ in $(seq 200); do sleep 2 & done"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                util.ready_to_stop(process)
+                time.sleep(0.02)
+            finally:
+                util.end_group(process, force=True)
+                process.wait()
+            time.sleep(0.01)
+            with self.assertRaises((ProcessLookupError, PermissionError)):
+                os.killpg(process.pid, signal.SIGKILL)
 
     def test_dependencies_and_doctor_name_the_writers(self):
         self.agy(left=usage(0))

@@ -8,9 +8,9 @@ if __name__ == "__main__":
     sys.dont_write_bytecode = True  # leave no __pycache__ in the skill folder
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from prw_lib.cli import main
+    from prw_lib.util import stop
 
-    for number in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):  # Windows has no SIGHUP
+    for number in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGHUP", None)):  # Windows has no SIGHUP
         if number and signal.getsignal(number) != signal.SIG_IGN:  # as after nohup
-            # As an exception, so that a started reviewer or writer is stopped, too, instead of continuing alone.
-            signal.signal(number, lambda received, _: sys.exit(128 + received))
+            signal.signal(number, stop)
     sys.exit(main(sys.argv[1:]))

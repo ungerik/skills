@@ -35,7 +35,7 @@ Pass the configured model and effort if supported. Otherwise explain the fallbac
 | `audit` | [Documentation](documentation.md), stage `audit`, without peer results. |
 | `focused` | The current agent reads the whole diff once for serious bugs in quick mode. Count its slot. |
 | `recheck` | One fresh reader checks the isolated changes and their wider effects. |
-| `code-review`, `security-review`, `adversarial` | Use the corresponding adapter below. Always use `--read-only` for the queued code review. |
+| `code-review`, `security-review`, `adversarial`, `coderabbit`, `greptile` | Use the corresponding adapter below. Always use `--read-only` for the queued code review. |
 | Each specialist | Give one worker its verified `checklist` path. Apply only the checklist, ignoring upstream dispatch and size thresholds. |
 
 ### Specialist domains
@@ -97,6 +97,28 @@ prw review adversarial --harness <harness> --base <target> --request <file with 
 
 From Claude Code, Codex reviews. From Codex and Antigravity, Claude does. The program reads the setting `reviewer` and the flag `--adversarial`. `usable`, `problem` and `ignoredConfiguration` mean the same as above.
 
+### CodeRabbit and Greptile
+
+Two review services with their own command line tools. `prw` calls them directly, so none of their skills is needed.
+
+```sh
+prw review coderabbit --base <target> --candidate <candidate> -- <flags of the call>
+prw review greptile --base <target> --candidate <candidate> -- <flags of the call>
+```
+
+The queue only contains them if they are turned on, with `--coderabbit`, `--greptile` or in the settings. Pass on the flags of the call: the program refuses a service that is turned off for this call. They can take 30 minutes. They send the committed changes to CodeRabbit or Greptile, so settle everything in `possibleSecrets` of `prw situation` before. `ran`, `reason`, `usable` and `problem` mean the same as above.
+
+- **Once per run,** in the initial round. CodeRabbit allows only a few reviews per hour, and each Greptile review can cost credits. Rechecks of fixes never contain them. Only the parent starts them: tell every other reader not to, even if the repository's instructions mention them.
+- **Never spend more than that.** Do not pass `--use-credits`, do not choose a higher Greptile tier yourself, and do not try a failed Greptile review again without asking, not even once. If no included CodeRabbit review is left, do not wait for one: report `reason` and continue.
+- `result` is a list of findings. Check each against the code, as always. `verified: false` means that CodeRabbit itself could not confirm it. Greptile's `summary` can contain further points.
+- `incomplete` is set: the findings count, but the service did not look at everything, for example because Greptile held back a file that looks like a secret, or because neither service reads binary files. Name the reason in the report, and pass the job to the queue with `--failed`, because it does not count as a complete code review. Never send such a file with `--include` yourself.
+- `reason` says that files look like they contain a secret: nothing was sent. The program searches the whole old and new version of each changed file, but only knows typical file names, common forms of keys, passwords in addresses, and long values with letters and digits after a name like `API_KEY`. So it finds most secrets, not every one, such as a short password or one with spaces, and can also stop at harmless text. A file above 20 MB is not searched and also needs the agreement of the user. Name the files to the user, never the secret, and ask. Only if the user agrees to send them, repeat the call with `--secrets-approved <code>`, as `reason` says. The code only counts for this service and these versions of these files. So ask for each service, and name it in the question.
+- `problem` says that the target or head changed: the review ran, and can have cost credits, but does not count. Its findings can still be right, so check them. Do not pay for a second review without asking.
+- `changedConfiguration` is not empty: the PR changes CodeRabbit's settings, which were in effect for this review. Name the files to the user.
+- CodeRabbit follows the committed `.coderabbit.yaml`, but does not know the rules in `AGENTS.md`. So a finding can contradict them. The repository's rules win.
+- Report `credits` and `tier` of a Greptile review.
+- If the repository's instructions also ask for a CodeRabbit or Greptile review, this one is it. Do not run a second one.
+
 **When merging or rechecking fixes**, keep `--base` on the real PR target for settings. Pass the current skill and `--patch <temporary file>` to the adversarial reviewer. The scheduler marks Claude's built-in security review unavailable for merge patches because it compares the entire branch. The enabled gstack security specialist can still review the patch. Give each other reviewer the same isolated changes. Capture fixes with `git diff <before-fix>` including staged and unstaged changes, plus new files. For manual conflict resolutions, save the resolved hunks with their original sides during the rebase and check them against the final diff. Exclude unrelated PR changes. If a reviewer cannot limit itself to that scope, report it as unavailable for this pass. Never substitute the entire PR.
 
 ## The review and fix loop
@@ -126,11 +148,11 @@ Pass cumulative counted seconds as `--elapsed` on every queue call, including la
 
 ### When a reviewer fails
 
-A review that **found problems** worked: handle them. A review that **did not work** (not installed, not logged in, crashed, no usable answer, timed out) says nothing about the code. Keep valid peer results. Retry a temporary failure once after confirmed exit if time remains, leaving that job pending until the retry. Then continue with the others, and name the review, the reason and the fix in the report and the PR description.
+A review that **found problems** worked: handle them. A review that **did not work** (not installed, not logged in, crashed, no usable answer, timed out) says nothing about the code. Keep valid peer results. Retry a temporary failure once after confirmed exit if time remains, except for [CodeRabbit and Greptile](#coderabbit-and-greptile), leaving that job pending until the retry. Then continue with the others, and name the review, the reason and the fix in the report and the PR description.
 
 ### No review at all
 
-gstack's review, Standards, Spec, Claude Code's `/code-review` and the adversarial review count as code reviews. Specialists, synthesis, security reviews, the documentation audit and Copilot cannot replace a code review. In quick mode, the agent's own focused review counts.
+gstack's review, Standards, Spec, Claude Code's `/code-review`, the adversarial review, CodeRabbit and Greptile count as code reviews, the last two only if `incomplete` is empty. Specialists, synthesis, security reviews, the documentation audit and Copilot cannot replace a code review. In quick mode, the agent's own focused review counts.
 
 Keep the initial round's `codeReviewed` result across fixes. A successful whole-PR Claude writer review also qualifies. Patch rechecks, including adversarial checks of new risks, cannot establish or erase whole-PR coverage.
 

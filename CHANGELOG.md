@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0] - 2026-12-23
+
+### Added
+
+- **Get reviews from CodeRabbit and Greptile** with `/prepare-pr --coderabbit` and `/prepare-pr --greptile`. Both are off by default. Turn them on for a repository or for all your projects in the [settings](docs/settings.md#coderabbit-and-greptile). You need their command line tools and a login, but not their GitHub apps or skills. (Greptile was only tested with a simulated tool.)
+- **Avoid surprise costs.** CodeRabbit only uses reviews that are included in your plan. Each service runs once per preparation, and a failed Greptile review is not repeated without asking, because each completed one can cost credits.
+- **Approve files that look like secrets before they are sent.** If a changed file has a name such as `.env` or contains something that looks like a key, neither service gets anything until you agree. This finds most secrets, but [not every one](shared/references/reviews.md#coderabbit-and-greptile).
+
+### Fixed
+
+- **Stop if the target branch or its settings cannot be read.** Git errors were taken for a missing branch or missing settings, so the skills could continue with other settings.
+- **Stop a reviewer or documentation writer that is just starting.** If you cancelled at that moment, it could go on running.
+- **Do not run a program named `git` from the repository.** If your `PATH` contained a folder of the repository, the skills' own Git commands could start a program that a pull request brought along.
+- **Turn off Git's file system monitor while documentation is written.** It can be a script of the pull request, like the hooks that were already turned off.
+- **Recognize names of secret files in capital letters**, such as `.ENV` or `ID_RSA`.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

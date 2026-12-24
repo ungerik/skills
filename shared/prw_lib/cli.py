@@ -7,9 +7,10 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
-from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, write_atomic
+from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
 SKILLS = ("prepare-pr", "document-pr", "merge-pr")
 
@@ -319,40 +320,73 @@ def cmd_schedule(options):
 
 
 def cmd_review(options):
+    if options.remaining is not None and options.remaining <= 0:
+        raise Problem("No review time remains.")
+    if options.kind in scheduling.SERVICES:
+        turn_hooks_off()
+    with time_limit(None if options.remaining is None else options.started + options.remaining):
+        loaded = _review_context(options)
+    root, target = loaded["root"], loaded["target"]
+    if options.kind in scheduling.SERVICES:
+        os.chdir(root)  # the current folder can disappear during the review, and Git would no longer start
+    answer = _run_review(options, loaded)
+    if options.candidate:
+        try:
+            with time_limit(time.monotonic() + reviewers.VERIFY_SECONDS):
+                scheduling.candidate(root, target, options.candidate)
+        except (Problem, OSError) as error:
+            if options.kind not in scheduling.SERVICES:
+                raise
+            # The review can have cost something, so its answer is not lost.
+            answer.update(problem=" ".join(filter(None, (answer["problem"], str(error)))), usable=False)
+    return answer
+
+
+def _review_context(options):
+    """The settings, if this review may start."""
     parsed, loaded = _context(options)
     if parsed["mode"] != "run":
         raise Problem(f"With --{parsed['mode']}, no reviewer runs.")
     if options.skill == "merge-pr" and options.kind != "adversarial":
         raise Problem(f"{options.kind} cannot be limited to the merge patch. Report it as unavailable.")
-    root, target = loaded["root"] or repo_root(), loaded["target"]
+    root = loaded["root"] = loaded["root"] or repo_root()
+    if options.kind in scheduling.SERVICES:
+        # They send the code to other companies, and can cost money, so a wrong call must not start them.
+        if not scheduling.effective_reviews(loaded["values"], parsed)[options.kind]["enabled"]:
+            raise Problem(f"{options.kind} is turned off for this call. --{options.kind} turns it on.")
+        if not options.candidate:
+            raise Problem(f"{options.kind} needs --candidate, so that nothing else is sent than what was looked at.")
     if options.candidate:
-        scheduling.candidate(root, target, options.candidate)
+        scheduling.candidate(root, loaded["target"], options.candidate)
         if situation.status(root):
             raise Problem("The candidate changed before review. Stop readers and check the working tree.")
-    answer = _run_review(options, loaded)
-    if options.candidate:
-        scheduling.candidate(root, target, options.candidate)
-    return answer
+    if not loaded["target"] or not resolve(root, loaded["target"]):
+        raise Problem("The target branch is not known. Use --base.")
+    return loaded
 
 
 def _run_review(options, loaded):
-    root, reviews = loaded["root"] or repo_root(), loaded["values"]["reviews"]
-    target = loaded["target"]
-    if not target or not resolve(root, target):
-        raise Problem("The target branch is not known. Use --base.")
+    root, target, reviews = loaded["root"], loaded["target"], loaded["values"]["reviews"]
 
     def timeout(rules):
-        if options.remaining is None:
-            return rules["timeoutMinutes"]
-        if options.remaining <= 0:
+        """The minutes that are left. What this call did before the review counts too."""
+        seconds = rules["timeoutMinutes"] * 60
+        left = min(seconds, seconds if options.remaining is None else options.remaining) - (time.monotonic() - options.started)
+        if left <= 0:
             raise Problem("No review time remains.")
-        return min(rules["timeoutMinutes"], options.remaining / 60)
+        return left / 60
 
     head = "HEAD"
     if options.candidate:
         target, head = options.candidate.split("...")
     if options.patch and options.kind != "adversarial":
         raise Problem("--patch is only supported for the adversarial review.")
+    if options.kind in scheduling.SERVICES:
+        rules = reviews[options.kind]
+        common = {"secrets_approved": options.secrets_approved, "timeout_minutes": timeout(rules)}
+        if options.kind == "coderabbit":
+            return reviewers.coderabbit(root, target, head, **common)
+        return reviewers.greptile(root, target, head, tier=rules["tier"], **common)
     if options.kind == "adversarial":
         patch = read_text(options.patch) if options.patch else None
         if (options.skill == "merge-pr" or options.patch) and not (patch or "").strip():
@@ -491,7 +525,8 @@ def _parser():
     command.add_argument("--elapsed", type=int, default=0, help="seconds spent reviewing, fixing and checking")
     for option in ("running", "done", "failed", "opaque", "workers", "provider-limit"):
         command.add_argument("--" + option, action="append", default=[], metavar="NAME=N" if option in ("workers", "provider-limit") else "JOB")
-    command = add("review", cmd_review, "run Claude Code or Codex as reviewer", ("code-review", "security-review", "adversarial"))
+    command = add("review", cmd_review, "run Claude Code, Codex, CodeRabbit or Greptile as reviewer",
+                  ("code-review", "security-review", "adversarial", *scheduling.SERVICES))
     command.add_argument("--candidate", help="read-only review of the pinned base...head from schedule")
     command.add_argument("--remaining", type=int, help="seconds remaining in the overall review budget")
     command.add_argument("--read-only", action="store_true", help="without --fix, even if fixes are on")
@@ -499,6 +534,7 @@ def _parser():
     command.add_argument("--request", help="file with the original request")
     command.add_argument("--patch", help="file containing just the fixes or conflict resolutions to review")
     command.add_argument("--risk", action="append", default=[])
+    command.add_argument("--secrets-approved", metavar="CODE", help="the user agreed to send the files of the answer with this code, although they look like they contain a secret")
     harness(command)
     command = add("document", cmd_document, "let the first working model of documentation.models write the documentation")
     command.add_argument("--stage", choices=("prepare", "release"), default="prepare")
@@ -512,7 +548,17 @@ def _parser():
     return parser
 
 
+def _print_json(answer):
+    text = json.dumps(answer, indent=2, ensure_ascii=False)
+    try:
+        text.encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:  # the output does not know all characters, and the answer must not be lost
+        text = json.dumps(answer, indent=2)
+    print(text)
+
+
 def main(argv):
+    started = time.monotonic()
     own, arguments = argv, []
     if "--" in argv:
         position = argv.index("--")
@@ -520,7 +566,7 @@ def main(argv):
     options = _parser().parse_args(own)
     if options.command == "review":
         options.kind = options.action
-    options.arguments = arguments
+    options.arguments, options.started = arguments, started
     try:
         if options.command in ("release",) and options.pr is None and options.action != "text":
             raise Problem(f"release {options.action} needs --pr.")
@@ -533,12 +579,10 @@ def main(argv):
         except UnicodeError as error:
             raise Problem(f"A file is not valid UTF-8: {error}")
     except Problem as problem:
-        json.dump({"error": str(problem), **problem.details}, sys.stdout, indent=2, ensure_ascii=False)
-        print()
+        _print_json({"error": without_secrets(str(problem)), **problem.details})
         return 1
     if isinstance(answer, str):
         sys.stdout.write(answer)
     else:
-        json.dump(answer, sys.stdout, indent=2, ensure_ascii=False)
-        print()
+        _print_json(answer)
     return 0

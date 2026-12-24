@@ -142,6 +142,25 @@
             "reviewer": {"enum": ["auto", "codex", "claude"], "default": "auto"}
           }
         },
+        "coderabbit": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A review by CodeRabbit's command line tool. Only used by prepare-pr.",
+          "properties": {
+            "enabled": {"type": "boolean", "default": false},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30}
+          }
+        },
+        "greptile": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "A review by Greptile's command line tool, which can cost credits. Only used by prepare-pr.",
+          "properties": {
+            "enabled": {"type": "boolean", "default": false},
+            "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30},
+            "tier": {"enum": ["account", "base", "plus", "apex", "auto"], "default": "account", "description": "account: what is set at Greptile."}
+          }
+        },
         "copilot": {
           "type": "object",
           "additionalProperties": false,

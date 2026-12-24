@@ -50,6 +50,8 @@ Try these calls independently. Each ends before publication.
 | `--sequential` | Off | Run one reader at a time. Conflicts with `--parallel`. |
 | `--deep` | Off | Add relevant gstack specialists. Works with either schedule. Conflicts with `--quick`. |
 | `--quick` | Off | Publish early with required checks, formatting, affected builds, targeted tests, a focused review and essential documentation. The PR lists skipped work. |
+| `--coderabbit`, `--no-coderabbit` | Off | Add a review by [CodeRabbit](settings.md#coderabbit-and-greptile). Uses only reviews included in your plan. |
+| `--greptile`, `--no-greptile` | Off | Add a review by [Greptile](settings.md#coderabbit-and-greptile). Each completed review can cost credits. |
 
 Quick mode skips the full documentation audit, coverage and additional
 reviewers unless requested for this call. Copilot handling still applies.
