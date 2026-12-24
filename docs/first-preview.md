@@ -9,7 +9,7 @@ documentation writers.
 
 Use Git, Python 3.9 or newer, and the GitHub CLI signed in with
 `gh auth login`. Follow the [installation instructions](../README.md#install)
-to copy the skills into your agent’s folder. You can skip the wizard for
+to install the skills as a plugin. You can skip the wizard for
 this preview.
 
 Start a fresh agent session in a GitHub clone on a feature branch with a

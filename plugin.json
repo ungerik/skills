@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pr-workflow",
+  "version": "0.6.0",
+  "description": "Prepare, document and merge GitHub pull requests, with checks, reviews, release notes and versions.",
+  "author": {
+    "name": "Erik Unger",
+    "url": "https://github.com/ungerik"
+  },
+  "homepage": "https://github.com/ungerik/skills",
+  "repository": "https://github.com/ungerik/skills",
+  "license": "MIT",
+  "keywords": ["github", "pull-request", "code-review", "release-notes", "merge"]
+}

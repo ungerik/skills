@@ -2,6 +2,7 @@
 name: prep-pr
 description: Bring the work on the current branch up to date, test, review and fix it, and publish it as a GitHub pull request with release notes. Use only when the user asks to prepare, open, publish or update a pull request, or calls prep-pr. It never merges, tags or releases, for which merge-pr exists.
 argument-hint: "[--quick | --deep] [--parallel [N] | --sequential] [--base <branch>] [--watch] [--no-fix] [--security] [--coderabbit] [--greptile] [--copilot] [--help]"
+license: MIT
 ---
 
 # prep-pr

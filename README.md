@@ -24,24 +24,41 @@ They support GitHub only. You can install and run each skill on its own.
 
 You need Git, Python 3.9 or newer, and the [GitHub CLI](https://cli.github.com) `gh`, logged in with `gh auth login`.
 
-Clone this repository, then copy the skills into the folder your agent reads:
+Install all three skills as the plugin `pr-workflow`:
 
-```sh
-git clone https://github.com/ungerik/skills
-cd skills
-mkdir -p ~/.claude/skills
-cp -R skills/prep-pr skills/document-pr skills/merge-pr ~/.claude/skills/
+| Agent | Install | Update |
+| --- | --- | --- |
+| Claude Code | `claude plugin install pr-workflow --marketplace ungerik/skills` | [Turn on automatic updates](#automatic-updates-in-claude-code) once, or run `claude plugin update pr-workflow@ungerik`. |
+| Codex | `codex plugin marketplace add ungerik/skills`, then `codex plugin add pr-workflow@ungerik` | Automatic when Codex starts. |
+| Antigravity | `agy plugin install https://github.com/ungerik/skills` | Run the same command again. |
+
+Other agents, or single skills, work with either of these installers. Neither updates by itself:
+
+| Installer | Install | Update |
+| --- | --- | --- |
+| [skills.sh](https://skills.sh) | `npx skills add ungerik/skills -g` | `npx skills update -g` |
+| GitHub CLI | `gh skill install ungerik/skills --all --scope user --agent <agent>` | `gh skill update --all` |
+
+Use only one way per agent, or the skills appear twice. If you copied the skill folders before, delete those copies first.
+
+### Automatic updates in Claude Code
+
+Claude Code updates plugins from other authors only if you allow it. Run `/plugin`, open **Marketplaces**, select `ungerik` and turn on auto-update. Or set it in `~/.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "ungerik": {
+      "source": { "source": "github", "repo": "ungerik/skills" },
+      "autoUpdate": true
+    }
+  }
+}
 ```
 
-| Agent | For all your projects | For one repository |
-| --- | --- | --- |
-| Claude Code | `~/.claude/skills` | `.claude/skills` |
-| Codex | `~/.agents/skills` | `.agents/skills` |
-| Antigravity | `~/.gemini/config/skills` | `.agents/skills` |
+### First run
 
-To update, pull this repository, delete the three copied folders and copy them again.
-
-Then start a new agent session in one of your repositories and run the wizard:
+Start a new agent session in one of your repositories and run the wizard:
 
 ```text
 /prep-pr --install
@@ -72,7 +89,7 @@ If the skill is already running on one of the first two, that model writes direc
 
 ## Use
 
-In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`.
+In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`. If another skill has the same name, use the plugin's name too: `pr-workflow:prep-pr`.
 
 ```text
 /prep-pr                          test, review, fix and publish the current branch
@@ -135,6 +152,7 @@ A PR cannot give itself permissions. The skills read repository settings from th
 | `docs/` | Guides and reference material for people using the skills. |
 | `shared/` | Source of everything the skills share: instructions, flags and their help texts, and a small Python helper program that only reads from GitHub. |
 | `schema/` | The settings and their defaults. |
+| `.claude-plugin/`, `plugin.json` | What makes this repository installable as a plugin. Claude Code and Codex read the first, Codex and Antigravity the second. |
 | `tools/`, `tests/` | The build script and the tests. |
 
 Every skill folder has its own copy of the shared files, so that it also works when copied alone. After a change in `shared/` or `schema/`, create the copies again and run the tests:
@@ -145,3 +163,9 @@ tests/run.py              # or, for example, tests/run.py tests/test_checks.py
 ```
 
 Both need only Python and Git. The tests for Go projects also need Go.
+
+Claude Code updates an installed plugin only when its version changes. `/merge-pr` raises it in `VERSION` and in both `plugin.json` files, and a test fails if they differ.
+
+## License
+
+[MIT](LICENSE)

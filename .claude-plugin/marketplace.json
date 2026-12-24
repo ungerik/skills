@@ -1,0 +1,16 @@
+{
+  "name": "ungerik",
+  "owner": {
+    "name": "Erik Unger",
+    "url": "https://github.com/ungerik"
+  },
+  "description": "Erik's skills for AI coding agents.",
+  "plugins": [
+    {
+      "name": "pr-workflow",
+      "source": "./",
+      "description": "Prepare, document and merge GitHub pull requests, with checks, reviews, release notes and versions.",
+      "category": "development"
+    }
+  ]
+}
