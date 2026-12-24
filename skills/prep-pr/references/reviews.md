@@ -14,7 +14,7 @@ The parent in this thread runs one queue across all providers. Use the harness's
 prw schedule --skill <skill> --harness <harness> --base <target> --capacity <total slots> \
   [--provider-limit claude=2] [--risk] [--domain security] [--elapsed <seconds>] -- <flags of the call>
 # Example refill after Standards finishes while gstack is still reading
-prw schedule --skill prepare-pr --harness codex --base main --capacity 2 \
+prw schedule --skill prep-pr --harness codex --base main --capacity 2 \
   --candidate <baseSHA...headSHA> --running gstackReview --done standards --elapsed 43 -- <same flags>
 ```
 
@@ -156,7 +156,7 @@ gstack's review, Standards, Spec, Claude Code's `/code-review`, the adversarial 
 
 Keep the initial round's `codeReviewed` result across fixes. A successful whole-PR Claude writer review also qualifies. Patch rechecks, including adversarial checks of new risks, cannot establish or erase whole-PR coverage.
 
-If no whole-PR code review has succeeded, whether reviewers were missing, failed, timed out or were turned off in the settings, `prepare-pr` stops before publishing and asks:
+If no whole-PR code review has succeeded, whether reviewers were missing, failed, timed out or were turned off in the settings, `prep-pr` stops before publishing and asks:
 
 - **Let me do a focused review** of the complete diff myself (recommended if the others cannot be repaired quickly).
 - **Repair and try again,** with the command for it, such as `--install` or a login.

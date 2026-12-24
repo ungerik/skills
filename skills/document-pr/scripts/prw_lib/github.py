@@ -105,7 +105,7 @@ def _reviews(pr):
     people = [item for item in real if not item["isCopilotCodeReview"]]
     last = max(real, key=lambda item: item["submittedAt"] or "", default=None)
     body = pr["body"] or ""
-    # prepare-pr always writes the part "Checks and reviews", and adds the invisible line only if a review ran.
+    # prep-pr always writes the part "Checks and reviews", and adds the invisible line only if a review ran.
     listed = re.search(r"(?m)^<!-- pr-workflow:reviewed [0-9a-f]{7,40} -->", body) or \
         re.search(r"(?im)^(?!#+[ \t]*checks and reviews[ \t]*\r?$)#+.*\breviews?\b.*$", body)
     open_threads = [{"id": item["id"], "path": item["path"], "line": item["line"], "outdated": item["isOutdated"],

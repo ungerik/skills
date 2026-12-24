@@ -10,9 +10,9 @@ prw dependencies --skill <skill> --harness claude|codex|antigravity --loaded <na
 
 | Field | What to do |
 | --- | --- |
-| `stop` | `git` or `gh` does not work. `prepare-pr` and `merge-pr` stop with the shown fix. `document-pr` only needs `git`: add `--no-github` when it works on local files, and say that it cannot update the PR. |
+| `stop` | `git` or `gh` does not work. `prep-pr` and `merge-pr` stop with the shown fix. `document-pr` only needs `git`: add `--no-github` when it works on local files, and say that it cannot update the PR. |
 | `missing` | Name all of them in **one** message with the reason and the fix, then continue. `onMissing` can be `"ask"` or `"stop"` instead. |
-| `anyCodeReview` is `false` | Say so now. `prepare-pr` asks before publishing, see "No review at all" in its `references/reviews.md`. |
+| `anyCodeReview` is `false` | Say so now. `prep-pr` asks before publishing, see "No review at all" in its `references/reviews.md`. |
 | `skills.*.rejected` | Mention a skill that has a matching name but is not used, with the reason. |
 | `skills.*.alternatives` | Several installed skills fit. Say in one line which one is used (`skill.path`) and which are not. |
 | `checklists` | Verified gstack specialist paths. A missing path matters only if that specialist is selected. |

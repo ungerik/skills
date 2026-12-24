@@ -8,7 +8,7 @@ from prw_lib import flags, scheduling, settings
 from prw_lib.util import Problem
 
 
-def selection(*arguments, skill="prepare-pr", harness="codex", **options):
+def selection(*arguments, skill="prep-pr", harness="codex", **options):
     invocation = flags.parse(skill, list(arguments))
     overrides, _ = settings._override_tree(invocation["overrides"])
     reviews = scheduling.effective_reviews(settings.merge(settings.defaults(), overrides), invocation)
@@ -73,7 +73,7 @@ class Selection(unittest.TestCase):
         self.assertEqual(set(selection(*request, "--set", "reviews.gstackReview.enabled=false")[1]), {"focused"})
 
     def test_recheck_does_not_repeat_an_initial_request(self):
-        for skill in ("prepare-pr", "merge-pr"):
+        for skill in ("prep-pr", "merge-pr"):
             args = ["--adversarial", "codex", "--security"]
             self.assertIn("adversarial", selection(*args, skill=skill)[1])
             self.assertEqual(list(selection(*args, skill=skill, recheck=True)[1]), ["recheck"])
@@ -220,7 +220,7 @@ class Queue(unittest.TestCase):
         self.assertFalse(queue["codeReviewed"])
 
     def test_patch_reviews_cannot_qualify_the_whole_pr(self):
-        for skill in ("prepare-pr", "merge-pr"):
+        for skill in ("prep-pr", "merge-pr"):
             reviews, jobs, *_ = selection(skill=skill, recheck=True, risk=True)
             self.assertEqual(set(jobs), {"recheck", "adversarial"})
             finished = scheduling.refill(reviews, jobs, done=jobs)

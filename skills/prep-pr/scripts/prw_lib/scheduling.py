@@ -82,7 +82,7 @@ def select(reviews, invocation, harness, *, risk=False, domains=(), consequentia
     jobs, writer, skipped = {}, None, {}
 
     def add(name, rules=None, provider=harness, code=False, opaque=False):
-        # A patch-only review cannot clear prepare-pr's publication check.
+        # A patch-only review cannot clear prep-pr's publication check.
         jobs[name] = {"provider": provider, "codeReview": code and not targeted, "opaque": opaque,
                       "timeoutSeconds": rules["timeoutMinutes"] * 60 if rules else None}
 

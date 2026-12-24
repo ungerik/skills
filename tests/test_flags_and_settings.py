@@ -11,7 +11,7 @@ from helpers import ROOT, RepositoryTest
 from prw_lib import flags, settings
 import build  # after prw_lib, because it adds the source folder to the path
 
-SKILLS = ("prepare-pr", "document-pr", "merge-pr")
+SKILLS = ("prep-pr", "document-pr", "merge-pr")
 
 
 class GeneratedFiles(unittest.TestCase):
@@ -55,8 +55,8 @@ class GeneratedFiles(unittest.TestCase):
 
     def test_usage_text_is_the_one_in_the_plan(self):
         with open(os.path.join(ROOT, "PLAN.md"), encoding="utf-8") as file:
-            planned = file.read().split("`/prepare-pr --help` prints:\n\n```text\n")[1].split("```")[0]
-        self.assertEqual(flags.usage("prepare-pr"), planned)
+            planned = file.read().split("`/prep-pr --help` prints:\n\n```text\n")[1].split("```")[0]
+        self.assertEqual(flags.usage("prep-pr"), planned)
 
     def test_each_skill_starts_with_the_rule_for_help(self):
         for skill in SKILLS:
@@ -78,16 +78,23 @@ class GeneratedFiles(unittest.TestCase):
                         target = os.path.normpath(os.path.join(path, link))
                         self.assertTrue(target.startswith(folder) and os.path.isfile(target), f"{skill}/{name}: {link}")
 
-    def test_commands_in_the_instructions_exist(self):
+    def test_names_in_the_instructions_exist(self):
+        # The agent follows these texts. A name that the program does not know stops it, or makes it ignore a saved setting.
         from prw_lib.cli import _parser
         known = set(_parser()._subparsers._group_actions[0].choices)
+        saved = {path for path, _ in settings.leaves()}
         for skill in SKILLS:
             for path, _, names in os.walk(os.path.join(ROOT, "skills", skill)):
                 for name in names:
                     if name.endswith(".md"):
                         with open(os.path.join(path, name), encoding="utf-8") as file:
-                            for command in re.findall(r"(?:^|`)prw ([a-z]+)", file.read(), re.M):
-                                self.assertIn(command, known, f"{skill}/{name}")
+                            text = file.read()
+                        for command in re.findall(r"(?:^|`)prw ([a-z]+)", text, re.M):
+                            self.assertIn(command, known, f"{skill}/{name}")
+                        for called in re.findall(r"--skill ([a-z-]+)", text):
+                            self.assertIn(called, SKILLS, f"{skill}/{name}")
+                        for setting in re.findall(r"\b[a-z]+Pr\.[a-zA-Z]+", text):
+                            self.assertIn(setting, saved, f"{skill}/{name}")
 
 
 class Arguments(unittest.TestCase):
@@ -104,16 +111,16 @@ class Arguments(unittest.TestCase):
             self.assertIn(word, str(caught.exception))
 
     def test_mistakes_are_named_with_the_closest_match(self):
-        self.fails("prepare-pr", ["--quik"], "--quik", "--quick")
+        self.fails("prep-pr", ["--quik"], "--quik", "--quick")
         self.fails("merge-pr", ["--method", "sqash"], "squash")
-        self.fails("prepare-pr", ["--force"], "no flag --force")
-        self.fails("prepare-pr", ["--bump", "minor", "--version", "v2.0.0"], "cannot be used together")
-        self.fails("prepare-pr", ["123"], "takes no PR number")
+        self.fails("prep-pr", ["--force"], "no flag --force")
+        self.fails("prep-pr", ["--bump", "minor", "--version", "v2.0.0"], "cannot be used together")
+        self.fails("prep-pr", ["123"], "takes no PR number")
         self.fails("merge-pr", ["1", "2"], "only one PR")
-        self.fails("prepare-pr", ["--set", "reviews.autofix=false"], "reviews.autoFix")
-        self.fails("prepare-pr", ["--set", "reviews.claudeCodeReview.level=ultra"], "must be")
-        self.fails("prepare-pr", ["--base"], "needs a value")
-        self.fails("prepare-pr", ["--fix", "--no-fix"], "given twice")
+        self.fails("prep-pr", ["--set", "reviews.autofix=false"], "reviews.autoFix")
+        self.fails("prep-pr", ["--set", "reviews.claudeCodeReview.level=ultra"], "must be")
+        self.fails("prep-pr", ["--base"], "needs a value")
+        self.fails("prep-pr", ["--fix", "--no-fix"], "given twice")
 
     def test_values(self):
         parsed = flags.parse("merge-pr", ["https://github.com/ungerik/go-fs/pull/12/files", "--no-delete-branch", "--adversarial", "codex", "--force"])
@@ -136,7 +143,7 @@ class Settings(RepositoryTest):
         self.assertEqual(sources["reviews.autoFix"], "origin/main:.pr-workflow.json")
         self.assertEqual(sources["verbose"], "~/.pr-workflow.json")
         self.assertEqual(sources["reviews.copilot.request"], "flag --copilot")
-        self.assertEqual(sources["preparePr.rebase"], "default")
+        self.assertEqual(sources["prepPr.rebase"], "default")
         # The home file does not answer the question of merge-pr, but it is the recommendation.
         questions = {item["setting"]: item for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"]}
         self.assertEqual(questions["mergePr.method"]["recommended"], "squash")
@@ -157,6 +164,7 @@ class Settings(RepositoryTest):
 
     def test_mistakes_name_file_key_and_closest_key(self):
         for text, words in (('{"reviews": {"autoFx": true}}', ["reviews.autoFx", "autoFix"]),
+                            ('{"preparePr": {"draft": true}}', ["preparePr is not a known key. Did you mean prepPr?"]),  # its name until v0.4.0
                             ('{"verbose": "yes"}', ["verbose", "boolean"]),
                             ('{"project": {"checks": [{"id": "a"}]}}', ["project.checks[0]", "'run'"]),
                             ('{"project": {"checks": {"steps": [{"id": "a", "run": ["x"], "knd": "test"}]}}}', ["knd", "kind"]),

@@ -1,6 +1,6 @@
 # Preview your first draft pull request
 
-You’ll see what `prepare-pr` would publish from your current branch and
+You’ll see what `prep-pr` would publish from your current branch and
 how to tell which settings came from your command. You can finish without
 creating a PR, changing files or sending your change to reviewers or
 documentation writers.
@@ -15,12 +15,12 @@ this preview.
 Start a fresh agent session in a GitHub clone on a feature branch with a
 change you want to publish and no open PR yet. Enter each command in the
 agent’s chat. The examples use Claude Code and Antigravity syntax. In
-Codex, start with `$prepare-pr` in place of `/prepare-pr`.
+Codex, start with `$prep-pr` in place of `/prep-pr`.
 
 ## 1. Check what the agent can use
 
 ```text
-/prepare-pr --doctor
+/prep-pr --doctor
 ```
 
 Look for your repository under **GitHub** and the target branch under
@@ -33,14 +33,14 @@ If a reviewer is missing, you can still preview what would run.
 ## 2. Try two settings for one call
 
 ```text
-/prepare-pr --config --draft --no-fix
+/prep-pr --config --draft --no-fix
 ```
 
 Find these two rows in the output. Spacing depends on your configuration.
 
 ```text
 reviews.autoFix                          false       flag --no-fix
-preparePr.draft                          true        flag --draft
+prepPr.draft                             true        flag --draft
 ```
 
 The last column tells you why the agent would open a draft and leave
@@ -50,7 +50,7 @@ call, so you’ll repeat them in the preview.
 ## 3. Read the publication plan
 
 ```text
-/prepare-pr --dry-run --draft --no-fix
+/prep-pr --dry-run --draft --no-fix
 ```
 
 The skill fetches Git data and shows the planned work. Check the target

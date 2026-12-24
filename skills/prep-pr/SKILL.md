@@ -1,16 +1,16 @@
 ---
-name: prepare-pr
-description: Bring the work on the current branch up to date, test, review and fix it, and publish it as a GitHub pull request with release notes. Use only when the user asks to prepare, open, publish or update a pull request, or calls prepare-pr. It never merges, tags or releases, for which merge-pr exists.
+name: prep-pr
+description: Bring the work on the current branch up to date, test, review and fix it, and publish it as a GitHub pull request with release notes. Use only when the user asks to prepare, open, publish or update a pull request, or calls prep-pr. It never merges, tags or releases, for which merge-pr exists.
 argument-hint: "[--quick | --deep] [--parallel [N] | --sequential] [--base <branch>] [--watch] [--no-fix] [--security] [--coderabbit] [--greptile] [--copilot] [--help]"
 ---
 
-# prepare-pr
+# prep-pr
 
 **First, before anything else:** if one of the arguments is `--help`, read `usage.txt` in this skill's folder, print its content unchanged in a code block, and end. Ignore all other arguments. Run no command, check nothing, ask nothing, and add no text before or after it.
 
 Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It prints JSON, never writes to GitHub, and explains its options with `prw <command> --help`. Read a file in `references/` when its step comes, not before.
 
-1. Check the arguments: `prw args --skill prepare-pr -- <arguments>`. Show an `error` as it is, and stop.
+1. Check the arguments: `prw args --skill prep-pr -- <arguments>`. Show an `error` as it is, and stop.
 2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). Then end.
 
 ## Rules
@@ -52,7 +52,7 @@ With `--quick`, the differences are under "Quick mode" below.
 
 ## 2. Rebase onto the target
 
-This comes before any check or review, so that they run on what will be merged. Skip it if `preparePr.rebase` is false.
+This comes before any check or review, so that they run on what will be merged. Skip it if `prepPr.rebase` is false.
 
 Resolve clear conflicts, and compare the change before and after with `git range-diff`. If either side's intention could be lost, ask. The setting is the user's permission to rewrite their own branch. Still ask first if `commitsByOthers` is not empty or the PR already has approvals, because rewriting can invalidate them.
 
@@ -81,7 +81,7 @@ Compare the name with the change before the first push. Replace a placeholder or
 1. Check again whether the branch already has a PR, so that a retry never creates a second one.
 2. `prw writers compare`, and check whether the PR would merge by itself.
 3. Push. Use a normal push whenever possible. After a rebase, use `git push --force-with-lease=refs/heads/<branch>:<last seen commit>`. If it is refused, look again. Never force past it.
-4. Create the PR, or update the existing one. Keep its draft status and visibility. `preparePr.draft` counts only for new PRs.
+4. Create the PR, or update the existing one. Keep its draft status and visibility. `prepPr.draft` counts only for new PRs.
 5. Rename the notes file with the PR number, commit and push.
 6. Read back that GitHub shows the expected commit, and publish the final description.
 7. Request a Copilot review if that is turned on, and wait for it: [references/copilot.md](references/copilot.md).
@@ -93,7 +93,7 @@ In T3 Code, link the PR after every push.
 
 Check once more whether the PR would merge by itself. Report the PR's link, latest commit, what was checked and reviewed, what was skipped and why, who wrote the documentation and which preferred models could not, open points, the suggested version step, and `branchWarning` again if there was one. Delete temporary files of this run.
 
-Without `preparePr.watch`, stop here and do not wait for CI. With it, continue until CI has finished and all feedback that arrived has been handled:
+Without `prepPr.watch`, stop here and do not wait for CI. With it, continue until CI has finished and all feedback that arrived has been handled:
 
 - Fix failures caused by this PR, push, and wait again. Repeat a check once if the infrastructure clearly failed.
 - Handle Copilot comments. Fix verified comments from people too, but only draft the replies.
@@ -101,7 +101,7 @@ Without `preparePr.watch`, stop here and do not wait for CI. With it, continue u
 
 ## Quick mode
 
-`--quick` is for emergencies: the PR should exist as soon as possible. It never changes who can see the repository or the PR. A later normal `prepare-pr` on the same PR does the rest.
+`--quick` is for emergencies: the PR should exist as soon as possible. It never changes who can see the repository or the PR. A later normal `prep-pr` on the same PR does the rest.
 
 | Step | In quick mode |
 | --- | --- |

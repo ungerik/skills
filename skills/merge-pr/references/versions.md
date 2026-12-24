@@ -23,7 +23,7 @@ Create `VERSION` with the *current* number, never the next one. `CHANGELOG.md` i
 prw version --change breaking|feature|fix|internal [--pr <number>] [--github] --base <target> -- <flags of the call>
 ```
 
-The program reads the target branch, all tags, the changelog and, with `--github`, the titles of merged PRs, because a number can be taken although its tag is missing. Flags win, then `--change` with `preparePr.bump`. Without `--change`, the step stored in the notes file counts. It handles formats with and without `v`, four numbers, versions below 1.0 and pre-releases.
+The program reads the target branch, all tags, the changelog and, with `--github`, the titles of merged PRs, because a number can be taken although its tag is missing. Flags win, then `--change` with `prepPr.bump`. Without `--change`, the step stored in the notes file counts. It handles formats with and without `v`, four numbers, versions below 1.0 and pre-releases.
 
 - `questions` is not empty: ask them. Sources disagree, or there is no version yet.
 - `confirm` is true: confirm the number. It is true for a `major` step, for an exact number from the notes file and for the first version, even with `mergePr.confirmVersion: false`. An exact number that the user gives with `--version` is then not confirmed again, even if it is a `major` step, unless it is the first version or `questions` is not empty. The next pre-release number is not confirmed either.
@@ -33,7 +33,7 @@ The program reads the target branch, all tags, the changelog and, with `--github
 - Pre-releases: `v1.0.0-beta.5` is followed by `v1.0.0-beta.6`. Leaving the pre-release needs `--version v1.0.0` from the user.
 - `mergePr.versionPerPr: false`: there is no number, tag or release for this PR. Its notes go under `## [Unreleased]`.
 
-`prepare-pr` only stores the step in the notes file. Only `merge-pr` assigns the number.
+`prep-pr` only stores the step in the notes file. Only `merge-pr` assigns the number.
 
 ## Versions only from tags
 

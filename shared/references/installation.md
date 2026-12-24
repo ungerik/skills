@@ -9,7 +9,7 @@ The same wizard in all three skills. It is the only place where anything is inst
 5. **These three skills.** Ask whether to copy them into the repository, for the user personally, or not at all. `ownSkills` shows the folders and their state.
 
    ```sh
-   prw install copy --name prepare-pr --folder ~/.claude/skills
+   prw install copy --name prep-pr --folder ~/.claude/skills
    ```
 
    Claude Code reads `~/.claude/skills` or `.claude/skills`. Codex reads `~/.agents/skills` or `.agents/skills`. Antigravity reads `~/.gemini/config/skills` or `.agents/skills`. `--replace` replaces another version of the same skill, only after the user agreed. If the other two skills are not next to this one, clone `https://github.com/ungerik/skills` and copy from its `skills` folder.

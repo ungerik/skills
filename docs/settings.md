@@ -2,8 +2,8 @@
 
 Each skill reads the same [JSON schema](../schema/pr-workflow.schema.json).
 All settings are optional. The tables give built-in defaults. Use
-`/prepare-pr --config` to see the value and source of each setting in your
-project. In Codex use `$prepare-pr --config`.
+`/prep-pr --config` to see the value and source of each setting in your
+project. In Codex use `$prep-pr --config`.
 
 ## Precedence and scope
 
@@ -34,14 +34,14 @@ as JSON when possible, otherwise as text. `--no-fix` wins even if a later
 override tries to enable automatic fixes.
 
 ```text
-/prepare-pr --config --set preparePr.draft=true --set reviews.onMissing=ask
+/prep-pr --config --set prepPr.draft=true --set reviews.onMissing=ask
 ```
 
 To share those defaults, merge these keys into the repository file.
 
 ```json
 {
-  "preparePr": { "draft": true },
+  "prepPr": { "draft": true },
   "reviews": { "onMissing": "ask" }
 }
 ```
@@ -126,10 +126,10 @@ writing on the current model.
 | `documentation.level` | `"full"` | `full` includes the documentation audit. `essential` covers notes, title and description. |
 | `documentation.models` | Gemini 4 Neon (`high` effort) in Antigravity, then Astra 6.3 in Codex | Ordered array of writer objects. Each requires `harness` (`antigravity`, `codex` or `claude`) and a nonempty `model` name, and accepts optional `effort` (string or `null` for the program's default). Empty array `[]` always uses the current model. |
 | `documentation.timeoutMinutes` | `30` | Number at least 1. Time limit per model attempt. |
-| `preparePr.rebase` | `true` | Boolean. Rebase before checking the branch. |
-| `preparePr.bump` | `"auto"` | Choose by [change type](release-notes.md#choosing-the-number), use `smallest`, or choose `major`, `minor`, `patch` or `micro`. |
-| `preparePr.draft` | `false` | Boolean. Create new PRs as drafts. |
-| `preparePr.watch` | `false` | Boolean. Wait for CI and feedback after publishing. |
+| `prepPr.rebase` | `true` | Boolean. Rebase before checking the branch. |
+| `prepPr.bump` | `"auto"` | Choose by [change type](release-notes.md#choosing-the-number), use `smallest`, or choose `major`, `minor`, `patch` or `micro`. |
+| `prepPr.draft` | `false` | Boolean. Create new PRs as drafts. |
+| `prepPr.watch` | `false` | Boolean. Wait for CI and feedback after publishing. |
 
 If the skill is already running on a listed model, that model writes
 directly. Otherwise the skills try `documentation.models` in order and use
@@ -214,7 +214,7 @@ Pocock's reviewer. The first explicit name in that order wins. See the
 
 ### CodeRabbit and Greptile
 
-Both are off by default, and only `prepare-pr` uses them. Turn them on for one
+Both are off by default, and only `prep-pr` uses them. Turn them on for one
 call with `--coderabbit` or `--greptile`, for a repository in its
 `.pr-workflow.json`, or for all your projects in the one in your home folder:
 

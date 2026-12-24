@@ -1,6 +1,6 @@
 # Documentation, release notes, title and description
 
-These rules are the whole of `document-pr`. `prepare-pr` and `merge-pr` contain a copy and follow it themselves, so `document-pr` does not have to be installed. For an independent look, they can give this file to a new subagent.
+These rules are the whole of `document-pr`. `prep-pr` and `merge-pr` contain a copy and follow it themselves, so `document-pr` does not have to be installed. For an independent look, they can give this file to a new subagent.
 
 **Input from the parent:** target branch, commit, stage (`audit`, `prepare` or `release`), level, PR number if known, original request, linked issues, check and review results, bump or version, date, and the existing title and description.
 

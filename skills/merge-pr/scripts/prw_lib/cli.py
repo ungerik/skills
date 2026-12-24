@@ -12,7 +12,7 @@ import time
 from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
 from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
-SKILLS = ("prepare-pr", "document-pr", "merge-pr")
+SKILLS = ("prep-pr", "document-pr", "merge-pr")
 
 
 def _context(options):
@@ -181,7 +181,7 @@ def cmd_version(options):
     titles = list(options.title)
     if options.github:
         titles += github.merged_titles(root, without=options.pr)
-    configured = loaded["values"]["preparePr"]["bump"]
+    configured = loaded["values"]["prepPr"]["bump"]
     found = notes.find(root, options.pr, target)
     stored = found.get("notes") or {}
     # Flags win, then the notes file, then the setting, then the type of change.
@@ -437,7 +437,7 @@ def cmd_record(options):
 
 
 def _parser():
-    parser = argparse.ArgumentParser(prog="prw.py", description="Exact, repeatable parts of prepare-pr, document-pr and merge-pr. Never writes to GitHub.",
+    parser = argparse.ArgumentParser(prog="prw.py", description="Exact, repeatable parts of prep-pr, document-pr and merge-pr. Never writes to GitHub.",
                                      epilog="Everything after -- are the arguments of the skill call.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
@@ -445,7 +445,7 @@ def _parser():
         command = commands.add_parser(name, help=help_text, description=help_text)
         if actions:
             command.add_argument("action", choices=actions)
-        command.add_argument("--skill", choices=SKILLS, default="prepare-pr", help="the skill that runs")
+        command.add_argument("--skill", choices=SKILLS, default="prep-pr", help="the skill that runs")
         command.add_argument("--base", help="target branch, such as the target of the existing PR")
         command.add_argument("--own-pr", action="store_true", help="the PR is in this repository and by the user")
         command.set_defaults(function=function)
