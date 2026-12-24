@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1000" viewBox="0 0 980 1000"
+     role="img" aria-labelledby="title description">
+  <title id="title">Who reviews a pull request during prep-pr?</title>
+  <desc id="description">The parent agent selects independent reviewers, then checks their findings.
+    Only the final cross-cutting review sees peer results. Claude Code can run separately as a writer.
+    GitHub Copilot runs outside this queue after publication.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
+    .heading { font-size: 26px; font-weight: bold; fill: #1b54ae }
+    .label { font-size: 19px; font-weight: bold; fill: #182b44 }
+    .group { font-size: 20px; font-weight: bold; text-anchor: middle; fill: #1b54ae }
+    .flow { fill: none; stroke: #42638f; stroke-width: 2; marker-end: url(#arrow) }
+    .divider { stroke: #dae3ef }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#42638f"/>
+    </marker>
+  </defs>
+  <rect width="980" height="1000" rx="16" fill="#f7f9fc"/>
+  <text x="24" y="38" class="heading">prep-pr  /  Who reviews the whole change?</text>
+  <text x="24" y="68">The parent agent verifies installed skills, selects jobs with prw schedule and starts each reader in isolation.</text>
+  <path class="flow" d="M490 85V101H249V123"/>
+  <path class="flow" d="M490 101H731V123"/>
+
+  <g transform="translate(22 127)">
+    <rect width="454" height="475" rx="12" fill="white" stroke="#bbcff3"/>
+    <text class="group" x="227" y="34">Standard review</text>
+    <path class="divider" d="M18 53H436 M18 156H436 M18 262H436 M18 366H436"/>
+    <text class="label" x="20" y="82">gstack · review</text>
+    <text x="20" y="108">Runs the core review read-only. The parent</text>
+    <text x="20" y="131">selects specialist checklists separately.</text>
+    <text class="label" x="20" y="187">Matt Pocock · code-review</text>
+    <text x="20" y="213">Standards checks project conventions. Spec</text>
+    <text x="20" y="236">checks the request if available. Two readers.</text>
+    <text class="label" x="20" y="291">Documentation audit</text>
+    <text x="20" y="317">One reader reports gaps using the shared</text>
+    <text x="20" y="340">writing rules. The writer handles them later.</text>
+    <text class="label" x="20" y="395">Claude Code · code-review</text>
+    <text x="20" y="421">By default, runs later as a writer. With fixes</text>
+    <text x="20" y="444">disabled, it joins the read-only queue instead.</text>
+  </g>
+
+  <g transform="translate(504 127)">
+    <rect width="454" height="475" rx="12" fill="white" stroke="#bbcff3"/>
+    <text class="group" x="227" y="34">Risk, depth and optional services</text>
+    <path class="divider" d="M18 53H436 M18 156H436 M18 262H436 M18 366H436"/>
+    <text class="label" x="20" y="82">Adversarial review · on risk by default</text>
+    <text x="20" y="108">Claude Code asks Codex to find failure cases.</text>
+    <text x="20" y="131">Codex and Antigravity ask Claude Code.</text>
+    <text class="label" x="20" y="187">gstack · specialist checklists</text>
+    <text x="20" y="213">Deep selects relevant domains. All selects every</text>
+    <text x="20" y="236">checklist. Settings can add or exclude readers.</text>
+    <text class="label" x="20" y="291">Security review · optional</text>
+    <text x="20" y="317">The gstack security checklist and Claude Code’s</text>
+    <text x="20" y="340">security-review can each be enabled separately.</text>
+    <text class="label" x="20" y="395">CodeRabbit and Greptile · optional</text>
+    <text x="20" y="421">Each uses its own command-line tool once in</text>
+    <text x="20" y="444">the first round. Neither runs on fixes.</text>
+  </g>
+
+  <path class="flow" d="M249 603V621H490V640"/>
+  <path d="M731 603V621H490" fill="none" stroke="#42638f" stroke-width="2"/>
+  <rect x="76" y="644" width="828" height="90" rx="12" fill="#eaf2ff" stroke="#bbcff3"/>
+  <text class="label" x="96" y="672">Cross-cutting review · last reader, when selected</text>
+  <text x="96" y="697">For deep, all or consequential changes across domains, combine findings and coverage</text>
+  <text x="96" y="719">gaps to find interactions. This is the only reader that receives other reviewers’ results.</text>
+  <path class="flow" d="M490 735V758"/>
+  <rect x="76" y="762" width="828" height="90" rx="12" fill="#e2f6f1" stroke="#a1d9cb"/>
+  <text class="label" x="96" y="790">All readers stopped · one writer at a time</text>
+  <text x="96" y="815">The parent verifies findings and fixes confirmed defects. Claude Code’s optional --fix</text>
+  <text x="96" y="837">pass runs alone. Test changes and send only the new code back for a fresh review.</text>
+  <path class="divider" d="M24 880H956"/>
+  <text class="label" x="24" y="915">Outside the queue · GitHub Copilot</text>
+  <text x="24" y="942">After publication, handle existing feedback even on drafts. Request a new review only when enabled.</text>
+  <text x="24" y="967">Copilot cannot satisfy the whole-PR code review requirement or a required approval.</text>
+</svg>

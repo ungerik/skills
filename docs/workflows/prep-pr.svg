@@ -1,0 +1,262 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1620" viewBox="0 0 980 1620"
+     role="img" aria-labelledby="title description">
+  <title id="title">prep-pr  /  From local changes to a published PR</title>
+  <desc id="description">Start on the branch you want to publish. By default, handle any Copilot feedback and stop without waiting for CI. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
+    .heading { font-size: 26px; font-weight: bold; fill: #1b54ae }
+    .action { font-size: 20px; font-weight: bold; fill: #182b44 }
+    .condition { font-size: 18px; font-weight: bold }
+    .loop { font-size: 16px; font-weight: bold; fill: #1b54ae; text-anchor: middle }
+    .down, .back, .branch { fill: none; stroke-width: 2; stroke: #1b54ae; marker-end: url(#arrow) }
+    .branch { stroke: #73869d; stroke-dasharray: 5 4; marker-end: url(#side) }
+    rect.node { fill: white; stroke: #bbcff3 }
+    rect.end { fill: #eaf2ff; stroke: #bbcff3 }
+    .action.final { fill: #1b54ae }
+    .route rect { fill: #eef4fd; stroke: #c6d9f1 }
+    .route .condition { fill: #315782 }
+    .retry rect { fill: #e7f7f3; stroke: #b2dfd4 }
+    .retry .condition { fill: #086b5b }
+    .ask rect { fill: #fff6e5; stroke: #ebcd95 }
+    .ask .condition { fill: #915211 }
+    .stop rect { fill: #fff0f1; stroke: #efbdc4 }
+    .stop .condition { fill: #a72e42 }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#1b54ae"/>
+    </marker>
+    <marker id="side" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#73869d"/>
+    </marker>
+  </defs>
+  <rect width="980" height="1620" rx="16" fill="#f7f9fc"/>
+  <text x="24" y="38" class="heading">prep-pr  /  From local changes to a published PR</text>
+  <text x="24" y="68">Start on the branch you want to publish. By default, handle any Copilot feedback and stop without waiting for CI.</text>
+  <path d="M24 86H956" stroke="#d4dfea"/>
+
+  <path class="back" d="M78 1310H67q-10 0 -10 -10V1204q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(49 1252) rotate(-90)">Fix ready</text>
+  <path class="back" d="M78 1439H41q-10 0 -10 -10V1075q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(23 1252) rotate(-90)">Fix and push again</text>
+
+  <g transform="translate(0 104)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Find the branch, PR and target</text>
+      <text x="94" y="53">Fetch changes and tags. Use the existing PR’s</text>
+      <text x="94" y="75">target or the default branch unless overridden.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Does --base change the target?</text>
+      <text x="578" y="53">Ask whether to retarget the PR or keep its</text>
+      <text x="578" y="75">current target. Verify before rebasing.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 220)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Check that the work still belongs here</text>
+      <text x="94" y="53">Read settings, tools, open issues and related</text>
+      <text x="94" y="75">PRs. Check for unfinished Git operations.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="stop">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Already merged or nothing to publish?</text>
+      <text x="578" y="53">Stop. If another change may solve the same</text>
+      <text x="578" y="75">problem, ask to continue, adapt or stop.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 336)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Save the intended changes</text>
+      <text x="94" y="53">Check for other writers and possible secrets.</text>
+      <text x="94" y="75">Commit only the work that belongs to this PR.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">On the default branch?</text>
+      <text x="578" y="53">Ask before moving work to a new branch.</text>
+      <text x="578" y="75">Ask about unrelated or sensitive files.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 452)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Rebase and check the branch name</text>
+      <text x="94" y="53">Compare the old and new changes. Check for</text>
+      <text x="94" y="75">new assumptions even if Git found no conflict.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Other authors or existing approvals?</text>
+      <text x="578" y="53">Ask before rebasing. Ask about ambiguous</text>
+      <text x="578" y="75">conflicts or renaming an open PR’s branch.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 568)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Run the project checks</text>
+      <text x="94" y="53">Run generation, formatting, lint, type checks,</text>
+      <text x="94" y="75">builds and tests. Measure test coverage.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Using --quick?</text>
+      <text x="578" y="53">Run required and quick checks, formatting,</text>
+      <text x="578" y="75">affected builds and targeted tests.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 684)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Review, fix and recheck</text>
+      <text x="94" y="53">Run the review queue on committed changes.</text>
+      <text x="94" y="75">Only one writer fixes verified defects at a time.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Using --quick or --no-fix?</text>
+      <text x="578" y="53">Quick starts with one focused read. With</text>
+      <text x="578" y="75">fixes off, ask what to do with findings.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 800)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Confirm whole-PR review coverage</text>
+      <text x="94" y="53">Keep that result across later patch reviews.</text>
+      <text x="94" y="75">A documentation audit alone does not count.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">No successful code review?</text>
+      <text x="578" y="53">Offer a focused read, repair and retry,</text>
+      <text x="578" y="75">publish with a warning, or stop.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 916)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Prepare docs and release notes</text>
+      <text x="94" y="53">Use the shared writer. Record the requested</text>
+      <text x="94" y="75">version change. Draft the title and description.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Quick run or essential level?</text>
+      <text x="578" y="53">Write notes and PR text. Skip the full docs</text>
+      <text x="578" y="75">update. Leave the version for merge-pr.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1032)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Check the final diff and commit</text>
+      <text x="94" y="53">Run relevant docs checks. Inspect all commits</text>
+      <text x="94" y="75">for secrets. Check other writers and auto-merge.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="stop">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Unexpected changes or secrets?</text>
+      <text x="578" y="53">Pause before pushing. Show the affected</text>
+      <text x="578" y="75">files and ask how to proceed.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1148)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Push and open or update the PR</text>
+      <text x="94" y="53">Keep existing draft status. Number the notes,</text>
+      <text x="94" y="75">commit and push. Verify the commit and PR text.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Push refused or GitHub timed out?</text>
+      <text x="578" y="53">Fetch and inspect first. Reuse an existing PR.</text>
+      <text x="578" y="75">Finish a pending rename only once.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1264)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Handle Copilot feedback</text>
+      <text x="94" y="53">Read existing feedback. If requested, wait for</text>
+      <text x="94" y="75">Copilot even without --watch. Verify each point.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Did the code change?</text>
+      <text x="578" y="53">Test and review the fix. Update notes and</text>
+      <text x="578" y="75">PR text. Commit, push and verify, then reply.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1380)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Wait for CI if watching</text>
+      <text x="94" y="53">With --watch or prepPr.watch enabled, handle</text>
+      <text x="94" y="75">feedback and check CI after each push.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Did CI fail?</text>
+      <text x="578" y="53">Retry infrastructure failures once. Fix PR</text>
+      <text x="578" y="75">bugs, run affected checks and push again.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1496)">
+    <g>
+      <rect class="end" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action final">Report the open PR and stop</text>
+      <text x="94" y="53">Give the URL, commit, tests, reviews, writer,</text>
+      <text x="94" y="75">version suggestion, skipped work and gaps.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Timeout or decision needed?</text>
+      <text x="578" y="53">Report what remains. Rerun on this branch</text>
+      <text x="578" y="75">to continue. Only merge-pr can merge.</text>
+    </g>
+  </g>
+</svg>

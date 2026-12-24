@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.1] - 2026-12-24
+
+### Added
+
+- **See what each skill does before you run it.** The [README](README.md) shows how the three skills fit together. The [detailed diagrams](docs/workflows.md) show which reviewers run, how the skills check fixes and when they retry, ask for a decision or stop.
+
 ## [0.6.0] - 2026-12-24
 
 ### Added

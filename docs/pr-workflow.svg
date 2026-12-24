@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="536" viewBox="0 0 920 536"
+     role="img" aria-labelledby="title description">
+  <title id="title">From a branch to a merged pull request</title>
+  <desc id="description">Run prep-pr to rebase, test, review, fix, document and publish a pull request.
+    Run merge-pr separately on an open PR to update it, prepare the release, wait for checks,
+    merge and verify the result. Tagging and releasing are optional. Both skills include the
+    documentation steps, which you can also run independently with document-pr.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #192b40 }
+    .skill { font: bold 24px "SFMono-Regular", Consolas, "Liberation Mono", monospace }
+    .action { font-size: 19px; font-weight: 600 }
+    .detail { font-size: 16px; fill: #46596f }
+    .prep { fill: #1b54ae }
+    .merge { fill: #086b5b }
+    .docs { fill: #7241ad }
+    .icon { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <defs>
+    <g id="page" class="icon" stroke="#7241ad">
+      <path d="M-8 -10H2L8 -4V10H-8Z M2 -10V-4H8 M-4 0H4 M-4 5H2"/>
+    </g>
+  </defs>
+
+  <!-- Each column is a separate command. Read from top to bottom. -->
+  <g transform="translate(1 1)">
+    <rect width="450" height="416" rx="16" fill="#f7faff" stroke="#c5d6ef"/>
+    <path d="M0 82H450" stroke="#c5d6ef"/>
+    <circle cx="40" cy="41" r="24" fill="#1b54ae"/>
+    <g class="icon" stroke="white" transform="translate(40 41) scale(1.2)">
+      <circle cx="-6" cy="-8" r="3"/><circle cx="-6" cy="8" r="3"/><circle cx="7" cy="-7" r="3"/>
+      <path d="M-6 -5V5 M7 -4Q7 2 0 2Q-6 2 -6 5"/>
+    </g>
+    <text x="81" y="36" class="skill prep">prep-pr</text>
+    <text x="81" y="61" class="detail">Start on your branch</text>
+
+    <path d="M40 118V378" stroke="#aac4ed" stroke-width="2"/>
+    <g class="icon" stroke="#1b54ae">
+      <g transform="translate(40 118)">
+        <circle r="18" fill="#e3eeff" stroke="none"/>
+        <path d="M-9 -1A9 9 0 0 1 6 -7L9 -4 M9 -10V-4H3 M9 1A9 9 0 0 1 -6 7L-9 4 M-9 10V4H-3"/>
+      </g>
+      <g transform="translate(40 183)">
+        <circle r="18" fill="#e3eeff" stroke="none"/>
+        <path d="M-9 -5L-6 -2L-1 -8 M3 -5H9 M-9 5L-6 8L-1 2 M3 5H9"/>
+      </g>
+      <g transform="translate(40 248)">
+        <circle r="18" fill="#e3eeff" stroke="none"/>
+        <circle cx="-2" cy="-2" r="7"/><path d="M3 3L10 10"/>
+      </g>
+      <g transform="translate(40 313)">
+        <circle r="18" fill="#efe6ff" stroke="none"/>
+        <use href="#page"/>
+      </g>
+      <g transform="translate(40 378)">
+        <circle r="18" fill="#1b54ae" stroke="none"/>
+        <path stroke="white" d="M0 4V-9 M-6 -3L0 -9L6 -3 M-9 4V9H9V4"/>
+      </g>
+    </g>
+    <g transform="translate(81 0)">
+      <text y="114" class="action">Update the branch</text>
+      <text y="136" class="detail">Rebase onto the target branch.</text>
+      <text y="179" class="action">Run checks and tests</text>
+      <text y="201" class="detail">Check the build and test coverage.</text>
+      <text y="244" class="action">Review the changes</text>
+      <text y="266" class="detail">Run reviews in parallel, then fix and retest.</text>
+      <text y="309" class="action docs">Update docs and release notes</text>
+      <text y="331" class="detail">Draft the PR title and description.</text>
+      <text y="374" class="action prep">Publish the PR</text>
+      <text y="396" class="detail">Open or update the PR without merging.</text>
+    </g>
+  </g>
+
+  <g transform="translate(469 1)">
+    <rect width="450" height="416" rx="16" fill="#f5fbfa" stroke="#b8dbd4"/>
+    <path d="M0 82H450" stroke="#b8dbd4"/>
+    <circle cx="40" cy="41" r="24" fill="#086b5b"/>
+    <g class="icon" stroke="white" transform="translate(40 41) scale(1.2)">
+      <circle cx="-7" cy="-8" r="3"/><circle cx="8" cy="6" r="3"/>
+      <path d="M-7 -5V10 M-7 -5C-7 2 -2 6 5 6"/>
+    </g>
+    <text x="81" y="36" class="skill merge">merge-pr</text>
+    <text x="81" y="61" class="detail">Run separately on an open PR</text>
+
+    <path d="M40 118V313" stroke="#9bcfc4" stroke-width="2"/>
+    <path d="M40 313V378" stroke="#79b8ac" stroke-width="2" stroke-dasharray="4 4"/>
+    <g class="icon" stroke="#086b5b">
+      <g transform="translate(40 118)">
+        <circle r="18" fill="#dcf3ed" stroke="none"/>
+        <path d="M-9 -1A9 9 0 0 1 6 -7L9 -4 M9 -10V-4H3 M9 1A9 9 0 0 1 -6 7L-9 4 M-9 10V4H-3"/>
+      </g>
+      <g transform="translate(40 183)">
+        <circle r="18" fill="#efe6ff" stroke="none"/>
+        <use href="#page"/>
+      </g>
+      <g transform="translate(40 248)">
+        <circle r="18" fill="#dcf3ed" stroke="none"/>
+        <circle r="10"/><path d="M0 -6V0L4 3"/>
+      </g>
+      <g transform="translate(40 313)">
+        <circle r="18" fill="#086b5b" stroke="none"/>
+        <path stroke="white" d="M-8 0L-2 6L9 -6"/>
+      </g>
+      <g transform="translate(40 378)">
+        <circle r="18" fill="#dcf3ed" stroke="none"/>
+        <path d="M-9 -9H0L10 1L1 10L-9 0Z"/><circle cx="-4" cy="-4" r="1.5"/>
+      </g>
+    </g>
+    <g transform="translate(81 0)">
+      <text y="114" class="action">Bring the PR up to date</text>
+      <text y="136" class="detail">Rebase, check changes and review fixes.</text>
+      <text y="179" class="action docs">Prepare the release commit</text>
+      <text y="201" class="detail">Set the version. Move notes to the changelog.</text>
+      <text y="244" class="action">Wait for CI and approvals</text>
+      <text y="266" class="detail">Check the latest commit before merging.</text>
+      <text y="309" class="action merge">Merge and verify</text>
+      <text y="331" class="detail">Compare the result with what passed CI.</text>
+      <text y="374" class="action">Tag and release (optional)</text>
+      <text y="396" class="detail">Choose separately whether to tag and release.</text>
+    </g>
+  </g>
+
+  <!-- The same documentation rules ship with all three skills. -->
+  <g transform="translate(1 435)">
+    <rect width="918" height="100" rx="16" fill="#faf7ff" stroke="#d8c8ed"/>
+    <circle cx="40" cy="50" r="24" fill="#efe6ff"/>
+    <use href="#page" transform="translate(40 50) scale(1.2)"/>
+    <text x="81" y="45" class="skill docs">document-pr</text>
+    <text x="81" y="70" class="detail">On a branch or PR</text>
+    <path d="M283 20V80" stroke="#d8c8ed"/>
+    <text x="309" y="31" class="action docs">Included in both prep-pr and merge-pr</text>
+    <text x="309" y="55" class="detail">Run it separately to edit docs and release notes without a commit or push.</text>
+    <text x="309" y="78" class="detail">For an existing PR, it also updates the title and description on GitHub.</text>
+  </g>
+</svg>

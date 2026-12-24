@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1272" viewBox="0 0 980 1272"
+     role="img" aria-labelledby="title description">
+  <title id="title">Reviews  /  Who reads, who fixes and when to repeat</title>
+  <desc id="description">prep-pr starts with the whole change. merge-pr enters with just its own fixes or manual conflict resolutions. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
+    .heading { font-size: 26px; font-weight: bold; fill: #344f72 }
+    .action { font-size: 20px; font-weight: bold; fill: #182b44 }
+    .condition { font-size: 18px; font-weight: bold }
+    .loop { font-size: 16px; font-weight: bold; fill: #344f72; text-anchor: middle }
+    .down, .back, .branch { fill: none; stroke-width: 2; stroke: #344f72; marker-end: url(#arrow) }
+    .branch { stroke: #73869d; stroke-dasharray: 5 4; marker-end: url(#side) }
+    rect.node { fill: white; stroke: #cbd8e7 }
+    rect.end { fill: #edf3fb; stroke: #cbd8e7 }
+    .action.final { fill: #344f72 }
+    .route rect { fill: #eef4fd; stroke: #c6d9f1 }
+    .route .condition { fill: #315782 }
+    .retry rect { fill: #e7f7f3; stroke: #b2dfd4 }
+    .retry .condition { fill: #086b5b }
+    .ask rect { fill: #fff6e5; stroke: #ebcd95 }
+    .ask .condition { fill: #915211 }
+    .stop rect { fill: #fff0f1; stroke: #efbdc4 }
+    .stop .condition { fill: #a72e42 }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#344f72"/>
+    </marker>
+    <marker id="side" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#73869d"/>
+    </marker>
+  </defs>
+  <rect width="980" height="1272" rx="16" fill="#f7f9fc"/>
+  <text x="24" y="38" class="heading">Reviews  /  Who reads, who fixes and when to repeat</text>
+  <text x="24" y="68">prep-pr starts with the whole change. merge-pr enters with just its own fixes or manual conflict resolutions.</text>
+  <path d="M24 86H956" stroke="#d4dfea"/>
+
+  <path class="back" d="M78 498H67q-10 0 -10 -10V392q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(49 440) rotate(-90)">Refill</text>
+  <path class="back" d="M78 1091H41q-10 0 -10 -10V263q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(23 672) rotate(-90)">Review the patch</text>
+
+  <g transform="translate(0 104)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Commit and pin the comparison</text>
+      <text x="94" y="53">Finish fast checks. Record the target and head</text>
+      <text x="94" y="75">commits. Take a snapshot before starting readers.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Target or branch changes mid-review?</text>
+      <text x="578" y="53">Stop starting jobs. End all reads, discard</text>
+      <text x="578" y="75">stale results and ask about the new state.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 220)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Select jobs with prw schedule</text>
+      <text x="94" y="53">For prep-pr, select gstack, Standards, Spec,</text>
+      <text x="94" y="75">the docs audit and Claude Code by default.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Fixes or merge changes only?</text>
+      <text x="578" y="53">Use one fresh patch reader. Check new risks.</text>
+      <text x="578" y="75">Skip whole-branch tools and paid services.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 336)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Start independent readers</text>
+      <text x="94" y="53">Fill free slots across providers. The default is</text>
+      <text x="94" y="75">four. Give each reader an isolated read-only task.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Limited capacity?</text>
+      <text x="578" y="53">Respect provider quotas. Run jobs alone if</text>
+      <text x="578" y="75">their worker count is unknown.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 452)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Refill on each confirmed exit</text>
+      <text x="94" y="53">Keep valid results. Submit all running, finished</text>
+      <text x="94" y="75">and failed jobs. Start the next jobs that fit.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Temporary failure or timeout?</text>
+      <text x="578" y="53">Confirm exit. Retry once if time allows,</text>
+      <text x="578" y="75">except for CodeRabbit and Greptile.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 568)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Finish any cross-cutting review</text>
+      <text x="94" y="53">Only this last reader sees peer results. Confirm</text>
+      <text x="94" y="75">all readers exited and the snapshot still matches.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="stop">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">A worker might still be running?</text>
+      <text x="578" y="53">Stop. No writes, retries or cleanup until all</text>
+      <text x="578" y="75">workers and their children have exited.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 684)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Verify findings against the code</text>
+      <text x="94" y="53">Check cause and impact. Group duplicates,</text>
+      <text x="94" y="75">retain sources and explain dismissed findings.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Conflicting or recurring findings?</text>
+      <text x="578" y="53">Ask if a fix undid another, intent is unclear,</text>
+      <text x="578" y="75">or open findings remain without progress.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 800)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Fix confirmed defects with one writer</text>
+      <text x="94" y="53">Add regression tests and commit. Save docs</text>
+      <text x="94" y="75">findings for the documentation writer.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Automatic fixes off?</text>
+      <text x="578" y="53">Show verified issues. Ask to fix selected</text>
+      <text x="578" y="75">ones, publish with gaps or stop.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 916)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Run Claude Code’s writer if selected</text>
+      <text x="94" y="53">Run code-review --fix alone, once in the first</text>
+      <text x="94" y="75">round. Inspect edits, correct as needed, commit.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Claude fixes disabled?</text>
+      <text x="578" y="53">Use read-only code-review in the queue if</text>
+      <text x="578" y="75">enabled. Skip this separate writer.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1032)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Check the affected behavior</text>
+      <text x="94" y="53">Run relevant tests. Commit further changes.</text>
+      <text x="94" y="75">Compare with the last reviewed commit.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Code changed since review?</text>
+      <text x="578" y="53">Review only the changes since that commit.</text>
+      <text x="578" y="75">If a recheck fails, report the gap and ask.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1148)">
+    <g>
+      <rect class="end" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action final">Return to the calling skill</text>
+      <text x="94" y="53">Finish when no required fixes remain, checks</text>
+      <text x="94" y="75">pass and nothing changed after review.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Time budget reached at any point?</text>
+      <text x="578" y="53">Stop readers, finish or undo edits, check and</text>
+      <text x="578" y="75">commit. Ask to extend, publish or stop.</text>
+    </g>
+  </g>
+</svg>

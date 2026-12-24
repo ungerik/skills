@@ -2,9 +2,13 @@
 
 This is Erik’s collection of reusable skills for AI coding agents. They work in Claude Code, Codex and Antigravity.
 
+Here’s a typical pull request (PR) workflow for a GitHub project with a version number and a changelog.
+
+![prep-pr publishes a pull request. Run merge-pr separately to merge it. Both include the documentation steps available through document-pr.](docs/pr-workflow.svg)
+
 | Skill | What it does |
 | --- | --- |
-| [`prep-pr`](skills/prep-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never merges. |
+| [`prep-pr`](skills/prep-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a PR with release notes. It never merges. |
 | [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other two skills include these steps, and it also works alone. |
 | [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want. At the end, it names every file it changed. |
 
@@ -12,6 +16,7 @@ They support GitHub only. You can install and run each skill on its own.
 
 ## Documentation
 
+- [Follow the detailed workflow diagrams](docs/workflows.md) for each skill, including reviewer selection, fixes, retries and recovery.
 - [Preview your first draft PR](docs/first-preview.md) without publishing it or running reviewers.
 - [Publish, document or merge a PR](docs/how-to.md) and resume an interrupted run.
 - Look up [commands and flags](docs/commands.md) or [settings and custom checks](docs/settings.md).
