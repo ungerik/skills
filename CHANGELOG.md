@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-12-24
+
+### Changed
+
+- **Breaking: call `/prep-pr` instead of `/prepare-pr`.** The skill has a shorter name and works as before. In Codex, it is `$prep-pr`. When you update, [install `prep-pr`](README.md#install) and delete the old folder `prepare-pr` from your skills folder. Otherwise the old version stays available under its old name.
+- **Breaking: rename `preparePr` to `prepPr` in `.pr-workflow.json`.** Until you do, the skills stop with an error that names the new key. In a repository, the change has to be on the target branch, because the skills read their settings there. So make and merge that change without the skills. Everyone who shares the file has to update at the same time, because version 0.4.0 does not know the new key. The [settings](docs/settings.md) in this group are otherwise the same.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added
