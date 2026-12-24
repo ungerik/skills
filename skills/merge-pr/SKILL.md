@@ -2,6 +2,7 @@
 name: merge-pr
 description: Merge an existing GitHub pull request - bring it up to date, give it its version number and changelog entry, wait for CI, merge it, check the result, and tag and release it if wanted. Use only when the user explicitly asks to merge, land or release a pull request, or calls merge-pr. Never use it for "prepare a PR" or "open a PR", for which prep-pr exists.
 argument-hint: "[<number>|<url>] [--force] [--method squash|merge|rebase] [--tag ask|always|never] [--release ask|always|never] [--help]"
+license: MIT
 ---
 
 # merge-pr

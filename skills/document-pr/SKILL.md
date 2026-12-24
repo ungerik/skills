@@ -2,6 +2,7 @@
 name: document-pr
 description: Check and update documentation, release notes, and the title and description of a GitHub pull request, so that they match the change. Use when the user asks to document a pull request or branch, write or update a PR description or release notes for it, or calls document-pr. It never commits, pushes, merges or releases.
 argument-hint: "[<number>|<url>] [--level full|essential] [--dry-run] [--help]"
+license: MIT
 ---
 
 # document-pr
