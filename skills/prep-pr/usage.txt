@@ -1,8 +1,8 @@
-prepare-pr - bring the work on your branch up to date, test, review and fix it,
+prep-pr - bring the work on your branch up to date, test, review and fix it,
 and publish it as a pull request with release notes.
 
 Usage:
-  /prepare-pr [flags]            (in Codex: $prepare-pr [flags])
+  /prep-pr [flags]            (in Codex: $prep-pr [flags])
 
 Flags:
   --base <branch>                Target branch. Default: the target of the existing PR,
@@ -46,12 +46,12 @@ Flags of all three skills:
 Defaults are the built-in ones. Your settings can change them: see --config.
 
 Examples:
-  /prepare-pr
-  /prepare-pr --quick
-  /prepare-pr --deep --parallel 2
-  /prepare-pr --sequential
-  /prepare-pr --base main --bump minor --security --watch
-  /prepare-pr --no-fix --verbose
+  /prep-pr
+  /prep-pr --quick
+  /prep-pr --deep --parallel 2
+  /prep-pr --sequential
+  /prep-pr --base main --bump minor --security --watch
+  /prep-pr --no-fix --verbose
 
 A normal run can:
   - rebase, rename and commit to your branch, and edit files to fix findings

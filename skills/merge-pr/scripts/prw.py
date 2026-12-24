@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Helper program of prepare-pr, document-pr and merge-pr. See `prw.py --help`."""
+"""Helper program of prep-pr, document-pr and merge-pr. See `prw.py --help`."""
 import os
 import signal
 import sys

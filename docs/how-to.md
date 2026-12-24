@@ -12,7 +12,7 @@ in your agent, one command at a time. In Codex replace `/` at the start with
    before sending code to any AI provider.
 
    ```text
-   /prepare-pr --draft --dry-run
+   /prep-pr --draft --dry-run
    ```
 
 2. Check which uncommitted files belong to the change. Preparation can commit
@@ -20,16 +20,16 @@ in your agent, one command at a time. In Codex replace `/` at the start with
    and stay for continuous integration (CI) and feedback, run
 
    ```text
-   /prepare-pr --draft --watch
+   /prep-pr --draft --watch
    ```
 
 3. Open the returned PR link. Verify the target, latest commit, draft status
    and any skipped reviews. In a project with release notes, look for the
-   numbered notes file. To publish later edits, run `/prepare-pr` again on
+   numbered notes file. To publish later edits, run `/prep-pr` again on
    the same branch. An existing PR keeps its draft or ready status.
 
 With the default settings, omit `--draft` to open a new PR ready for review.
-If you saved `preparePr.draft=true`, use `/prepare-pr --set preparePr.draft=false`
+If you saved `prepPr.draft=true`, use `/prep-pr --set prepPr.draft=false`
 to open a ready PR this time.
 
 To decide on fixes yourself, add `--no-fix`. That still allows publication.
@@ -60,7 +60,7 @@ Use `--dry-run` for a preview.
    ```
 
    Check GitHub separately. The title and description can change immediately,
-   but describe only pushed work. When ready, run `/prepare-pr` to include
+   but describe only pushed work. When ready, run `/prep-pr` to include
    the local edits and refresh the description.
 
 Writing uses the first available model in
@@ -84,7 +84,7 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
    disabled, `--tag always` can merge the PR without creating a tag.
 
 2. Read the review history. Merging can warn about a missing review and
-   proceed. For a full review, run `/prepare-pr` on the PR branch first.
+   proceed. For a full review, run `/prep-pr` on the PR branch first.
 
 3. **The following command authorizes a merge and a tag.** Run it only when
    you want both. Answer the version and repository questions. Choose
@@ -114,15 +114,15 @@ against GitHub before confirming further work.
 
 ## Troubleshooting
 
-- **A reviewer is missing.** Run `/prepare-pr --doctor`. Start a fresh session
-  for an installed but unloaded skill. Use `/prepare-pr --install` for missing
+- **A reviewer is missing.** Run `/prep-pr --doctor`. Start a fresh session
+  for an installed but unloaded skill. Use `/prep-pr --install` for missing
   dependencies. If no code review succeeds, preparation asks how to proceed.
-- **A documentation writer was skipped.** Run `/prepare-pr --doctor` to see
+- **A documentation writer was skipped.** Run `/prep-pr --doctor` to see
   whether a tool is missing, not logged in, out of usage, or blocked by
   repository configuration such as `.agents/hooks.json` or `.gemini/config.json`
   (including in nested repositories). Change the order or
   set `[]` in [`documentation.models`](settings.md#documentation-and-preparation).
-- **A new setting seems ignored.** Run `/prepare-pr --config` and check its
+- **A new setting seems ignored.** Run `/prep-pr --config` and check its
   source. Preview a proposed value with [a one-run override](settings.md#precedence-and-scope).
 - **A required check is pending.** Wait for that check on the latest commit.
   [Force mode](commands.md#merge-pr) cannot bypass it.

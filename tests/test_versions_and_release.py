@@ -197,7 +197,7 @@ class Release(RepositoryTest):
         self.assertEqual(self.prw("version", "--change", "feature")["next"], "v1.3.0")
         self.assertEqual(self.prw("version", "--change", "fix", "--", "--bump", "minor")["next"], "v1.3.0")
         self.assertEqual(self.prw("version", "--change", "fix", "--", "--version", "v1.5.0")["next"], "v1.5.0")
-        self.assertEqual(self.prw("version", "--change", "feature", "--", "--set", "preparePr.bump=smallest")["next"], "v1.2.4")
+        self.assertEqual(self.prw("version", "--change", "feature", "--", "--set", "prepPr.bump=smallest")["next"], "v1.2.4")
         self.assertEqual(self.prw("version", "--pr", "7")["next"], "v1.3.0")  # from the notes file
         breaking = self.prw("version", "--change", "breaking", "--", "--set", "mergePr.confirmVersion=false")
         self.assertEqual((breaking["next"], breaking["confirm"]), ("v2.0.0", True))

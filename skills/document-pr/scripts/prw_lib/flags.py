@@ -113,9 +113,9 @@ def parse(skill, arguments):
             pr = parse_pr(argument)
             if not pr:
                 raise Problem(f"Unexpected argument {argument!r}. " + (
-                    "Expected a PR number, a PR URL or a flag." if skill != "prepare-pr" else "Expected a flag."))
-            if skill == "prepare-pr":
-                raise Problem("prepare-pr works on the current branch and takes no PR number.")
+                    "Expected a PR number, a PR URL or a flag." if skill != "prep-pr" else "Expected a flag."))
+            if skill == "prep-pr":
+                raise Problem("prep-pr works on the current branch and takes no PR number.")
             if result["pr"]:
                 raise Problem("Give only one PR.")
             result["pr"] = pr

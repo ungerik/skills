@@ -127,7 +127,7 @@ class PullRequest(RepositoryTest):
         self.assertEqual((answer["mergesByItself"]["autoMerge"], answer["mergesByItself"]["turnedOnBy"], answer["yours"]), (True, "bot", False))
         self.assertFalse(answer["reviews"]["anySign"])
         self.assertTrue(self.read_pr(body="## Pre-landing review\nx")["reviews"]["anySign"])
-        # prepare-pr writes this part always, also for a PR without a review.
+        # prep-pr writes this part always, also for a PR without a review.
         self.assertFalse(self.read_pr(body="## Checks and reviews\nNo review has run.")["reviews"]["anySign"])
         self.assertTrue(self.read_pr(body="## Checks and reviews\n<!-- pr-workflow:reviewed 1a2b3c4 -->\nx")["reviews"]["anySign"])
         self.assertFalse(answer["repositorySettings"]["defaultMessage"]["squash"]["clean"])
@@ -1235,7 +1235,7 @@ exec {shlex.quote(shutil.which("git"))} "$@"
         self.write_home(".pr-workflow.json", "{}")
         self.assertIn("turned off", self.prw_error("review", "greptile"))
 
-    def test_only_prepare_pr_uses_them(self):
+    def test_only_prep_pr_uses_them(self):
         for name in ("coderabbit", "greptile"):
             self.assertIn("cannot be limited to the merge patch", self.prw_error("review", name, "--skill", "merge-pr"))
             self.assertIn("turned off", self.prw_error("review", name, "--skill", "document-pr"))

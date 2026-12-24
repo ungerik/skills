@@ -238,7 +238,7 @@ def text(harness, overrides=(), base=None, loaded=None, invocation=None):
     if checked["checklists"]:
         lines += ["", "Gstack specialist checklists"]
         reviews = scheduling.effective_reviews(config["values"], invocation)
-        selected, _, _ = scheduling.select(reviews, invocation or {"skill": "prepare-pr", "options": {}, "given": []}, harness)
+        selected, _, _ = scheduling.select(reviews, invocation or {"skill": "prep-pr", "options": {}, "given": []}, harness)
         for name, path in checked["checklists"].items():
             row(name, "ready" if path else "missing or unusable", path or "", problem=name in selected and not path)
     lines += ["", "Writers of documentation, the first that works"]

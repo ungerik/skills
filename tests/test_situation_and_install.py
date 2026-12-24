@@ -276,36 +276,36 @@ class Skills(RepositoryTest):
 
 class Install(RepositoryTest):
     def copy(self, *more):
-        return ("install", "copy", "--name", "prepare-pr", "--folder", os.path.join(self.home, ".claude/skills"), *more)
+        return ("install", "copy", "--name", "prep-pr", "--folder", os.path.join(self.home, ".claude/skills"), *more)
 
     def test_copy_works_alone_and_twice(self):
         self.assertTrue(self.prw(*self.copy())["changed"])
         self.assertFalse(self.prw(*self.copy())["changed"])
         import subprocess, sys
-        program = os.path.join(self.home, ".claude/skills/prepare-pr/scripts/prw.py")
-        result = subprocess.run([sys.executable, program, "usage", "--skill", "prepare-pr"], env=self.env, cwd=self.home, capture_output=True, text=True)
-        with open(os.path.join(ROOT, "skills/prepare-pr/usage.txt"), encoding="utf-8") as file:
+        program = os.path.join(self.home, ".claude/skills/prep-pr/scripts/prw.py")
+        result = subprocess.run([sys.executable, program, "usage", "--skill", "prep-pr"], env=self.env, cwd=self.home, capture_output=True, text=True)
+        with open(os.path.join(ROOT, "skills/prep-pr/usage.txt"), encoding="utf-8") as file:
             self.assertEqual(result.stdout, file.read())
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(program), "prw_lib/__pycache__")))
         states = {row["target"]: row["state"] for row in self.prw("install", "status")["ownSkills"]}
-        self.assertEqual(states[os.path.join(self.home, ".claude/skills/prepare-pr")], "installed")
+        self.assertEqual(states[os.path.join(self.home, ".claude/skills/prep-pr")], "installed")
         self.assertEqual(states[os.path.join(self.home, ".claude/skills/merge-pr")], "not installed")
 
     def test_nothing_else_is_overwritten(self):
-        self.write_home(".claude/skills/prepare-pr/SKILL.md", "---\nname: prepare-pr\n---\nSomebody else's.\n")
+        self.write_home(".claude/skills/prep-pr/SKILL.md", "---\nname: prep-pr\n---\nSomebody else's.\n")
         for more in ((), ("--replace",)):
             self.assertIn("something else", self.prw_error(*self.copy(*more)))
-        with open(os.path.join(self.home, ".claude/skills/prepare-pr/SKILL.md"), encoding="utf-8") as file:
+        with open(os.path.join(self.home, ".claude/skills/prep-pr/SKILL.md"), encoding="utf-8") as file:
             self.assertIn("Somebody else's", file.read())
 
     def test_another_version_only_after_agreement(self):
         self.prw(*self.copy())
-        path = os.path.join(self.home, ".claude/skills/prepare-pr/SKILL.md")
+        path = os.path.join(self.home, ".claude/skills/prep-pr/SKILL.md")
         with open(path, "a", encoding="utf-8") as file:
             file.write("\nmy change\n")
         self.assertIn("another version", self.prw_error(*self.copy()))
         self.assertTrue(self.prw(*self.copy("--replace"))["changed"])
-        self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude/skills"))), ["prepare-pr"])
+        self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude/skills"))), ["prep-pr"])
 
     def test_exact_commands_for_missing_skills(self):
         missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}

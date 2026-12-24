@@ -6,7 +6,7 @@ import shutil
 from . import doctor, skills
 from .util import Problem, git_out
 
-NAMES = ("prepare-pr", "document-pr", "merge-pr")
+NAMES = ("prep-pr", "document-pr", "merge-pr")
 GSTACK = "https://github.com/garrytan/gstack"
 MATT = "https://github.com/mattpocock/skills"
 

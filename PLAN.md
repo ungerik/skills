@@ -2,7 +2,7 @@
 
 Implemented in this repository: [how to install and use the skills](README.md)
 
-- **`prepare-pr`** takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never assigns a version number.
+- **`prep-pr`** takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never assigns a version number.
 - **`document-pr`** keeps documentation, release notes, and the PR's title and description correct. The other two skills use it, and it also works alone.
 - **`merge-pr`** takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want.
 
@@ -12,7 +12,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 
 1. Foundations: [Principles](#principles) · [Modes and flags](#modes-and-flags) · [Settings](#settings) · [Progress messages](#progress-messages) · [Dependencies](#dependencies) · [Installation](#installation)
 2. Shared behavior: [Is the work still needed?](#is-the-work-still-needed) · [Other active writers](#other-active-writers) · [Automatic merging](#automatic-merging) · [Checks and reuse of results](#checks-and-reuse-of-results) · [Reviews](#reviews) · [Copilot reviews](#copilot-reviews) · [T3 Code](#t3-code)
-3. The skills: [document-pr](#document-pr) · [prepare-pr](#prepare-pr-step-by-step) · [Quick mode](#quick-mode) · [merge-pr](#merge-pr-step-by-step) · [Force mode](#force-mode)
+3. The skills: [document-pr](#document-pr) · [prep-pr](#prep-pr-step-by-step) · [Quick mode](#quick-mode) · [merge-pr](#merge-pr-step-by-step) · [Force mode](#force-mode)
 4. Versions: [Versions and changelog](#versions-and-changelog) · [Go submodule tags](#go-submodule-tags) · [Stacked pull requests](#stacked-pull-requests)
 5. Building it: [Adding parallel reviews to an existing implementation](#adding-parallel-reviews-to-an-existing-implementation) · [Recovery](#recovery) · [Packaging](#packaging) · [Acceptance scenarios](#acceptance-scenarios) · [Open points](#open-points)
 
@@ -33,27 +33,27 @@ Implemented in this repository: [how to install and use the skills](README.md)
 ## Modes and flags
 
 ```text
-/prepare-pr
-/prepare-pr --quick
-/prepare-pr --parallel
-/prepare-pr --deep --parallel 2
-/prepare-pr --deep --sequential
-/prepare-pr --set reviews.gstackReview.level=all
-/prepare-pr --base main --bump minor --security --watch
-/prepare-pr --copilot --no-fix --verbose
-/prepare-pr --set reviews.gstackReview.level=deep --review-time 60
+/prep-pr
+/prep-pr --quick
+/prep-pr --parallel
+/prep-pr --deep --parallel 2
+/prep-pr --deep --sequential
+/prep-pr --set reviews.gstackReview.level=all
+/prep-pr --base main --bump minor --security --watch
+/prep-pr --copilot --no-fix --verbose
+/prep-pr --set reviews.gstackReview.level=deep --review-time 60
 /document-pr
 /document-pr 123 --level essential
 /merge-pr 123
 /merge-pr 123 --method squash --tag always --release ask
 /merge-pr 123 --force
-/prepare-pr --install
+/prep-pr --install
 /merge-pr 123 --dry-run
-/prepare-pr --config
+/prep-pr --config
 /document-pr --help
 ```
 
-The slash is the Claude Code spelling. In Codex, skills are called with `$prepare-pr`.
+The slash is the Claude Code spelling. In Codex, skills are called with `$prep-pr`.
 
 ### Flags of all three skills
 
@@ -71,21 +71,21 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prepar
 
 | Skill | Flag | Setting it overrides, or meaning |
 | --- | --- | --- |
-| `prepare-pr` | `--base <branch>` | `project.base` |
+| `prep-pr` | `--base <branch>` | `project.base` |
 | | `--quick` | [Quick mode](#quick-mode). Only a flag, never a saved setting. |
 | | `--parallel [N]` | Set `reviews.execution` to `parallel`. An optional positive integer overrides `reviews.maxParallel`. |
 | | `--sequential` | Set `reviews.execution` to `sequential`. |
 | | `--deep` | Set `reviews.gstackReview.level` to `deep`. See [specialist selection](#specialist-selection). |
-| | `--[no-]rebase` | `preparePr.rebase` |
-| | `--draft` | `preparePr.draft` |
-| | `--watch` | `preparePr.watch` |
+| | `--[no-]rebase` | `prepPr.rebase` |
+| | `--draft` | `prepPr.draft` |
+| | `--watch` | `prepPr.watch` |
 | | `--[no-]coderabbit`, `--[no-]greptile` | `reviews.coderabbit.enabled`, `reviews.greptile.enabled` |
 | `merge-pr` | `<number>` or `<url>` | The PR. Default: the only open PR of the current branch. |
 | | `--force` | [Force mode](#force-mode). Only a flag, never a saved setting. |
 | | `--method`, `--tag`, `--release`, `--[no-]delete-branch` | The `mergePr` setting of that name. `--delete-branch` sets `always`, `--no-delete-branch` sets `never`. |
 | `document-pr` | `<number>` or `<url>` | The PR. Default: the PR of the current branch, if there is one. |
 | | `--level full\|essential` | `documentation.level` |
-| `prepare-pr`, `merge-pr` | `--bump <step>`, `--version <number>` | Version step or exact version for this PR. Together they are an error. |
+| `prep-pr`, `merge-pr` | `--bump <step>`, `--version <number>` | Version step or exact version for this PR. Together they are an error. |
 | | `--[no-]fix` | `reviews.autoFix` |
 | | `--retest` | Ignore earlier check results in this run. |
 | | `--security` | `reviews.security.enabled` |
@@ -113,14 +113,14 @@ The text has the same parts in each skill: purpose, syntax, flags with defaults,
 
 **Keeping it correct:** flags, their defaults and descriptions are defined once, in `shared/commands.json`. The helper program reads flags according to this file, and a script generates the three `usage.txt` files from it. A test fails if a `usage.txt` is out of date, or if a default differs from the JSON Schema.
 
-`/prepare-pr --help` prints:
+`/prep-pr --help` prints:
 
 ```text
-prepare-pr - bring the work on your branch up to date, test, review and fix it,
+prep-pr - bring the work on your branch up to date, test, review and fix it,
 and publish it as a pull request with release notes.
 
 Usage:
-  /prepare-pr [flags]            (in Codex: $prepare-pr [flags])
+  /prep-pr [flags]            (in Codex: $prep-pr [flags])
 
 Flags:
   --base <branch>                Target branch. Default: the target of the existing PR,
@@ -164,12 +164,12 @@ Flags of all three skills:
 Defaults are the built-in ones. Your settings can change them: see --config.
 
 Examples:
-  /prepare-pr
-  /prepare-pr --quick
-  /prepare-pr --deep --parallel 2
-  /prepare-pr --sequential
-  /prepare-pr --base main --bump minor --security --watch
-  /prepare-pr --no-fix --verbose
+  /prep-pr
+  /prep-pr --quick
+  /prep-pr --deep --parallel 2
+  /prep-pr --sequential
+  /prep-pr --base main --bump minor --security --watch
+  /prep-pr --no-fix --verbose
 
 A normal run can:
   - rebase, rename and commit to your branch, and edit files to fix findings
@@ -198,7 +198,7 @@ Flags:
                                  Default: full.
 
 Flags of all three skills:
-  (the same list as in prepare-pr)
+  (the same list as in prep-pr)
 
 Defaults are the built-in ones. Your settings can change them: see --config.
 
@@ -236,10 +236,10 @@ Flags:
                                  Default: what the repository setting on GitHub does.
   (then --bump, --version, --[no-]fix, --retest, --security, --adversarial, --copilot,
   --review-time, --coverage-min, --coverage-target and --assume-relevant,
-  as in prepare-pr)
+  as in prep-pr)
 
 Flags of all three skills:
-  (the same list as in prepare-pr)
+  (the same list as in prep-pr)
 
 Defaults are the built-in ones. Your settings can change them: see --config.
 Merge settings that are missing in the repository file are asked about.
@@ -262,7 +262,7 @@ A normal run can:
 It asks about everything that is still open before it merges.
 ```
 
-The lines in parentheses that refer to `prepare-pr` only shorten this plan. The printed texts contain those flags in full.
+The lines in parentheses that refer to `prep-pr` only shorten this plan. The printed texts contain those flags in full.
 
 ### What `--dry-run` does
 
@@ -304,7 +304,7 @@ A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed val
 | `project.assumeRelevant` | `false` | Skip only the question whether outdated work should continue. The check still runs and is reported. |
 | `project.checks` | `"auto"` | Formatting, code generation, lint, build and test steps, see [Checks](#checks-and-reuse-of-results). |
 | `project.reuseResults` | `true` | Reuse earlier results when nothing relevant changed. `--retest` turns this off for one run. |
-| `project.coverageMinimum` | `60` | Coverage of the changed code in percent. Below it, `prepare-pr` offers to write more tests. `0` turns the limit off. |
+| `project.coverageMinimum` | `60` | Coverage of the changed code in percent. Below it, `prep-pr` offers to write more tests. `0` turns the limit off. |
 | `project.coverageTarget` | `75` | Below it, the PR lists what is not covered. If the minimum is higher, the minimum counts as the target too. |
 | `project.ciTimeoutMinutes` | `60` | How long to wait for CI before reporting back. |
 | `project.versionSource` | `"auto"` | `"auto"`: `VERSION` if it exists, else ask once. Also `"VERSION"`, `"tag"`, `"manifest:<path>"` or `"none"`. |
@@ -331,7 +331,7 @@ A JSON Schema, `pr-workflow.schema.json`, describes every key, type, allowed val
 | `reviews.claudeCodeReview` | see below | Claude Code's built-in `/code-review`. |
 | `reviews.security` | see below | Security reviews. |
 | `reviews.adversarial` | see below | Review by another vendor's model. |
-| `reviews.coderabbit`, `reviews.greptile` | see below | Reviews by these services, through their command line tools. Only in `prepare-pr`. |
+| `reviews.coderabbit`, `reviews.greptile` | see below | Reviews by these services, through their command line tools. Only in `prep-pr`. |
 | `reviews.copilot` | see below | Requesting a GitHub Copilot review. |
 
 Every reviewer except CodeRabbit, Greptile and Copilot has these keys: `enabled`, `model` (`null`: the tool's default), `effort` (`null`, or a level the tool knows, such as `"high"`) and `timeoutMinutes`. Reviewers that are skills also have `skill`: `"auto"`, or the exact name if discovery cannot decide. Defaults and additional keys:
@@ -354,12 +354,12 @@ Every reviewer except CodeRabbit, Greptile and Copilot has these keys: `enabled`
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `preparePr.rebase` | `true` | Rebase onto the target first. |
-| `preparePr.bump` | `"auto"` | `"auto"`: from the type of change. `"smallest"`: always the smallest step. Or a fixed step: `"major"`, `"minor"`, `"patch"`, `"micro"`. See [Versions](#versions-and-changelog). |
-| `preparePr.draft` | `false` | Open new PRs as drafts. |
-| `preparePr.watch` | `false` | After publishing, stay for CI and feedback. |
+| `prepPr.rebase` | `true` | Rebase onto the target first. |
+| `prepPr.bump` | `"auto"` | `"auto"`: from the type of change. `"smallest"`: always the smallest step. Or a fixed step: `"major"`, `"minor"`, `"patch"`, `"micro"`. See [Versions](#versions-and-changelog). |
+| `prepPr.draft` | `false` | Open new PRs as drafts. |
+| `prepPr.watch` | `false` | After publishing, stay for CI and feedback. |
 | `mergePr.method` | `"squash"` | `"squash"`, `"merge"` or `"rebase"`. |
-| `mergePr.versionPerPr` | `true` | One version per PR. `prepare-pr` reads it too. |
+| `mergePr.versionPerPr` | `true` | One version per PR. `prep-pr` reads it too. |
 | `mergePr.confirmVersion` | `true` | Confirm the actual number before using it. |
 | `mergePr.tag` | `"ask"` | `"ask"`, `"always"` or `"never"`. |
 | `mergePr.release` | `"ask"` | `"ask"`, `"always"` or `"never"`. |
@@ -421,7 +421,7 @@ Commands are lists of arguments and run without a shell. A plain string is also 
 
 ### When the skills ask about settings
 
-- **`prepare-pr` and `document-pr`** use defaults silently. They ask only when something is unclear, plus once each for a [missing version or changelog](#missing-version-or-changelog).
+- **`prep-pr` and `document-pr`** use defaults silently. They ask only when something is unclear, plus once each for a [missing version or changelog](#missing-version-or-changelog).
 - **`merge-pr`** looks at every `mergePr` setting in the repository file. For each one missing there, it asks, **even if your home file has a value**. It shows the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*.
   - A saved `"ask"` asks on every run. Any other saved value ends the question.
   - `"targetRace"` is asked only when it matters for the target branch.
@@ -468,7 +468,7 @@ These are normal chat messages while working. They are not written to files, PRs
 | --- | --- | --- |
 | `git` | everything | Stop. |
 | `python3`, standard library only | the [helper program](#packaging) | Stop. |
-| `gh`, logged in with access to the repository | GitHub, wherever the harness has no tool for it | `prepare-pr` and `merge-pr` stop. `document-pr` works on local files and says that it cannot update the PR. |
+| `gh`, logged in with access to the repository | GitHub, wherever the harness has no tool for it | `prep-pr` and `merge-pr` stop. `document-pr` works on local files and says that it cannot update the PR. |
 | gstack's review skill | `reviews.gstackReview`, and its security specialist for `reviews.security` | Say so and continue without it. |
 | Matt Pocock's `code-review` skill | `reviews.standards`, `reviews.spec` | As above. |
 | Claude Code, installed and logged in | `/code-review` and `/security-review` from **every** harness, and the adversarial review from Codex and Antigravity | As above. |
@@ -488,7 +488,7 @@ Each run, except with [`--help`](#what---help-does), starts with a quick check o
 2. **Skills on disk.** If one is not loaded, look in the folders and plugins below. "Installed but not loaded" needs only a new session, and the message says so.
 3. **Command-line tools.** Distinguish these states: not installed, installed but not logged in, ready. Use `gh auth status`, `claude auth status` (exit code 0 means logged in), `codex login status`, `coderabbit auth status --agent` and `greptile whoami --json`. If CodeRabbit or Greptile cannot tell, for example without a network, say that the login is not confirmed. Greptile must be version 4.1 or newer.
 4. **Report** missing reviewers in one message and continue. `reviews.onMissing` can change that to `"ask"` or `"stop"`.
-5. **If no code review can run at all,** say so now. `prepare-pr` asks before publishing, see [No review at all](#no-review-at-all).
+5. **If no code review can run at all,** say so now. `prep-pr` asks before publishing, see [No review at all](#no-review-at-all).
 
 | Harness | Skill folders |
 | --- | --- |
@@ -549,7 +549,7 @@ Only these sources are used. The wizard shows the version or commit it installs.
 
 ## Is the work still needed?
 
-Before the first change, and again when an interrupted run continues, `prepare-pr` and `merge-pr` check whether the work still makes sense on the current target branch. `document-pr` only checks whether its PR is already merged or closed.
+Before the first change, and again when an interrupted run continues, `prep-pr` and `merge-pr` check whether the work still makes sense on the current target branch. `document-pr` only checks whether its PR is already merged or closed.
 
 Look for:
 
@@ -736,7 +736,7 @@ This is inside Git's own folder, so it is never committed, and each worktree has
       "uncommittedChanges": false,
       "startedAt": "2026-12-22T10:14:03Z",
       "finishedAt": "2026-12-22T10:15:41Z",
-      "observedBy": "prepare-pr"
+      "observedBy": "prep-pr"
     }
   ]
 }
@@ -744,7 +744,7 @@ This is inside Git's own folder, so it is never committed, and each worktree has
 
 - The result and the inputs are stored separately. First decide whether the inputs match, then read the result. A failed result with the same inputs means: known to fail, not unknown.
 - Inputs are measured before and after the command. If they changed while it ran, the result is stored as not reusable, except for files listed in `writes`.
-- `observedBy` is `"prepare-pr"`, `"document-pr"`, `"merge-pr"`, `"agent"` or `"ci"`.
+- `observedBy` is `"prep-pr"`, `"document-pr"`, `"merge-pr"`, `"agent"` or `"ci"`.
 - **No secrets.** Store no command output, no values of environment variables, and no arguments that look like secrets. For variables with harmless values, such as `GOOS`, a hash is stored. For all others, only whether they are set. A check that depends on such a variable is not reused across sessions.
 - Write to a temporary file and rename it, so that two agents cannot leave half a file. If both write at once and one record is lost, a check simply runs again.
 - Records older than 14 days are removed. A missing, damaged or unknown file is treated as empty.
@@ -895,7 +895,7 @@ Keep usable peer results for the same candidate. Retry a temporary failure once 
 
 ### No review at all
 
-If not a single code review has succeeded, no matter whether the reviewers were missing, failed, timed out or were turned off in the settings, `prepare-pr` stops before publishing and asks:
+If not a single code review has succeeded, no matter whether the reviewers were missing, failed, timed out or were turned off in the settings, `prep-pr` stops before publishing and asks:
 
 - **Let the agent do a focused review** of the complete diff itself, as in [quick mode](#quick-mode) (recommended if the others cannot be repaired quickly).
 - **Repair and try again,** with the command for it, such as `--install` or a login.
@@ -913,7 +913,7 @@ It never continues silently without a review. gstack's core review, Standards, S
 GitHub Copilot can review a PR and leave comments. Two things are separate:
 
 - **Requesting** a review is optional and off by default (`--copilot`, `reviews.copilot.request`).
-- **Handling** Copilot reviews that are already there is not optional. `prepare-pr` and `merge-pr` always look for them, no matter who requested them or whether a repository rule did, also for drafts, updates, repeated runs and with `--quick`.
+- **Handling** Copilot reviews that are already there is not optional. `prep-pr` and `merge-pr` always look for them, no matter who requested them or whether a repository rule did, also for drafts, updates, repeated runs and with `--quick`.
 
 ### Finding them
 
@@ -952,7 +952,7 @@ For each unresolved Copilot thread, and each point in the summary:
 
 Rules:
 
-- Running `prepare-pr` or `merge-pr` authorizes replying to and resolving **Copilot's** threads on this PR, and nothing else. Threads of people, and Copilot threads in which a person has taken part, stay open. Replies there are drafted and posted only after you agree.
+- Running `prep-pr` or `merge-pr` authorizes replying to and resolving **Copilot's** threads on this PR, and nothing else. Threads of people, and Copilot threads in which a person has taken part, stay open. Replies there are drafted and posted only after you agree.
 - Never mark something as fixed that was not fixed and tested.
 - Before replying, check whether your account already answered this point. A repeated run does not post twice.
 - If replying is not possible, do not resolve. If resolving is not possible, the reply stands and the report names the thread.
@@ -981,7 +981,7 @@ Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible 
 | Request Copilot, turn off auto-merge, use a merge queue | No tool for it: ask before using the command line | `gh pr edit`, `gh api graphql` |
 
 - **Waiting in T3 Code is driven by events.** No loops, `sleep`, repeated reading or scheduled wake-ups. Handle existing comments before watching, because only new events wake the thread. After waking up, read the current state again. A wake-up is not a decision to merge.
-- `prepare-pr --watch` watches until the checks finish (`until: "checks"`), `merge-pr` until the merge (`until: "merged"`).
+- `prep-pr --watch` watches until the checks finish (`until: "checks"`), `merge-pr` until the merge (`until: "merged"`).
 - **Call `unwatch_pull_request`** before asking a question that blocks the work, and when handing back to you, stopping, or finishing. After your answer, watch again if there is still something to wait for.
 - If the skill runs as a subagent, it does not watch. It reports the PR's link, latest commit and state of checks to its parent.
 - Never settle, archive or start threads.
@@ -992,7 +992,7 @@ Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible 
 
 ### What it may change
 
-| | Called directly | Called by `prepare-pr` or `merge-pr` |
+| | Called directly | Called by `prep-pr` or `merge-pr` |
 | --- | --- | --- |
 | Documentation files | Edits them, leaves them uncommitted | Edits them in the working tree, or only reports in the audit |
 | Release notes file | Creates and updates it, uncommitted | As above |
@@ -1104,7 +1104,7 @@ Security problems that are not public yet are not described in detail in a publi
 
 **Keeping text written by people:** generated text stands between two invisible lines, `<!-- pr-workflow:begin -->` and `<!-- pr-workflow:end -->`. An update replaces only what is between them. If someone changed something inside, keep it if it is still true, and ask if it contradicts the new state. Never remove text outside, checked boxes, or the title someone changed, without asking. In a PR without these lines, add the generated part below the existing text.
 
-## prepare-pr, step by step
+## prep-pr, step by step
 
 ### 1. Look at the situation
 
@@ -1128,7 +1128,7 @@ Read settings, run the [dependency check](#how-the-check-works), fetch, and find
 
 ### 2. Rebase onto the target
 
-This comes before any check or review, so that they run on what will actually be merged. `--no-rebase` or `preparePr.rebase: false` skips it.
+This comes before any check or review, so that they run on what will actually be merged. `--no-rebase` or `prepPr.rebase: false` skips it.
 
 Resolve clear conflicts and compare the change before and after (`git range-diff`). If either side's intention could be lost, ask.
 
@@ -1173,11 +1173,11 @@ Without `--watch`, stop here and do not wait for CI. With `--watch`, continue un
 - Handle Copilot comments as described. Fix verified comments from people too, but only draft the replies.
 - Stop at `project.ciTimeoutMinutes`, or when a decision is needed.
 
-`prepare-pr` never merges, with or without `--watch`.
+`prep-pr` never merges, with or without `--watch`.
 
 ## Quick mode
 
-`/prepare-pr --quick` is for emergencies: the PR should exist as soon as possible, and thorough work can follow. It never changes who can see the repository or the PR. A later normal `/prepare-pr` on the same PR does the rest.
+`/prep-pr --quick` is for emergencies: the PR should exist as soon as possible, and thorough work can follow. It never changes who can see the repository or the PR. A later normal `/prep-pr` on the same PR does the rest.
 
 | Step | In quick mode |
 | --- | --- |
@@ -1198,7 +1198,7 @@ If a check fails or a required one cannot run, say so and ask whether to publish
 
 ### 1. Find the PR and read its state
 
-Do the same as in [step 1 of prepare-pr](#1-look-at-the-situation) for the PR. Also read its latest commit, checks, required checks, approvals, discussions, draft status, the target's protection rules, and whether a merge queue is required.
+Do the same as in [step 1 of prep-pr](#1-look-at-the-situation) for the PR. Also read its latest commit, checks, required checks, approvals, discussions, draft status, the target's protection rules, and whether a merge queue is required.
 
 | Situation | Action |
 | --- | --- |
@@ -1209,9 +1209,9 @@ Do the same as in [step 1 of prepare-pr](#1-look-at-the-situation) for the PR. A
 | No notes file | Let `document-pr` write the notes from the diff, and show them. |
 | No sign of a review | Warn, see below. |
 
-**`merge-pr` does not review the PR as a whole.** That is the job of `prepare-pr`. It reviews only substantial changes that it makes itself, in step 4.
+**`merge-pr` does not review the PR as a whole.** That is the job of `prep-pr`. It reviews only substantial changes that it makes itself, in step 4.
 
-It looks for signs of an earlier review: approvals or reviews on GitHub, a heading in the PR description that names a review, and the invisible line `pr-workflow:reviewed`. The heading "Checks and reviews" alone does not count, because `prepare-pr` always writes it. If there are none, it warns clearly, together with its questions and again in the final report. The warning does not block the merge:
+It looks for signs of an earlier review: approvals or reviews on GitHub, a heading in the PR description that names a review, and the invisible line `pr-workflow:reviewed`. The heading "Checks and reviews" alone does not count, because `prep-pr` always writes it. If there are none, it warns clearly, together with its questions and again in the final report. The warning does not block the merge:
 
 > ⚠️ No review has run on PR #123.
 
@@ -1246,7 +1246,7 @@ Clear up contradictions here. If you want a release but no tag, use an existing 
 
 ### 4. Review its own changes
 
-Did `merge-pr` change code in a way that matters, such as a conflict resolved by hand or a fix for CI or a comment? Review **only these changes** with one fresh reviewer, the adversarial review for a [risk](#the-adversarial-review), and security if `--security` was given. Reuse the [scheduler](#scheduling-read-only-reviews) and fix verification for this limited set. Saved execution settings apply. Do not start the full `prepare-pr` review or expand its specialist selection here.
+Did `merge-pr` change code in a way that matters, such as a conflict resolved by hand or a fix for CI or a comment? Review **only these changes** with one fresh reviewer, the adversarial review for a [risk](#the-adversarial-review), and security if `--security` was given. Reuse the [scheduler](#scheduling-read-only-reviews) and fix verification for this limited set. Saved execution settings apply. Do not start the full `prep-pr` review or expand its specialist selection here.
 
 A rebase without conflicts, formatting, documentation and the release commit need no review.
 
@@ -1374,7 +1374,7 @@ Never decide this silently. If the tag is held back after the merge because the 
 
 ### Choosing the next version
 
-`document-pr` suggests the step from the whole change, `prepare-pr` stores it in the notes file, and `merge-pr` calculates the number from the latest target branch and confirms it.
+`document-pr` suggests the step from the whole change, `prep-pr` stores it in the notes file, and `merge-pr` calculates the number from the latest target branch and confirms it.
 
 | Type of change | `v1.2.3` or `1.2.3` | `1.2.3.4` | `v0.2.3` |
 | --- | --- | --- | --- |
@@ -1384,7 +1384,7 @@ Never decide this silently. If the tag is held back after the merge because the 
 | Documentation, tests, internal work | `patch`: `v1.2.4` | `micro`: `1.2.3.5` | `patch`: `v0.2.4` |
 
 - The highest applicable row counts.
-- `preparePr.bump: "smallest"` always takes the smallest step of the format instead: `patch`, or `micro` with four numbers.
+- `prepPr.bump: "smallest"` always takes the smallest step of the format instead: `patch`, or `micro` with four numbers.
 - `--bump` and `--version` override both. `--version` accepts any number that fits the format, is free and is higher than the target branch's own.
 - **Older release lines:** the number is otherwise counted from the highest one of the whole repository. A fix on a branch such as `release-1.x` therefore needs an exact number, for example `--version v1.9.4`. If it is lower than the highest one, ask, and do not mark its GitHub release as the latest.
 - The tag can be named differently from the number in the version file: `v1.2.4` for `1.2.4` in `package.json`. It follows the existing tags.
@@ -1472,7 +1472,7 @@ Running the same command again is always the way to continue.
 
 ```text
 skills/
-  prepare-pr/
+  prep-pr/
     SKILL.md        steps and decisions
     usage.txt       what --help prints, generated
     references/     details, read when needed
@@ -1494,14 +1494,14 @@ schema/
 tests/
 ```
 
-- **Each skill folder is complete.** `prepare-pr` and `merge-pr` contain a copy of the documentation instructions, so they work without `document-pr` being installed. Shared files are copied from `shared/` by a script, and a test fails if the copies differ.
+- **Each skill folder is complete.** `prep-pr` and `merge-pr` contain a copy of the documentation instructions, so they work without `document-pr` being installed. Shared files are copied from `shared/` by a script, and a test fails if the copies differ.
 - **`SKILL.md` stays short:** first the rule for [`--help`](#what---help-does), then the steps, decisions and safety rules. Details such as calling reviewers, Copilot, versions and settings are in `references/` and are read when that step comes.
 - **The helper program does what must be exact:** reading, merging and explaining settings, checking them against the schema, finding and identifying skills, measuring inputs and keeping the record of results, calculating versions, reading the notes file, inserting the changelog entry, and listing Go modules and tags. It uses only the Python 3 standard library, prints JSON, and never writes to GitHub.
 - **The agent does what needs judgment:** whether work is outdated, conflicts, notes, checking findings, fixes, questions, and all writes to GitHub.
 - `--install` copies the skills to `.claude/skills` for Claude Code and `.agents/skills` for Codex and Antigravity, or to your personal folders.
 - The descriptions in `SKILL.md` make sure that the skills start only on request. "Prepare a PR" must not start `merge-pr`.
 
-**Order of building:** flags with `--help`, settings, schema and `--config` first. Then finding dependencies and `--doctor`. Then checks and the record of results, `document-pr`, `prepare-pr`, `merge-pr`, and `--install` last. Each part gets its acceptance scenarios before the next one starts.
+**Order of building:** flags with `--help`, settings, schema and `--config` first. Then finding dependencies and `--doctor`. Then checks and the record of results, `document-pr`, `prep-pr`, `merge-pr`, and `--install` last. Each part gets its acceptance scenarios before the next one starts.
 
 ## Acceptance scenarios
 
@@ -1529,7 +1529,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | Situation | Expected result |
 | --- | --- |
 | Matt Pocock's skill is not installed. | A message at the start. The run continues, and the PR says that the Standards and Spec reviews did not run. |
-| No code review succeeds: missing, failed, timed out, or all turned off in the settings. | `prepare-pr` stops before publishing and asks. The agent's own focused review is offered. Nothing is published silently without a review. |
+| No code review succeeds: missing, failed, timed out, or all turned off in the settings. | `prep-pr` stops before publishing and asks. The agent's own focused review is offered. Nothing is published silently without a review. |
 | Codex with gstack: folder `gstack-review`, skill name `review`. | It is found and used. |
 | Antigravity with Matt Pocock's skill as `code-review`. | It is recognized as his skill by its content, and not taken for Claude Code's review. |
 | A repository contains its own skill named `review`. | It is not used as a reviewer. |
@@ -1562,13 +1562,13 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | An environment variable contains a token. | The record contains neither the value nor its hash. |
 | A code generator changes a file outside `writes`. | It is reported and not committed without asking. |
 | A test already fails on the target branch. | It is named as an existing failure and not fixed silently. |
-| The repository sets the coverage minimum to 80%, and the change reaches 70%. | `prepare-pr` shows the gaps and offers to write more tests. With `--coverage-min 65` it continues without asking. |
+| The repository sets the coverage minimum to 80%, and the change reaches 70%. | `prep-pr` shows the gaps and offers to write more tests. With `--coverage-min 65` it continues without asking. |
 
 ### Reviews
 
 | Situation | Expected result |
 | --- | --- |
-| `prepare-pr` runs in Codex or Antigravity, and Claude Code is installed and logged in. | The official `/code-review medium --fix` runs through `claude`, with Claude Code's own login. |
+| `prep-pr` runs in Codex or Antigravity, and Claude Code is installed and logged in. | The official `/code-review medium --fix` runs through `claude`, with Claude Code's own login. |
 | The calling harness has its own `ANTHROPIC_BASE_URL` or token. | It is not passed on. |
 | `--security` in Codex. | gstack's security specialist and Claude Code's `/security-review` both run. |
 | Claude Code is not logged in and answers with an error. | Reported as not run. Not counted as "no findings". |
@@ -1629,7 +1629,7 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 | Neither Antigravity nor Codex can write. | The current model writes, and the report says so. |
 | The skill runs in Codex with Astra 6.3. | It writes itself and starts no other model. |
 | The repository has `.agents/hooks.json` or `.gemini/config.json` (even if ignored by Git or in a nested repository). | Antigravity is not started. The next model writes. |
-| `document-pr` is not installed separately. | `prepare-pr` and `merge-pr` work as described. |
+| `document-pr` is not installed separately. | `prep-pr` and `merge-pr` work as described. |
 | Someone wrote their own text in the description and checked boxes. | All of it is kept after an update. |
 | A PR solves half of an issue. | "Related to #45", not "Closes #45". |
 | The notes file has a hidden version step. | It is not visible in rendered text and does not end up in the changelog. |
@@ -1684,6 +1684,6 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 These can still change without affecting the rest:
 
 - **The name `document-pr`** is a proposal.
-- **`project.prepareCommand`** belongs to `merge-pr`, but sounds like `prepare-pr`. `project.releasePrepareCommand` would be clearer.
+- **`project.prepareCommand`** belongs to `merge-pr`, but sounds like `prep-pr`. `project.releasePrepareCommand` would be clearer.
 - **Numbers without experience behind them:** the timeouts of single reviewers, 14 days for stored results, 15 minutes for Copilot.
 - **To try out while building:** `enqueuePullRequest` with an expected commit, the REST request for Copilot, the exact list of allowed tools for `/code-review --fix` when started from another harness, how `/security-review` handles a target other than the default branch, and whether Copilot accepts requests for drafts.

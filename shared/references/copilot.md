@@ -1,6 +1,6 @@
 # GitHub Copilot reviews
 
-- **Requesting** a review is optional and off by default. `prepare-pr` requests one if `reviews.copilot.request` is on. `merge-pr` requests one only with `--copilot`, not because of the saved setting.
+- **Requesting** a review is optional and off by default. `prep-pr` requests one if `reviews.copilot.request` is on. `merge-pr` requests one only with `--copilot`, not because of the saved setting.
 - **Handling** reviews that are already there is not optional. Always look, no matter who requested them, also for drafts, updates, repeated runs and with `--quick`.
 
 `prw github pr --pr <number>` shows them in `copilot`. It uses GitHub's own mark, not the author's name. `currentCommit` is `finished`, `pending` or `none`. Read the `summary` of each review too, because it can contain points without a thread. If `incomplete` or `commentsComplete` says that something is missing, read the rest with `gh api graphql`.
@@ -50,7 +50,7 @@ gh api graphql -f thread=<id> -f query='mutation($thread:ID!){resolveReviewThrea
 
 Rules:
 
-- Calling `prepare-pr` or `merge-pr` authorizes replying to and resolving **Copilot's** threads on this PR, and nothing else. Threads of people, and Copilot threads with entries in `peopleTookPart`, stay open. Draft replies there, and post them only after the user agrees.
+- Calling `prep-pr` or `merge-pr` authorizes replying to and resolving **Copilot's** threads on this PR, and nothing else. Threads of people, and Copilot threads with entries in `peopleTookPart`, stay open. Draft replies there, and post them only after the user agrees.
 - Never mark something as fixed that was not fixed and tested.
 - `answeredByYou` is true: your account already answered. Do not post twice. If the answer covers the point, only resolve the thread.
 - If replying is not possible, do not resolve. If resolving is not possible, the reply stands and the report names the thread.

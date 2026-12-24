@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Settings of prepare-pr, document-pr and merge-pr (.pr-workflow.json)",
+  "title": "Settings of prep-pr, document-pr and merge-pr (.pr-workflow.json)",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -145,7 +145,7 @@
         "coderabbit": {
           "type": "object",
           "additionalProperties": false,
-          "description": "A review by CodeRabbit's command line tool. Only used by prepare-pr.",
+          "description": "A review by CodeRabbit's command line tool. Only used by prep-pr.",
           "properties": {
             "enabled": {"type": "boolean", "default": false},
             "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30}
@@ -154,7 +154,7 @@
         "greptile": {
           "type": "object",
           "additionalProperties": false,
-          "description": "A review by Greptile's command line tool, which can cost credits. Only used by prepare-pr.",
+          "description": "A review by Greptile's command line tool, which can cost credits. Only used by prep-pr.",
           "properties": {
             "enabled": {"type": "boolean", "default": false},
             "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30},
@@ -171,7 +171,7 @@
         }
       }
     },
-    "preparePr": {
+    "prepPr": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -186,7 +186,7 @@
       "additionalProperties": false,
       "properties": {
         "method": {"enum": ["squash", "merge", "rebase"], "default": "squash"},
-        "versionPerPr": {"type": "boolean", "default": true, "description": "One version per PR. prepare-pr reads it too."},
+        "versionPerPr": {"type": "boolean", "default": true, "description": "One version per PR. prep-pr reads it too."},
         "confirmVersion": {"type": "boolean", "default": true, "description": "Confirm the actual number before using it."},
         "tag": {"enum": ["ask", "always", "never"], "default": "ask"},
         "release": {"enum": ["ask", "always", "never"], "default": "ask"},

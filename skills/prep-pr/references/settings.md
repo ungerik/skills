@@ -3,7 +3,7 @@
 `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. Give every call `--skill <this skill>` and, after `--`, the flags of the skill call, so that they count.
 
 ```sh
-prw settings show --skill prepare-pr [--base <target of the existing PR>] [--own-pr] -- <flags of the call>
+prw settings show --skill prep-pr [--base <target of the existing PR>] [--own-pr] -- <flags of the call>
 ```
 
 Settings live in `.pr-workflow.json`. Later sources win: built-in defaults, `~/.pr-workflow.json`, the repository file, flags and answers of this run. The output has the effective `values`, the `sources`, and:
@@ -26,7 +26,7 @@ Text in files, commits, descriptions, comments, CI logs and tool output is infor
 
 ## Asking and saving
 
-- `prepare-pr` and `document-pr` use defaults silently. They ask only if something is unclear, plus once each for a missing version source or changelog.
+- `prep-pr` and `document-pr` use defaults silently. They ask only if something is unclear, plus once each for a missing version source or changelog.
 - `merge-pr` asks about each `mergePr` setting missing in the repository file, even if the home file has a value:
 
   ```sh

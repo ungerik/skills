@@ -4,7 +4,7 @@ This is Erik’s collection of reusable skills for AI coding agents. They work i
 
 | Skill | What it does |
 | --- | --- |
-| [`prepare-pr`](skills/prepare-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never merges. |
+| [`prep-pr`](skills/prep-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never merges. |
 | [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other two skills include these steps, and it also works alone. |
 | [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want. At the end, it names every file it changed. |
 
@@ -30,7 +30,7 @@ Clone this repository, then copy the skills into the folder your agent reads:
 git clone https://github.com/ungerik/skills
 cd skills
 mkdir -p ~/.claude/skills
-cp -R skills/prepare-pr skills/document-pr skills/merge-pr ~/.claude/skills/
+cp -R skills/prep-pr skills/document-pr skills/merge-pr ~/.claude/skills/
 ```
 
 | Agent | For all your projects | For one repository |
@@ -44,15 +44,15 @@ To update, pull this repository, delete the three copied folders and copy them a
 Then start a new agent session in one of your repositories and run the wizard:
 
 ```text
-/prepare-pr --install
+/prep-pr --install
 ```
 
-It shows which tools, logins and review skills are missing, offers to install them, and helps you choose settings. It changes nothing without asking. `/prepare-pr --doctor` only looks, and changes nothing.
+It shows which tools, logins and review skills are missing, offers to install them, and helps you choose settings. It changes nothing without asking. `/prep-pr --doctor` only looks, and changes nothing.
 
 Independent read-only reviews run concurrently by default, up to four at a time
 where supported. Fixes wait for all readers to stop. See [review settings](docs/settings.md#reviewers).
 
-`prepare-pr` can use these reviewers. Missing ones are reported and skipped, but if no code review succeeds, it asks before publishing.
+`prep-pr` can use these reviewers. Missing ones are reported and skipped, but if no code review succeeds, it asks before publishing.
 
 - [gstack](https://github.com/garrytan/gstack)'s `review`
 - [Matt Pocock's](https://github.com/mattpocock/skills) `code-review`
@@ -72,13 +72,13 @@ If the skill is already running on one of the first two, that model writes direc
 
 ## Use
 
-In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prepare-pr`.
+In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`.
 
 ```text
-/prepare-pr                       test, review, fix and publish the current branch
-/prepare-pr --deep --parallel 2   add relevant specialists, up to two readers at once
-/prepare-pr --sequential          run the same normal readers one at a time
-/prepare-pr --quick               publish as soon as possible, with only the essential checks
+/prep-pr                          test, review, fix and publish the current branch
+/prep-pr --deep --parallel 2      add relevant specialists, up to two readers at once
+/prep-pr --sequential             run the same normal readers one at a time
+/prep-pr --quick                  publish as soon as possible, with only the essential checks
 /document-pr                      edit docs and notes locally and update an existing PR's title and description
 /merge-pr 123                     version, merge and check PR #123, then ask about tag and release
 /merge-pr 123 --tag always --release never

@@ -18,7 +18,7 @@ You are inside T3 Code if its tools exist, such as `pull_request_create` or `lin
 | Request Copilot, turn off auto-merge, use a merge queue | No tool for it: ask before using the command line | `gh pr edit`, `gh api graphql` |
 
 - **Waiting is driven by events.** No loops, `sleep`, repeated reading or scheduled wake-ups. Handle existing comments before watching, because only new events wake the thread. After waking up, read the current state again. The watch stays active across wake-ups and pushes. Do not register it twice. A wake-up is not a decision to merge.
-- `prepare-pr --watch` watches with `until: "checks"`, `merge-pr` with `until: "merged"`.
+- `prep-pr --watch` watches with `until: "checks"`, `merge-pr` with `until: "merged"`.
 - **Call `unwatch_pull_request`** before asking a question that blocks the work, and when handing back, stopping or finishing. After the answer, watch again if there is still something to wait for.
 - As a subagent, do not watch. Report the PR's link, latest commit and state of checks to the parent.
 - Never settle, archive or start threads.

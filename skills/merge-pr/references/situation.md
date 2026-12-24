@@ -11,7 +11,7 @@ prw situation --skill <skill> --base <target> [--pr <number>] -- <flags of the c
 
 If `incomplete` in the PR output is not empty, read the missing part yourself before relying on it. If `git fetch` cannot update tags because a local tag differs, show the difference and do not force it.
 
-Uncommitted files that belong to this work are committed by `prepare-pr`. Ask about files that look unrelated and about everything in `possibleSecrets`. Never commit, stash or discard those silently. Name file and line, never the secret itself.
+Uncommitted files that belong to this work are committed by `prep-pr`. Ask about files that look unrelated and about everything in `possibleSecrets`. Never commit, stash or discard those silently. Name file and line, never the secret itself.
 
 An entry with `commit` was added by a commit of this branch and removed by a later one. **A push publishes every commit, so deleting the secret in a new commit does not help.** Before the first push, rewrite the branch without it after the user agrees, and check `possibleSecrets` again. If the commit is already on GitHub, say that the secret counts as published and has to be replaced where it was issued. A new commit or a rewritten branch does not change that.
 

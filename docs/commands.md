@@ -1,11 +1,11 @@
 # Pull request commands
 
 Enter these commands in your coding agent. Claude Code and Antigravity use
-`/`. In Codex, replace the leading slash with `$`, as in `$prepare-pr --help`.
+`/`. In Codex, replace the leading slash with `$`, as in `$prep-pr --help`.
 
 | Command | Which change it uses | What a normal run can change |
 | --- | --- | --- |
-| [`/prepare-pr`](../skills/prepare-pr/usage.txt) | Current branch. Takes no PR number. | Rebase, rename, fix, commit and push the branch. Open or update a GitHub PR. Leave merging and version assignment for later. |
+| [`/prep-pr`](../skills/prep-pr/usage.txt) | Current branch. Takes no PR number. | Rebase, rename, fix, commit and push the branch. Open or update a GitHub PR. Leave merging and version assignment for later. |
 | [`/document-pr`](../skills/document-pr/usage.txt) | Given PR, otherwise the branch's PR if one exists. | Leave local documentation and notes uncommitted. Update an existing PR's title and description on GitHub to match the pushed changes. |
 | [`/merge-pr`](../skills/merge-pr/usage.txt) | Given PR, otherwise the only open PR of the current branch. | Update and push the branch, prepare the release commit, wait for checks, merge and verify the result. Optionally tag, publish a release and delete the remote branch. |
 
@@ -33,12 +33,12 @@ no value. Giving both forms of a switch, such as `--fix --no-fix`, is an error.
 Try these calls independently. Each ends before publication.
 
 ```text
-/prepare-pr --config --set project.coverageMinimum=80
+/prep-pr --config --set project.coverageMinimum=80
 /document-pr --level=essential --dry-run
 /merge-pr 123 --dry-run --method squash
 ```
 
-## prepare-pr
+## prep-pr
 
 | Flag | Built-in default | Effect |
 | --- | --- | --- |
@@ -57,10 +57,10 @@ Quick mode skips the full documentation audit, coverage and additional
 reviewers unless requested for this call. Copilot handling still applies.
 Scheduling flags alone add no reviewers. Quick mode ignores saved depth and rejects
 explicit deep or all reviews. To request just one extra checklist, use
-`/prepare-pr --quick --set 'reviews.gstackReview.specialists=["performance"]'`.
+`/prep-pr --quick --set 'reviews.gstackReview.specialists=["performance"]'`.
 Named review flags take precedence over `--set` in
 either order. See [review settings](settings.md#reviewers).
-Run ordinary `/prepare-pr` on the same branch to complete the remaining work.
+Run ordinary `/prep-pr` on the same branch to complete the remaining work.
 
 ## document-pr
 
@@ -74,7 +74,7 @@ All three skills use the first available model in
 these texts (sending the change to its AI provider) and fall back to the
 current model.
 
-## prepare-pr and merge-pr
+## prep-pr and merge-pr
 
 These flags work on both skills. Preparation reviews the branch. Merging
 reviews only substantial code changes made during the merge run, such as
