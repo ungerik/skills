@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1156" viewBox="0 0 980 1156"
+     role="img" aria-labelledby="title description">
+  <title id="title">Copilot  /  Requests, fixes and replies</title>
+  <desc id="description">Both prep-pr and merge-pr handle existing reviews. Requesting a new review is optional and off by default. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
+    .heading { font-size: 26px; font-weight: bold; fill: #344f72 }
+    .action { font-size: 20px; font-weight: bold; fill: #182b44 }
+    .condition { font-size: 18px; font-weight: bold }
+    .loop { font-size: 16px; font-weight: bold; fill: #344f72; text-anchor: middle }
+    .down, .back, .branch { fill: none; stroke-width: 2; stroke: #344f72; marker-end: url(#arrow) }
+    .branch { stroke: #73869d; stroke-dasharray: 5 4; marker-end: url(#side) }
+    rect.node { fill: white; stroke: #cbd8e7 }
+    rect.end { fill: #edf3fb; stroke: #cbd8e7 }
+    .action.final { fill: #344f72 }
+    .route rect { fill: #eef4fd; stroke: #c6d9f1 }
+    .route .condition { fill: #315782 }
+    .retry rect { fill: #e7f7f3; stroke: #b2dfd4 }
+    .retry .condition { fill: #086b5b }
+    .ask rect { fill: #fff6e5; stroke: #ebcd95 }
+    .ask .condition { fill: #915211 }
+    .stop rect { fill: #fff0f1; stroke: #efbdc4 }
+    .stop .condition { fill: #a72e42 }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#344f72"/>
+    </marker>
+    <marker id="side" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#73869d"/>
+    </marker>
+  </defs>
+  <rect width="980" height="1156" rx="16" fill="#f7f9fc"/>
+  <text x="24" y="38" class="heading">Copilot  /  Requests, fixes and replies</text>
+  <text x="24" y="68">Both prep-pr and merge-pr handle existing reviews. Requesting a new review is optional and off by default.</text>
+  <path d="M24 86H956" stroke="#d4dfea"/>
+
+  <path class="back" d="M78 962H67q-10 0 -10 -10V392q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(49 672) rotate(-90)">More feedback</text>
+  <path class="back" d="M78 266H67q-10 0 -10 -10V160q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(49 208) rotate(-90)">Waiting</text>
+
+  <g transform="translate(0 104)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Read reviews on the latest commit</text>
+      <text x="94" y="53">Inspect Copilot’s status. Request a review only</text>
+      <text x="94" y="75">if enabled and none exists for this commit.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Which runs can request a review?</text>
+      <text x="578" y="53">prep-pr uses its setting or --copilot.</text>
+      <text x="578" y="75">merge-pr needs an explicit --copilot.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 220)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Confirm a request and wait if enabled</text>
+      <text x="94" y="53">Read back the request. Wait for pending work,</text>
+      <text x="94" y="75">even in quick mode. Never request twice.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Timeout, missing access or no quota?</text>
+      <text x="578" y="53">Report the reason and continue. Default wait</text>
+      <text x="578" y="75">is 15 minutes. A fix triggers no new request.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 336)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Read summaries and open threads</text>
+      <text x="94" y="53">Fetch missing pages. Check each point against</text>
+      <text x="94" y="75">the current code, even when requests are off.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">A person joined the thread?</text>
+      <text x="578" y="53">Leave it open. Draft a reply and ask before</text>
+      <text x="578" y="75">posting. Treat human reviews the same way.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 452)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Decide whether the finding is real</text>
+      <text x="94" y="53">Identify stale, duplicate or incorrect points.</text>
+      <text x="94" y="75">Cite earlier fixes or explain the current behavior.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Unclear or outside scope?</text>
+      <text x="578" y="53">Ask whether to fix or leave open. With fixes</text>
+      <text x="578" y="75">off, list real findings and leave them open.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 568)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Fix confirmed issues in scope</text>
+      <text x="94" y="53">Test, commit and review code changes. Update</text>
+      <text x="94" y="75">the notes and PR text where needed.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Fix already on GitHub?</text>
+      <text x="578" y="53">Reuse the existing commit. Do not fix it a</text>
+      <text x="578" y="75">second time or request another review.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 684)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Push fixes before replying</text>
+      <text x="94" y="53">Read back GitHub’s commit. Reference the fix</text>
+      <text x="94" y="75">and its test only when both are verified.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="stop">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Could not verify the pushed fix?</text>
+      <text x="578" y="53">Stop before claiming it was fixed. Inspect</text>
+      <text x="578" y="75">the remote branch before trying again.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 800)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Reply to Copilot-only threads</text>
+      <text x="94" y="53">Give a short answer with evidence. Combine</text>
+      <text x="94" y="75">summary-only points in one comment.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Already answered or reply failed?</text>
+      <text x="578" y="53">Skip duplicate replies. If no reply could be</text>
+      <text x="578" y="75">posted, leave the discussion unresolved.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 916)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Resolve only after a reply</text>
+      <text x="94" y="53">Resolve answered Copilot-only threads. Repeat</text>
+      <text x="94" y="75">for remaining points, including summary issues.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Could not resolve a thread?</text>
+      <text x="578" y="53">Keep the reply. Name the thread and retry</text>
+      <text x="578" y="75">only resolution when resuming.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1032)">
+    <g>
+      <rect class="end" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action final">Return to the PR</text>
+      <text x="94" y="53">Report outstanding issues. A Copilot review</text>
+      <text x="94" y="75">cannot replace a required human approval.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">More feedback after a push?</text>
+      <text x="578" y="53">Read the latest state during a watch or on</text>
+      <text x="578" y="75">the next run. Do not repeat completed work.</text>
+    </g>
+  </g>
+</svg>

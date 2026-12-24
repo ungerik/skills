@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1388" viewBox="0 0 980 1388"
+     role="img" aria-labelledby="title description">
+  <title id="title">document-pr  /  From the diff to documentation and PR text</title>
+  <desc id="description">Run alone for uncommitted edits. prep-pr and merge-pr carry the same writing instructions in their own folders. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
+    .heading { font-size: 26px; font-weight: bold; fill: #7241ad }
+    .action { font-size: 20px; font-weight: bold; fill: #182b44 }
+    .condition { font-size: 18px; font-weight: bold }
+    .loop { font-size: 16px; font-weight: bold; fill: #7241ad; text-anchor: middle }
+    .down, .back, .branch { fill: none; stroke-width: 2; stroke: #7241ad; marker-end: url(#arrow) }
+    .branch { stroke: #73869d; stroke-dasharray: 5 4; marker-end: url(#side) }
+    rect.node { fill: white; stroke: #d9c6ef }
+    rect.end { fill: #f4eefe; stroke: #d9c6ef }
+    .action.final { fill: #7241ad }
+    .route rect { fill: #eef4fd; stroke: #c6d9f1 }
+    .route .condition { fill: #315782 }
+    .retry rect { fill: #e7f7f3; stroke: #b2dfd4 }
+    .retry .condition { fill: #086b5b }
+    .ask rect { fill: #fff6e5; stroke: #ebcd95 }
+    .ask .condition { fill: #915211 }
+    .stop rect { fill: #fff0f1; stroke: #efbdc4 }
+    .stop .condition { fill: #a72e42 }
+  </style>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#7241ad"/>
+    </marker>
+    <marker id="side" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3L0 6Z" fill="#73869d"/>
+    </marker>
+  </defs>
+  <rect width="980" height="1388" rx="16" fill="#f7f9fc"/>
+  <text x="24" y="38" class="heading">document-pr  /  From the diff to documentation and PR text</text>
+  <text x="24" y="68">Run alone for uncommitted edits. prep-pr and merge-pr carry the same writing instructions in their own folders.</text>
+  <path d="M24 86H956" stroke="#d4dfea"/>
+
+  <path class="back" d="M78 730H67q-10 0 -10 -10V624q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(49 672) rotate(-90)">Next writer</text>
+  <path class="back" d="M78 859H41q-10 0 -10 -10V611q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(23 730) rotate(-90)">Revise the draft</text>
+
+  <g transform="translate(0 104)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Locate the change</text>
+      <text x="94" y="53">Check Git, GitHub access and writers. Find the</text>
+      <text x="94" y="75">given PR or the one for the current branch.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="stop">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">PR closed or merged?</text>
+      <text x="578" y="53">Stop for a closed or merged PR. If no PR</text>
+      <text x="578" y="75">exists yet, work from local changes.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 220)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Read the whole diff</text>
+      <text x="94" y="53">Compare with the merge base. Include relevant</text>
+      <text x="94" y="75">uncommitted and new files on this branch.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Another branch checked out?</text>
+      <text x="578" y="53">Fetch the PR commit. Keep this checkout</text>
+      <text x="578" y="75">intact and return file edits as proposals.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 336)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Inspect existing docs and notes</text>
+      <text x="94" y="53">Read settings and identify this PR’s notes.</text>
+      <text x="94" y="75">Leave inherited notes from other PRs alone.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Missing settings or conflicting notes?</text>
+      <text x="578" y="53">Ask where versions and notes belong. Ask</text>
+      <text x="578" y="75">before reconciling different notes files.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 452)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Choose scope and prepare the brief</text>
+      <text x="94" y="53">Full covers affected guides, examples and APIs.</text>
+      <text x="94" y="75">Both levels cover notes, title and description.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Essential level or audit only?</text>
+      <text x="578" y="53">Essential lists obvious gaps. The separate</text>
+      <text x="578" y="75">review audit only reports and never edits.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 568)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Choose who writes</text>
+      <text x="94" y="53">Use the current model if listed or the list is</text>
+      <text x="94" y="75">empty. Otherwise try configured models in order.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Default writer order</text>
+      <text x="578" y="53">Gemini 4 Neon via Antigravity, then Astra 6.3</text>
+      <text x="578" y="75">via Codex. Fall back to the current model.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 684)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Write one draft at a time</text>
+      <text x="94" y="53">Give prw document the brief, stage and level.</text>
+      <text x="94" y="75">Only the writer edits while it runs.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="retry">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Unavailable, timed out or no answer?</text>
+      <text x="578" y="53">Record the reason. Pass any partial edits</text>
+      <text x="578" y="75">to the next available writer for inspection.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 800)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Inspect the draft and file changes</text>
+      <text x="94" y="53">Check claims against the diff. Undo unrelated</text>
+      <text x="94" y="75">writer edits. Send corrections back to the writer.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="stop">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Writer committed or switched branches?</text>
+      <text x="578" y="53">Stop and show what changed. Do not send</text>
+      <text x="578" y="75">the new state to another writer.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 916)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Record the release notes</text>
+      <text x="94" y="53">Write user-visible changes. Suggest a version</text>
+      <text x="94" y="75">step and store it when the project uses versions.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Where do the notes go?</text>
+      <text x="578" y="53">Use the PR’s notes file when needed. With</text>
+      <text x="578" y="75">neither versions nor changelog, use PR text.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1032)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Protect the author’s text</text>
+      <text x="94" y="53">Read the latest title and description. Respect</text>
+      <text x="94" y="75">the PR template and preserve human edits.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Human edits contradict the change?</text>
+      <text x="578" y="53">Ask before replacing them. Keep checked</text>
+      <text x="578" y="75">boxes and text outside generated sections.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1148)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Update an existing GitHub PR</text>
+      <text x="94" y="53">Use only pushed changes for the live title and</text>
+      <text x="94" y="75">description. Flag any pending local edits.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">No PR or no GitHub access?</text>
+      <text x="578" y="53">Leave a proposal. A standalone run never</text>
+      <text x="578" y="75">opens a PR, commits, pushes or merges.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1264)">
+    <g>
+      <rect class="end" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action final">Report what changed</text>
+      <text x="94" y="53">List edits, PR text, commit, suggested bump,</text>
+      <text x="94" y="75">writer, skipped models, gaps and questions.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Ready to publish the local edits?</text>
+      <text x="578" y="53">Inspect them, then run prep-pr on the PR</text>
+      <text x="578" y="75">branch. It refreshes the published text.</text>
+    </g>
+  </g>
+</svg>

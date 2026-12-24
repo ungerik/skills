@@ -1,0 +1,99 @@
+# How the pull request skills work
+
+Pick the task you want to follow. Each skill runs independently. Publishing stops with an open PR, and merging takes a separate request.
+
+| Start here | Follow the work inside the skill |
+| --- | --- |
+| [prep-pr](#prep-pr) | [Project checks](#project-checks) → [Reviewer selection](#who-reviews-the-change) → [Review and fix loop](#review-and-fix-loop) → [Documentation](#document-pr) → [Copilot feedback](#copilot-feedback) |
+| [document-pr](#document-pr) | Inspect the diff, choose a writer, check the draft and update the PR. No code reviewers run. |
+| [merge-pr](#merge-pr) | [Project checks](#project-checks) → [Copilot feedback](#copilot-feedback) → [Review of fixes](#review-and-fix-loop) → [Release notes and version](release-notes.md) → CI, merge and verification |
+
+Read each flowchart **down the left side**. Follow a dashed arrow when the condition on the right applies. Arrows running back up the left edge show what repeats. Open any diagram to zoom in.
+
+## Before the work starts
+
+Each skill ships with its own instructions, shared references and a Python helper called `prw`. The agent runs the workflow. The helper inspects GitHub, plans work and can make local edits. The agent handles GitHub writes.
+
+- **Choose a mode.** `--help` prints usage immediately. Invalid arguments stop the run. [Configuration, diagnostics, preview and installation](commands.md#modes-and-overrides) each exit before the normal workflow. Only the [installation wizard](../shared/references/installation.md) installs anything.
+- **Check the project.** Read [settings](settings.md#precedence-and-scope) from the target branch. Warn about proposed changes to those settings. Check the [tools and skills needed for this run](../shared/references/dependencies.md). All three need Git. Only documentation can continue locally without GitHub access.
+- **Protect concurrent work.** Snapshot the checkout and remote commit, compare before edits, commits and pushes, then refresh the snapshot. Unexpected changes pause writes. Check [auto-merge and queue status](../shared/references/situation.md#merging-by-itself) before pushing, waiting or handing back. A merge queue entered by this run stays in place.
+- **Recover after interruption.** Repeat the same command. The agent checks what Git and GitHub already recorded before retrying. See [recovery cases](../shared/references/recovery.md) for missing notes, interrupted reviews, refused pushes and partially published releases.
+
+## prep-pr
+
+[![Preparation flow from finding the target through rebase, checks, reviews, documentation and publishing. Copilot fixes and optional CI monitoring can send changes back for another push.](workflows/prep-pr.svg)](workflows/prep-pr.svg)
+
+**What changes the route?** [Quick mode](commands.md#prep-pr) still checks the entire diff once for serious bugs. Only explicitly requested extra reviewers join that pass. A later normal run finishes the remaining work on the same PR. With `--no-fix`, checks use their read-only form and findings wait for a decision. Documentation and publication can still proceed.
+
+**Inside this flow** · [Checks](#project-checks) · [Who reviews](#who-reviews-the-change) · [Fixes and rechecks](#review-and-fix-loop) · [Writing](#document-pr) · [Copilot](#copilot-feedback) · [Full instructions](../skills/prep-pr/SKILL.md)
+
+## document-pr
+
+[![Documentation flow from local or remote diff to a checked draft. Unavailable writers fall through to the next model. A writer that changes branches or commits stops the run. File edits remain uncommitted.](workflows/document-pr.svg)](workflows/document-pr.svg)
+
+### Where the writing rules run
+
+Both other skills include a copy of the [documentation rules](../shared/references/documentation.md). They work even if you have never installed `document-pr`.
+
+| Caller | What the writer does | What the caller does next |
+| --- | --- | --- |
+| `document-pr` | Drafts documentation, notes and PR text. On another checkout, a temporary copy of the PR commit produces a proposed patch. | Leaves file edits uncommitted. Updates an existing PR to describe only pushed work. A numbered changelog entry requires an explicit version and date. |
+| `prep-pr` | The audit reader reports gaps. After fixes, the writer prepares the final docs, notes and PR text. | Stores the requested version step, publishes, then numbers the notes file once GitHub assigns a PR number. |
+| `merge-pr` | Writes missing notes when needed. For substantive PR text changes after the final push, the writer uses a temporary copy of that commit. | Assigns the version, moves notes into the changelog where configured and updates factual fields such as the version and commit. |
+
+The current model writes directly if it appears anywhere in [the configured list](settings.md#documentation-and-preparation) or the list is empty. Otherwise the agent tries each writer in order. **Reviewers and writers can send the change to their providers.** Use `--doctor` to see which are available.
+
+## merge-pr
+
+[![Merge flow from selecting the PR and version to checks, merging and optional release. A moving target or removal from the queue sends work back to the rebase. Failed verification blocks tags and releases.](workflows/merge-pr.svg)](workflows/merge-pr.svg)
+
+### What can send a merge back or stop it?
+
+| Situation | What happens next |
+| --- | --- |
+| [Stacked PR](../shared/references/stacked.md) | Merge the parent separately. Check the new target and replay only the child’s changes. If the boundary is unclear, ask. |
+| No prior review, or changes since review | Warn and report it. Run `prep-pr` first if you want a complete review. Merging reviews only its own substantial fixes. |
+| Version conflict | Check the target, tags, changelog and merged PR titles. Recalculate an automatic number. An unavailable exact number needs a new choice. [Version rules](../shared/references/versions.md) |
+| Target can change immediately before merge | Use the required queue or branch protection where available. Otherwise follow the configured choice or ask whether to proceed and verify. A refused merge stops the run. |
+| Optional checks still running with `--force` | Required checks and approvals still apply. Wait for success or confirmation before tagging or releasing, even if configured to do so automatically. |
+| Merged files differ from the tested files | Withhold tags and release. On a rerun, show the difference and target CI before asking whether to tag. A manual merge missing its release commit may need a follow-up PR. |
+| Project uses a tag script or several Go modules | Check changed scripts before running them in a temporary clone. For [Go modules](../shared/references/go-modules.md), push missing tags together for all released modules, skip tools-only modules and publish one root release. |
+
+**Inside this flow** · [Checks](#project-checks) · [Feedback](#copilot-feedback) · [Patch review](#review-and-fix-loop) · [Release notes](release-notes.md) · [Full instructions](../skills/merge-pr/SKILL.md)
+
+## Project checks
+
+[![Check plan, command approval, result reuse, failure diagnosis and coverage. A fix repeats affected tests. Additional tests or profiles trigger a new coverage measurement.](workflows/checks.svg)](workflows/checks.svg)
+
+[Check rules](../shared/references/checks.md) · [Configure commands and dependencies](settings.md#custom-checks) · [Back to prep-pr](#prep-pr) · [Back to merge-pr](#merge-pr)
+
+## Who reviews the change?
+
+[![The standard queue includes gstack, Matt Pocock’s Standards and Spec readers, a documentation audit and Claude Code. Risk, depth and flags add adversarial, specialist, security and external reviews.](workflows/reviewers.svg)](workflows/reviewers.svg)
+
+### Which tools actually run?
+
+- **Installed skills.** The agent checks the name, contents and origin of gstack’s `review` and Matt Pocock’s `code-review`. It uses only Matt’s Standards and Spec instructions, each in a separate context. The parent starts the workers itself. It never calls `gstack-ship`, `gstack-document-release`, `catch-up` or Matt’s `pr`.
+- **Specialists.** The parent gives each reader a verified gstack checklist for security, data migration, API contracts, design, performance, state machines, testing, maintainability or simplification. The cross-cutting reader runs last when selected. See [selection and exclusions](settings.md#reviewers).
+- **Claude Code.** Its built-in `code-review` and `security-review` run directly inside Claude Code. Other agents use the `prw review` adapter. [Adversarial review](../shared/references/reviews.md#the-adversarial-review) uses a second agent for risks such as concurrency, data loss, public APIs and release logic.
+- **External services.** [CodeRabbit and Greptile](settings.md#coderabbit-and-greptile) use their command-line tools. Both are off by default. Suspicious or oversized files require approval before sending. Partial results can supply findings but cannot count as a completed review. GitHub Copilot has its [own feedback loop](#copilot-feedback).
+
+## Review and fix loop
+
+[![Readers run against pinned commits. The parent refills free slots, waits for all readers to exit, verifies findings and fixes them. Fresh readers check only the changes since the previous review.](workflows/reviews.svg)](workflows/reviews.svg)
+
+**What counts before publishing?** A successful whole-change review by gstack, Standards, Spec, Claude Code, the adversarial reviewer, CodeRabbit or Greptile counts. The focused read in quick mode also counts. Specialists, the audit, security-only reviews, Copilot and patch rechecks cannot establish whole-PR coverage. If no qualifying review succeeds, the agent asks before publishing.
+
+**What repeats?** For fixes, a fresh reader reviews only the new patch. New risks can trigger another adversarial review. Initial security and adversarial requests do not automatically repeat. On a merge patch, `--security` can use the gstack specialist. Claude’s security review compares the whole branch, so the agent reports it as unavailable for that patch.
+
+**When does it stop?** The skills set no fixed round count. The default budget is 240 minutes of review, fixes and checks, excluding waits for people or CI. The agent keeps successful peer results when another reader fails and reports missing coverage. A failed review attempt says nothing about whether the code has defects.
+
+[Queue and stopping rules](../shared/references/reviews.md) · [Scheduler](../shared/prw_lib/scheduling.py) · [Back to prep-pr](#prep-pr) · [Back to merge-pr](#merge-pr)
+
+## Copilot feedback
+
+[![Check for an existing review before requesting one. Verify each point, push fixes before replying and resolve only answered Copilot-only threads. Discussions involving people stay open.](workflows/feedback.svg)](workflows/feedback.svg)
+
+With requests off, the agent still handles feedback already on the PR. A pending review from someone else does not normally hold up preparation without `--watch`. In [T3 Code](../shared/references/t3-code.md), GitHub events wake the thread. The agent reads the current state again before continuing.
+
+[Copilot rules](../shared/references/copilot.md) · [Back to prep-pr](#prep-pr) · [Back to merge-pr](#merge-pr) · [README](../README.md)
