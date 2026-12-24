@@ -2,7 +2,21 @@
 
 Running the same command again is always the way to continue. After a timeout or an unclear answer from GitHub, look at the result before trying again.
 
-**Before applying the table to an open PR in merge-pr**, check for [early publication](ci.md#before-the-first-push). If this PR was tagged, publication started or the project requires publication before merge, stop before any changes. Preserve the existing release commit and version even if the number now appears taken.
+## An early tag
+
+Before the table, edits or version selection, check [release activity](ci.md#before-the-first-push) for this PR, even after a manual merge. If an early tag push was attempted or publication started, reconcile the thread record with GitHub first. Verify the repository, PR, target branch, approvals, remote tags and their peeled commits, including all released Go modules. Confirm that a merge commit is still allowed, no queue or auto-merge is in effect and the original publication choices still hold. Fetch the target and tags without forcing. Missing evidence, a missing or conflicting tag, or an unexpected release means stop and ask. Never infer authorization from a tag.
+
+For an open PR with a confirmed early tag, use the saved values and the **current remote PR head**. Use full commit IDs. Include every updated mirror with `--manifest`.
+
+```sh
+prw release resume --pr 123 --base <target> --commit <current-head> --tested <saved-head> --version 1.3.0 --pre-merge-tag v1.3.0 --tag-base <saved-target-sha> --github
+```
+
+This checks local Git data against the supplied commits and checks for conflicting merged PR titles. If `ok` is false, stop. Otherwise skip version selection, rebase, edits, preparation and tag creation. Recheck CI, approvals and merge readiness. Continue the [tag build and release](ci.md#from-tag-to-downloads) from the recorded attempt, then merge with the expected head and a merge commit. Repeat the checks after any wait. Never select a second version, retry a side effect blindly or move a tag.
+
+If already merged, use `release verify` with the same saved arguments and the actual merge SHA as `--commit`. Require the recorded target and tagged head as its two parents, plus matching files. Stop on any discrepancy. Verify existing downloads and deployment before doing missing work.
+
+## Other interruptions
 
 | What you find | What to do |
 | --- | --- |

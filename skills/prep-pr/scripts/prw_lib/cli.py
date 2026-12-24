@@ -220,6 +220,8 @@ def cmd_notes(options):
 
 
 def cmd_release(options):
+    if options.action not in ("verify", "resume") and (options.pre_merge_tag is not None or options.tag_base is not None):
+        raise Problem("Use --pre-merge-tag and --tag-base only with release resume or verify.")
     _, loaded = _context(options)
     root, target = loaded["root"] or repo_root(), loaded["target"]
     source, changelog = _source(options, root, target, loaded)
@@ -251,12 +253,16 @@ def cmd_release(options):
         return release.check_commit(root, options.commit or "HEAD", options.pr, allowed)
     if options.action == "changes":
         return release.changes(root, target, _need(options.since, "changes needs --since <commit of the PR before this run>."), options.commit or "HEAD")
+    resume = options.action == "resume"
+    if resume and not target:
+        raise Problem("Resuming a tagged PR needs a fetched target branch. Give --base.")
+    if not options.commit or not options.tested:
+        raise Problem(f"{options.action} needs --commit <{'current PR head' if resume else 'merged'}> and --tested <commit>.")
     titles = github.merged_titles(root, without=options.pr) if options.github else []
-    _need(options.commit, "verify needs --commit <merged> and --tested <commit>.")
-    _need(options.tested, "verify needs --commit <merged> and --tested <commit>.")
     mirrors = options.manifest or loaded["values"]["project"]["manifests"]
     return release.verify(root, options.commit, options.tested, options.pr, options.version, changelog, [*titles, *options.title],
-                          source, () if mirrors == "auto" else mirrors)
+                          source, () if mirrors == "auto" else mirrors, pre_merge_tag=options.pre_merge_tag,
+                          tag_base=options.tag_base, open_target=target if resume else None)
 
 
 def cmd_go(options):
@@ -499,13 +505,15 @@ def _parser():
     command.add_argument("--bump", choices=versions.STEPS)
     command.add_argument("--reason")
     command.add_argument("--exact", help="exact version instead of a step")
-    command = add("release", cmd_release, "prepare, find, check and verify the release commit, list all changed files, or print the notes", ("prepare", "find", "check", "changes", "verify", "text"))
+    command = add("release", cmd_release, "prepare, find or check a release, resume a tagged PR, verify a merge, list changes or print notes", ("prepare", "find", "check", "changes", "resume", "verify", "text"))
     command.add_argument("--pr", type=int)
     command.add_argument("--version")
     command.add_argument("--date")
     command.add_argument("--manifest", action="append", default=[])
     command.add_argument("--commit")
     command.add_argument("--tested")
+    command.add_argument("--pre-merge-tag", help="exact tag already pushed on the tested PR commit (resume or verify)")
+    command.add_argument("--tag-base", help="target commit recorded before pushing that tag (resume or verify)")
     command.add_argument("--since", help="commit of the PR before this run, for changes")
     command.add_argument("--title", action="append", default=[])
     command.add_argument("--github", action="store_true")

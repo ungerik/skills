@@ -49,11 +49,12 @@
     "merge-pr": {
       "summary": [
         "merge-pr - bring an existing pull request up to date, give it its version number,",
-        "wait for CI, merge it, check the result, and tag and release it if you want."
+        "wait for CI, verify the merge and handle optional tags and releases."
       ],
       "usage": "/merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)",
       "pr": ["The PR. Default: the only open PR of the current branch."],
-      "notes": ["Merge settings that are missing in the repository file are asked about."],
+      "notes": ["Merge settings that are missing in the repository file are asked about.",
+                "Tagging before merge needs explicit approval and a merge commit."],
       "examples": [
         "/merge-pr 123",
         "/merge-pr 123 --method squash --tag always --release ask",

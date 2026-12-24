@@ -8,7 +8,7 @@ Pick the task you want to follow. Each skill runs independently. Publishing stop
 | [document-pr](#document-pr) | Inspect the diff, choose a writer, check the draft and update the PR. No code reviewers run. |
 | [merge-pr](#merge-pr) | [Project checks](#project-checks) → [Copilot feedback](#copilot-feedback) → [Review of fixes](#review-and-fix-loop) → [Release notes and version](release-notes.md) → [CI and trial builds](#ci-and-trial-builds) → Merge and verification |
 
-Read each flowchart **down the left side**. Follow a dashed arrow when the condition on the right applies. Arrows running back up the left edge show what repeats. Open any diagram to zoom in.
+Read each flowchart **down the left side**. Follow a dashed arrow when the condition on the right applies. Arrows running back up the left edge show what repeats. In the merge diagram, solid arrows split into two release orders. Follow the agreed column until the paths rejoin. Open any diagram to zoom in.
 
 ## Before the work starts
 
@@ -45,7 +45,7 @@ The current model writes directly if it appears anywhere in [the configured list
 
 ## merge-pr
 
-[![Merge flow from selecting the PR and version through parallel checks and trials, merging, optional release and deployment verification. A moving target or removal from the queue sends work back to the rebase.](workflows/merge-pr.svg)](workflows/merge-pr.svg)
+[![Run checks and trials together. Normally merge and verify before tagging. An approved early tag starts the build on the tested PR commit and requires a merge commit. Verify downloads and deployment separately.](workflows/merge-pr.svg)](workflows/merge-pr.svg)
 
 ### What can send a merge back or stop it?
 
@@ -53,12 +53,13 @@ The current model writes directly if it appears anywhere in [the configured list
 | --- | --- |
 | [Stacked PR](../shared/references/stacked.md) | Merge the parent separately. Check the new target and replay only the child’s changes. If the boundary is unclear, ask. |
 | No prior review, or changes since review | Warn and report it. Run `prep-pr` first if you want a complete review. Merging reviews only its own substantial fixes. |
-| Version conflict | Check the target, tags, changelog and merged PR titles. Recalculate an automatic number. An unavailable exact number needs a new choice. [Version rules](../shared/references/versions.md) |
+| Version conflict before tagging | Check the target, tags, changelog and merged PR titles. Recalculate an automatic number. An unavailable exact number needs a new choice. [Version rules](../shared/references/versions.md) |
 | Target can change immediately before merge | Use the required queue or branch protection where available. Otherwise follow the configured choice or ask whether to proceed and verify. A refused merge stops the run. |
 | Optional checks still running with `--force` | Required checks and approvals still apply. Wait for success or confirmation before tagging or releasing, even if configured to do so automatically. |
-| An open PR already has a release tag, publication started or publication must precede merging | Stop before changing the PR or selecting a version, even on resume. Only a non-publishing trial can run early. |
-| A tag starts publication | Tag only the verified merged commit. Verify the release and expected assets without publishing twice. |
-| Merged files differ from the tested files | Withhold tags and release. On a rerun, show the difference and target CI before asking whether to tag. A manual merge missing its release commit may need a follow-up PR. |
+| The project needs a tag before merge | Get explicit approval and wait for all checks. Tag the tested PR commit, check the build and any required publication, then use a merge commit. Squash, rebase and queues cannot be used for this route. |
+| A tag already exists on the PR | [Resume the same version](../shared/references/recovery.md#an-early-tag). Stop if the PR head, target or tag changed. |
+| A tag starts a build | Normally tag the verified merge. [Check the files](release-notes.md#when-the-tag-starts-a-build) before attaching them to a manual release or verify the downloads on an automated release. |
+| Merged files differ from the tested files | Stop further publication. Preserve any early tag and report what is public. For an untagged PR, show the difference and target CI before asking whether to tag. A manual merge missing its release commit may need a follow-up PR. |
 | Project uses a tag script or several Go modules | Check changed scripts before running them in a temporary clone. For [Go modules](../shared/references/go-modules.md), push missing tags together for all released modules, skip tools-only modules and publish one root release. |
 
 **Inside this flow** · [Checks](#project-checks) · [Feedback](#copilot-feedback) · [Patch review](#review-and-fix-loop) · [Release notes](release-notes.md) · [Full instructions](../skills/merge-pr/SKILL.md)

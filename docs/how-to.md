@@ -108,6 +108,8 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
 
    **Stop if the preview shows no proposed version.** With per-PR versions
    disabled, `--tag always` can merge the PR without creating a tag.
+   If tagging publishes automatically, resolve that conflict first.
+   `--release never` cannot turn off a GitHub workflow.
 
 2. Read the review history. Merging can warn about a missing review and
    proceed. For a full review, run `/prep-pr` on the PR branch first.
@@ -134,7 +136,8 @@ against GitHub before confirming further work.
 | What happened | What to check |
 | --- | --- |
 | Publishing timed out | Look for the existing PR and its number. The retry can finish renaming the notes. If both files differ, compare them before choosing which to keep. |
-| CI timed out | Check the latest pushed commit. A retry can reuse a valid release commit. If the target moved, expect fresh checks and possibly a new version. |
+| A tag already started the build | [Resume the same release](release-notes.md#when-the-tag-starts-a-build). Check the recorded commits and existing downloads. A change to either commit stops the merge. |
+| CI timed out before tagging | Check the latest pushed commit. A retry can reuse a valid release commit. If the target moved, expect fresh checks and possibly a new version. |
 | GitHub queued the PR | Leave the branch unchanged while the queue runs. |
 | The merge succeeded but tagging stopped | Inspect the reported file differences and target CI. Confirm the result before resuming a blocked release. Leave a tag pointing at another commit in place. |
 

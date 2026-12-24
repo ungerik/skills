@@ -1205,7 +1205,7 @@ If a check fails or a required one cannot run, say so and ask whether to publish
 
 ### 1. Find the PR and read its state
 
-Do the same as in [step 1 of prep-pr](#1-look-at-the-situation) for the PR. Also read its latest commit, checks, required checks, approvals, discussions, draft status, the target's protection rules, and whether a merge queue is required.
+Check [existing tags and publication](shared/references/recovery.md#an-early-tag) before edits or version planning. Resume a tagged PR with the recorded version and commits. Otherwise do the same as in [step 1 of prep-pr](#1-look-at-the-situation) for the PR. Also read its latest commit, checks, required checks, approvals, discussions, draft status, the target's protection rules, and whether a merge queue is required.
 
 | Situation | Action |
 | --- | --- |
@@ -1295,8 +1295,9 @@ Do not merge into the gap without this decision, and check the result afterwards
 **Steps:**
 
 1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and automatic merging.
-2. **If the target moved,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. Do this once for each time the target moves. If it keeps moving faster than CI, say so and ask.
-3. Merge with the method, the expected commit and a clean commit message. The message is the title and this PR's notes, without attribution lines.
+2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. Do this once for each time the target moves. If it keeps moving faster than CI, say so and ask.
+3. If explicitly approved, [tag the tested PR commit](shared/references/ci.md#when-the-project-needs-a-tag-before-merge) after all checks pass, even with `--force`. Verify the build and any required publication. Recheck readiness and stop on any drift. Only a merge commit preserves this route.
+4. Merge with the method, the expected commit and a clean commit message. The message is the title and this PR's notes, without attribution lines.
    - **In T3 Code:** `pull_request_merge` protects the commit (`expectedHeadSha`) but cannot set a message, so GitHub's default is used. Read the repository setting (`squash_merge_commit_title`, `squash_merge_commit_message`). If it produces a clean message, for example from the PR's title and description, merge. If not, as in go-fs and go-mx, where GitHub joins all commit messages, ask: use `gh` for this merge, or accept GitHub's message.
    - **Elsewhere, or after you agreed to `gh`:**
 
@@ -1305,7 +1306,7 @@ Do not merge into the gap without this decision, and check the result afterwards
      ```
 
      The title is written to a temporary file, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
-4. Read back that GitHub reports the PR as merged, and get the actual commit on the target branch.
+5. Read back that GitHub reports the PR as merged, and get the actual commit on the target branch.
 
 A failed required check, an unexpected commit on the PR, or a refused merge stops the run with an explanation. Never bypass a protection.
 
@@ -1318,19 +1319,20 @@ The queue decides the method and ignores a given commit message, so title and de
 - The merged files must be identical to the files that CI tested: `git rev-parse <commit>^{tree}` gives the same ID for both. After a merge queue that combined several PRs, the queue's successful checks take the place of this comparison.
 - The new version must be used only once: in the changelog, by tags, and by other merged PRs.
 - No notes file of this PR is left.
+- For a pre-merge tag, `prw release verify --pre-merge-tag <tag> --tag-base <saved-target-sha>` must also find the tag on the tested commit and both recorded commits as merge parents.
 
-If something is wrong, for example because another change was merged in the same moment, **nothing is tagged or released, even with `"always"`**. Report what differs. When you run the command again, it shows the difference and the CI result of the target branch, and tags only after you confirm.
+If something is wrong, for example because another change was merged in the same moment, **stop further publication, even with `"always"`**. Preserve any existing tag and report what differs. For an untagged PR, when you run the command again, it shows the difference and the CI result of the target branch, and tags only after you confirm.
 
 ### 9. Tag and release
 
 Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Without a version there is neither.
 
-- The tag goes on the verified merged commit. For an open PR already tagged or published, or a project requiring publication before merge, stop before any edits or version selection, including on resume. See [CI guidance](shared/references/ci.md).
+- Normally tag the verified merge. Preserve an authorized early tag on the tested PR commit. For a build-only workflow, wait for the [expected files](shared/references/ci.md#from-tag-to-downloads) and attach them when creating the release.
 - **Go repositories with submodules** need one tag per module, see [Go submodule tags](#go-submodule-tags).
 - The release text is this version's notes. If a workflow publishes it, verify the release without creating a second one. Otherwise use `gh release create --verify-tag`, because without that flag GitHub creates a missing tag by itself.
 - Read back every tag's target and the release text.
 
-**If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. Run its dry run first if it has one. Run it in a temporary clone of the target branch, since such scripts often require a clean checkout of it. If one script does both, as `tag-release.sh` in go-fs does, and you want only the tag or only the release, ask rather than running it.
+**If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. Run its dry run first if it has one. Run it in a temporary clone at the approved commit only if the script supports that order. If one script does both, as `tag-release.sh` in go-fs does, and you want only the tag or only the release, ask rather than running it.
 
 ### 10. Finish
 
@@ -1424,13 +1426,13 @@ The last part of a module path such as `/v2` never becomes part of the folder pr
 1. List the modules: those in `go.work`, otherwise every tracked `go.mod` outside `testdata` and `vendor`. Leave out modules that only pin tools. If it is unclear whether a module is released, ask.
 2. Give every module the same version as the root module, whether or not it changed.
 3. Check that none of the tags exists yet, locally or on GitHub.
-4. Create all tags on the merged commit and push them in one step, so that either all arrive or none: `git push --atomic origin refs/tags/v1.2.4 refs/tags/utils/v1.2.4`.
+4. Create all tags on the verified merge or explicitly approved tested PR commit and push them in one step, so that either all arrive or none: `git push --atomic origin refs/tags/v1.2.4 refs/tags/utils/v1.2.4`.
 5. Read back every tag from GitHub and compare its commit.
-6. Create one GitHub release, for the root tag.
+6. Use the root tag for any approved release. Verify automatic publication or attach the expected build files to the manual release.
 
 Local `replace` lines and the placeholder version `v0.0.0-00010101000000-000000000000` in submodules stay as they are. They are intended.
 
-GitHub starts no tag-triggered workflows when more than three tags are pushed at once. If the repository has such a workflow and more than three modules, say so in the report.
+GitHub starts no tag-triggered workflows when more than three tags are pushed at once. If the repository has such a workflow and more than three modules, agree on how to start the build before tagging.
 
 ### Stacked pull requests
 
@@ -1456,7 +1458,7 @@ Backport this change at the point where the workflow calls reviewers. Keep the e
 
 ## Recovery
 
-Running the same command again is always the way to continue.
+Repeat the same command. Before applying the table, [check for early tags](shared/references/recovery.md#an-early-tag). For an open tagged PR, `prw release resume` checks the saved tag, head and target before continuing. Preserve the existing version and stop on drift.
 
 | What it finds | What it does |
 | --- | --- |
@@ -1662,7 +1664,7 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 | `merge-pr` resolves a conflict in login code by hand. | Only this resolution is reviewed, including the adversarial review. |
 | Two PRs ask for a patch on v1.2.3, and the first is merged while the second waits for CI. | The second changes from v1.2.4 to v1.2.5, asks again and waits for new checks. One changelog entry per PR. |
 | The target is unprotected, and `targetRace` is not saved. | A question before merging. |
-| `targetRace` is `"merge"`, and another change is merged in the last seconds. | The check in step 8 finds it. Nothing is tagged or released, even with `"always"`. |
+| `targetRace` is `"merge"`, and another change is merged in the last seconds. | The check in step 8 finds it. Stop further publication and report any existing tag or release. |
 | The target requires a merge queue. | The PR enters it with the explicit call and the expected commit, only after all answers and passed checks. `gh pr merge` is not used, and auto-merge is never on. |
 | `merge-pr` is called while another branch is checked out. | It asks before creating a temporary worktree. |
 | The change adds a feature to v1.2.3. | v1.3.0 is suggested. With `"smallest"`, v1.2.4. |

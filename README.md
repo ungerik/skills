@@ -4,13 +4,13 @@ This is Erik’s collection of reusable skills for AI coding agents. They work i
 
 Here’s a typical pull request (PR) workflow for a GitHub project with a version number and a changelog.
 
-![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, merge and verify any required deployment. Both include the documentation steps available through document-pr.](docs/pr-workflow.svg)
+![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, handle optional tags before or after merging and verify any release and deployment. Both include the documentation steps available through document-pr.](docs/pr-workflow.svg)
 
 | Skill | What it does |
 | --- | --- |
 | [`prep-pr`](skills/prep-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a PR with release notes. It never merges. |
 | [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other two skills include these steps, and it also works alone. |
-| [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want. At the end, it names every file it changed. |
+| [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI and verifies the merge. It can [tag before or after merging](docs/release-notes.md#when-the-tag-starts-a-build) and check release downloads. At the end, it names every file it changed. |
 
 They support GitHub only. You can install and run each skill on its own.
 
@@ -102,7 +102,7 @@ In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such 
 /prep-pr --sequential             run the same normal readers one at a time
 /prep-pr --quick                  publish as soon as possible, with only the essential checks
 /document-pr                      edit docs and notes locally and update an existing PR's title and description
-/merge-pr 123                     version, merge and check PR #123, then ask about tag and release
+/merge-pr 123                     agree on any tag and release, merge and verify PR #123
 /merge-pr 123 --tag always --release never
 ```
 

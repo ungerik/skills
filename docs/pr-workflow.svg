@@ -4,7 +4,7 @@
   <desc id="description">Run prep-pr to rebase, test, review, fix, document and publish a pull request.
     It reports CI progress and waits only when watching. Run merge-pr separately to prepare
     the release, track checks and approved trials together, merge and verify the result.
-    Tags and releases are optional. Verify deployment separately when required. Both skills include the
+    By default tag after verification. An approved early tag requires a merge commit. Verify deployment separately when required. Both skills include the
     documentation steps, which you can also run independently with document-pr.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #192b40 }
@@ -113,10 +113,10 @@
       <text y="201" class="detail">Set the version. Move notes to the changelog.</text>
       <text y="244" class="action">Track CI and approvals</text>
       <text y="266" class="detail">Run approved trials alongside PR checks.</text>
-      <text y="309" class="action merge">Merge and verify</text>
-      <text y="331" class="detail">Compare the result with what passed CI.</text>
-      <text y="374" class="action">Tag and release (optional)</text>
-      <text y="396" class="detail">Verify any required deployment separately.</text>
+      <text y="309" class="action merge">Merge and verify the tested files</text>
+      <text y="331" class="detail">An early tag requires a merge commit.</text>
+      <text y="374" class="action">Check the tag and release (optional)</text>
+      <text y="396" class="detail">Verify downloads and any deployment.</text>
     </g>
   </g>
 

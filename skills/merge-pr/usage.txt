@@ -1,5 +1,5 @@
 merge-pr - bring an existing pull request up to date, give it its version number,
-wait for CI, merge it, check the result, and tag and release it if you want.
+wait for CI, verify the merge and handle optional tags and releases.
 
 Usage:
   /merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)
@@ -39,6 +39,7 @@ Flags of all three skills:
 
 Defaults are the built-in ones. Your settings can change them: see --config.
 Merge settings that are missing in the repository file are asked about.
+Tagging before merge needs explicit approval and a merge commit.
 
 Examples:
   /merge-pr 123

@@ -46,6 +46,6 @@
   <text x="42" y="403">Follow its own completion event or share its link.</text>
   <rect x="494" y="322" width="462" height="106" rx="12" fill="#e7f7f3" stroke="#b2dfd4"/>
   <text x="512" y="352" class="label trial">At 20 min  /  Both runs have passed</text>
-  <text x="512" y="380">Recheck the PR, target and approvals before</text>
-  <text x="512" y="403">merging. Verify any release and deployment later.</text>
+  <text x="512" y="380">Recheck the PR, target and approvals. Follow</text>
+  <text x="512" y="403">the agreed order for tagging and merging.</text>
 </svg>

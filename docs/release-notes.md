@@ -20,7 +20,9 @@ Merge preparation       release commit on the PR branch
                           |-- add this PR's entry to CHANGELOG.md
                           `-- remove _PR123_CHANGELOG.md
                                 |
-                        CI -> merge -> verify -> optional tag and release
+                        CI -> merge -> verify -> optional tag, build and release
+Early tag by agreement  CI -> tag -> build -> merge and verify
+                        Publish when authorized and downloads are ready.
 ```
 
 The version request lives in a hidden Markdown comment. You can edit the
@@ -52,11 +54,26 @@ the pre-release series.
 
 The current version, root tags, changelog headings and recent merged PR
 titles can all reveal a number already in use. If the other fix lands first
-as `v1.2.4`, the next patch becomes `v1.2.5`. If that happens during CI,
+as `v1.2.4`, the next patch becomes `v1.2.5`. If that happens during CI before tagging,
 the skill replaces the stale release commit, confirms a changed number and
 checks the updated branch again. An explicit request for a taken number
 fails. For a maintenance branch, you can request a free number higher than
 that branch's current version but below the newest release.
+
+## When the tag starts a build
+
+By default, merge and verify first. Then push the approved tag and wait for
+its build. If the workflow produces files only, the agent checks the expected
+artifacts and attaches them to the authorized release. If automation publishes
+the release, the agent checks its downloads without publishing again.
+
+Some projects need the build or the published release before merging.
+Explicitly approve tagging the tested PR commit and use a merge commit.
+All checks must pass first. The tag and any downloads can remain public
+even if merging fails. The agent records both commits, checks the tag build
+and any required publication, then rechecks the PR. The merge must preserve
+the recorded target and tagged PR as parents and match the tested files.
+A changed PR or target stops the run. [Resume with the same tag and version](../shared/references/recovery.md#an-early-tag).
 
 ## Why settings come from the target branch
 
