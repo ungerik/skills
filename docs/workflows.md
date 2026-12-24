@@ -69,7 +69,7 @@ The current model writes directly if it appears anywhere in [the configured list
 
 ## Who reviews the change?
 
-[![The standard queue includes gstack, Matt Pocock’s Standards and Spec readers, a documentation audit and Claude Code. Risk, depth and flags add adversarial, specialist, security and external reviews.](workflows/reviewers.svg)](workflows/reviewers.svg)
+[![The left column shows standard reviews by gstack, Matt Pocock’s Standards and Spec readers and the documentation auditor. The right shows risk-based and optional reviews. Claude Code runs separately as a writer by default and joins the read-only queue when its fixes are disabled.](workflows/reviewers.svg)](workflows/reviewers.svg)
 
 ### Which tools actually run?
 

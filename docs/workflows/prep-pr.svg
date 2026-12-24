@@ -230,9 +230,9 @@
   <g transform="translate(0 1380)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
-      <text x="94" y="27" class="action">Wait for CI only with --watch</text>
-      <text x="94" y="53">Handle new feedback. Draft replies to people.</text>
-      <text x="94" y="75">Recheck the latest commit after every push.</text>
+      <text x="94" y="27" class="action">Wait for CI if watching</text>
+      <text x="94" y="53">With --watch or prepPr.watch enabled, handle</text>
+      <text x="94" y="75">feedback and check CI after each push.</text>
     </g>
     <path d="M517 46H558" class="branch"/>
     <g class="retry">
