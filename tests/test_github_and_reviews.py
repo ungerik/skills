@@ -618,6 +618,18 @@ class Services(RepositoryTest):
                 self.assertFalse(contains_secret(text))
                 self.assertEqual(without_secrets(text), text)
 
+    def test_a_password_in_an_address_is_hidden_whatever_it_looks_like(self):
+        # The name of a secret in the password, and the = after it, make the rest of the address look like the value.
+        host = "db-production-001-us-east-1.example.org:5432/db"
+        for password in ("myPassword123=", "token=", "x-api_key=1", "secret:aB3x", "Tr0ub4dor"):
+            address = f"postgres://alice:{password}@{host}"
+            for text in (address, f'url = "{address}"', f"Remove {address}, please.", f"DATABASE_PASSWORD={address}", f"{address} {address}"):
+                with self.subTest(text):
+                    self.assertTrue(contains_secret(text))
+                    self.assertNotIn(password, without_secrets(text))
+        self.assertEqual(without_secrets(f"Remove postgres://alice:myPassword123=@{host} please."),
+                         "Remove (hidden, because it looks like a secret) please.")
+
     def test_a_very_long_value_needs_little_memory(self):
         text = "api_key = '" + "aB3x" * 500_000 + "' # end"
         tracemalloc.start()
@@ -1044,6 +1056,21 @@ exec {shlex.quote(shutil.which("git"))} "$@"
                 os.mkdir(folder)
                 answer = self.prw("review", name, cwd=folder)
                 self.assertEqual((answer["problem"], len(answer["result"]), answer["usable"]), (None, 1, True))
+
+    @unittest.skipIf(os.name == "nt", "Windows does not move or remove a folder that a program uses")
+    def test_a_review_is_kept_if_the_repository_is_moved_or_removed(self):
+        moved = os.path.join(self.temporary, "moved")
+        for action in (f"import os; os.rename({self.root!r}, {moved!r})", f"import shutil; shutil.copytree({self.root!r}, {moved!r}); shutil.rmtree({self.root!r})"):
+            self.service("coderabbit", [FINDING, {**COMPLETE, "findings": 1}], action=action)
+            self.service("greptile", self.review(), action=action)
+            for name in ("coderabbit", "greptile"):
+                with self.subTest(name, action=action):
+                    try:
+                        answer = self.prw("review", name)
+                    finally:
+                        os.rename(moved, self.root)
+                    self.assertEqual((answer["ran"], len(answer["result"]), answer["usable"]), (True, 1, False))
+                    self.assertIn("cannot be checked", answer["problem"])
 
     def test_a_review_is_kept_if_its_folder_cannot_be_removed(self):
         first = "import tempfile; tempfile.TemporaryDirectory.cleanup = lambda folder: open('/nowhere/at/all')"

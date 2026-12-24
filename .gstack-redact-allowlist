@@ -1,0 +1,4 @@
+# Texts that gstack's check for secrets may let through on a push. Each line is one exact text.
+# Made-up addresses in tests/test_github_and_reviews.py
+postgres://alice:{password}@{host}"
+postgres://alice:myPassword123=@{host}

@@ -264,15 +264,21 @@ def temporary_folder():
 
 @contextmanager
 def temporary_worktree(root, commit, checkout=True):
-    """A temporary worktree of a commit. Without `checkout`, it starts empty, and Git runs no hook or filter for it."""
+    """A temporary worktree of a commit. Without `checkout`, it starts empty, and Git runs no hook or filter for it.
+
+    If the repository is gone afterwards, the user gets a message, and the result of the work in the worktree is not lost.
+    """
     with temporary_folder() as folder:
         path = os.path.join(folder, "copy")
         try:
             git("worktree", "add", "--detach", *([] if checkout else ["--no-checkout"]), path, commit, cwd=root)
             yield path
         finally:
-            with time_limit(None):
-                git("worktree", "remove", "--force", path, cwd=root, check=False)
+            try:
+                with time_limit(None):
+                    git("worktree", "remove", "--force", path, cwd=root, check=False)
+            except (Problem, OSError):  # the folder of the repository was moved or removed
+                print(f"Git could not remove the temporary worktree {path} from its list. `git worktree prune` does that.", file=sys.stderr)
 
 
 def belongs_to(root, path):
@@ -523,9 +529,14 @@ def without_secrets(text):
     """A text for reports without everything that `contains_secret` finds. `hide_secrets` would hide all of it."""
     if "PRIVATE KEY-----" in text:  # it contains spaces, and the key follows in other words
         return "(hidden, because it contains a private key)"
-    for start, end in reversed(list(_named_secrets(text))):
-        text = text[:start] + "(hidden, because it looks like a secret)" + text[end:]
-    return "".join("(hidden, because it looks like a secret)" if _SECRET_VALUE.search(word) else word for word in re.split(r"(\s+)", text))
+    # Both searches need the original text: what one finds can be a part of what the other one looks for.
+    found = [*_named_secrets(text), *(word.span() for word in re.finditer(r"\S+", text) if _SECRET_VALUE.search(word[0]))]
+    parts, position = [], 0
+    for start, end in sorted(found):
+        if start >= position:
+            parts += [text[position:start], "(hidden, because it looks like a secret)"]
+        position = max(position, end)
+    return "".join(parts) + text[position:]
 
 
 def looks_secret(text):
