@@ -64,7 +64,7 @@ All keys here belong under `project`.
 | `changelog` | `"auto"` | `auto` looks for `CHANGELOG.md` and asks if absent. Choose a nonempty file path or `none`. |
 | `manifests` | `"auto"` | Discover [known files](../shared/prw_lib/versions.py) repeating the current number, or supply an array of nonempty paths. Use `[]` for no additional files. |
 | `prepareCommand` | `null` | Command or null. Run as the last edit before the release commit. |
-| `tagCommand` | `null` | Command or null. Run the repository's own tag or release script in a temporary clone after verification. |
+| `tagCommand` | `null` | Command or null. Run the repository's tag or release script in a temporary clone at the verified commit. [Early tagging](release-notes.md#when-the-tag-starts-a-build) requires a script that can target the tested PR commit. |
 
 ## Custom checks
 

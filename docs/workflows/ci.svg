@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="452" viewBox="0 0 980 452"
+     role="img" aria-labelledby="title description">
+  <title id="title">How PR checks and a trial build overlap</title>
+  <desc id="description">Example with two required runs on the same commit. Both start at the final push.
+    PR checks pass after 12 minutes. The trial build takes another 8 minutes to finish, for 20 minutes total.
+    T3 Code tracks PR events and the separate trial independently. Recheck both before merging.</desc>
+  <style>
+    text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
+    .heading { font-size: 26px; font-weight: bold; fill: #086b5b }
+    .label { font-size: 18px; font-weight: bold; fill: #182b44 }
+    .bar { font-size: 18px; font-weight: bold; fill: white }
+    .pr { fill: #1b54ae }
+    .trial { fill: #086b5b }
+    .tick { font-size: 16px; text-anchor: middle }
+  </style>
+  <rect width="980" height="452" rx="16" fill="#f7f9fc"/>
+  <text x="24" y="38" class="heading">merge-pr  /  Two runs on the same commit</text>
+  <text x="24" y="68">In this example, the final push starts CI. An approved trial build starts alongside it and publishes nothing.</text>
+  <path d="M24 86H956" stroke="#d4dfea"/>
+
+  <!-- The time axis starts at the final push. Each minute spans 35 units. -->
+  <g class="tick">
+    <text x="222" y="120" class="tick">Final push</text>
+    <text x="397" y="120" class="tick">5 min</text>
+    <text x="572" y="120" class="tick">10 min</text>
+    <text x="747" y="120" class="tick">15 min</text>
+    <text x="922" y="120" class="tick">20 min</text>
+  </g>
+  <path d="M222 132H922 M222 132V266 M922 132V266" fill="none" stroke="#9eafc3"/>
+  <path d="M397 132V266 M572 132V266 M747 132V266" stroke="#c6d3e2" stroke-dasharray="4 4"/>
+  <text x="24" y="173" class="label">PR checks</text>
+  <rect x="222" y="145" width="420" height="44" rx="7" class="pr"/>
+  <text x="238" y="173" class="bar">Passed in 12 min</text>
+  <text x="24" y="237" class="label">Trial build</text>
+  <rect x="222" y="209" width="700" height="44" rx="7" class="trial"/>
+  <text x="238" y="237" class="bar">Passed in 20 min</text>
+  <path d="M642 190V253" stroke="#f7f9fc" stroke-width="2" stroke-dasharray="4 3"/>
+  <path d="M642 190V207" stroke="#73869d" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="782" y="173" text-anchor="middle" class="label trial">8 min left on the trial</text>
+
+  <text x="24" y="296" class="label">While both run</text>
+  <text x="222" y="296">Update the PR description, check approvals and prepare release notes.</text>
+  <rect x="24" y="322" width="450" height="106" rx="12" fill="#eef4fd" stroke="#c6d9f1"/>
+  <text x="42" y="352" class="label pr">At 12 min  /  T3 Code wakes on PR checks</text>
+  <text x="42" y="380">Verify the PR commit. The trial is still running.</text>
+  <text x="42" y="403">Follow its own completion event or share its link.</text>
+  <rect x="494" y="322" width="462" height="106" rx="12" fill="#e7f7f3" stroke="#b2dfd4"/>
+  <text x="512" y="352" class="label trial">At 20 min  /  Both runs have passed</text>
+  <text x="512" y="380">Recheck the PR, target and approvals. Follow</text>
+  <text x="512" y="403">the agreed order for tagging and merging.</text>
+</svg>

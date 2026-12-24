@@ -141,20 +141,38 @@ def changes(root, target, since, head="HEAD"):
     return {"since": resolve(root, since), "commit": resolve(root, head), "files": files, "hadConflicts": conflicts}
 
 
-def verify(root, merged, tested, number, version=None, changelog=None, titles=(), source=None, manifests=()):
-    """Compare the merged commit with the one CI tested. Anything wrong means: no tag and no release."""
+def verify(root, merged, tested, number, version=None, changelog=None, titles=(), source=None, manifests=(),
+           *, pre_merge_tag=None, tag_base=None, open_target=None):
+    """Check release files and tag ownership, including an explicit pre-merge tag on a frozen PR."""
     problems = []
-    for name, commit in (("merged", merged), ("tested", tested)):
+    bare = versions.Version(version).bare if version else None
+    early = pre_merge_tag is not None or tag_base is not None or open_target is not None
+    if early:
+        if not (pre_merge_tag and tag_base and version):
+            raise Problem("A tagged PR needs --pre-merge-tag, --tag-base and --version from the original run.")
+        if any(not re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (tag_base, tested, merged)):
+            raise Problem("Use full commit IDs for --tag-base, --tested and --commit.")
+        if pre_merge_tag not in (bare, "v" + bare):
+            raise Problem(f"The tag {pre_merge_tag} does not match version {version}.")
+    result_name = "current PR" if open_target is not None else "merged"
+    for name, commit in ((result_name, merged), ("tested", tested)):
         if not resolve(root, commit):
             raise Problem(f"The {name} commit {commit} is not known here. Fetch it first.")
+    if early:
+        if tag_base == tested or not git("merge-base", "--is-ancestor", tag_base, tested, cwd=root, check=False).ok:
+            problems.append("The tested PR does not extend the recorded target commit.")
+        if open_target is not None:
+            if merged != tested or resolve(root, open_target) != tag_base:
+                problems.append("The PR head or target changed after tagging. Preserve the tag and stop.")
+        elif git_out("rev-list", "--parents", "-1", merged, cwd=root) != f"{merged} {tag_base} {tested}":
+            problems.append("The merge did not preserve the recorded target and tagged PR as its two parents.")
     trees = [git_out("rev-parse", f"{commit}^{{tree}}", cwd=root) for commit in (merged, tested)]
     difference = git("diff", "--name-only", "--no-renames", tested, merged, cwd=root).out.splitlines()
     if trees[0] != trees[1]:
-        problems.append(f"The merged files differ from the files CI tested, in {len(difference)} files.")
+        problems.append(f"The {result_name} files differ from the files CI tested, in {len(difference)} files.")
     if show_file(root, merged, notes.file_name(number)) is not None:
         problems.append(f"{notes.file_name(number)} is still there.")
-    if version:
-        bare = versions.Version(version).bare
+    if bare:
         if source == "none":
             problems.append("A version was requested for a repository without versions.")
         for path in filter(None, [versions.source_file(source or ""), *manifests]):
@@ -169,7 +187,13 @@ def verify(root, merged, tested, number, version=None, changelog=None, titles=()
         if same:
             problems.append(f"Another merged PR uses {version} too: {same[0]}")
         for tag in ("v" + bare, bare):
-            commit = git_out("rev-list", "-n1", f"refs/tags/{tag}", cwd=root)
-            if commit and commit != resolve(root, merged):
+            ref = f"refs/tags/{tag}"
+            commit = resolve(root, ref)
+            if tag == pre_merge_tag:
+                if commit != tested:
+                    problems.append(f"Expected {tag} on tested commit {tested}, found {commit or 'no commit'}.")
+            elif commit and (early or commit != resolve(root, merged)):
                 problems.append(f"The tag {tag} already exists and points to {commit[:12]}.")
+            elif not commit and git("show-ref", "--verify", "--quiet", ref, cwd=root, check=False).ok:
+                problems.append(f"The tag {tag} does not point to a commit.")
     return {"ok": not problems, "problems": problems, "mergedTree": trees[0], "testedTree": trees[1], "differentFiles": difference[:50]}

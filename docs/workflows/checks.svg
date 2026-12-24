@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1040" viewBox="0 0 980 1040"
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1156" viewBox="0 0 980 1156"
      role="img" aria-labelledby="title description">
   <title id="title">Project checks  /  From the check plan to coverage</title>
-  <desc id="description">prep-pr checks the branch. merge-pr checks affected work. Each new fix invalidates only relevant results. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
+  <desc id="description">Plan checks around GitHub workflow triggers and past durations. Run independent checks together. Keep required checks before the push. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
   <style>
     text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
     .heading { font-size: 26px; font-weight: bold; fill: #344f72 }
@@ -30,15 +30,15 @@
       <path d="M0 0L6 3L0 6Z" fill="#73869d"/>
     </marker>
   </defs>
-  <rect width="980" height="1040" rx="16" fill="#f7f9fc"/>
+  <rect width="980" height="1156" rx="16" fill="#f7f9fc"/>
   <text x="24" y="38" class="heading">Project checks  /  From the check plan to coverage</text>
   <text x="24" y="68">prep-pr checks the branch. merge-pr checks affected work. Each new fix invalidates only relevant results.</text>
   <path d="M24 86H956" stroke="#d4dfea"/>
 
-  <path class="back" d="M78 614H67q-10 0 -10 -10V392q0 -10 10 -10H75"/>
-  <text class="loop" transform="translate(49 498) rotate(-90)">Retest a fix</text>
-  <path class="back" d="M78 846H67q-10 0 -10 -10V740q0 -10 10 -10H75"/>
-  <text class="loop" transform="translate(49 788) rotate(-90)">Measure again</text>
+  <path class="back" d="M78 730H67q-10 0 -10 -10V508q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(49 614) rotate(-90)">Retest a fix</text>
+  <path class="back" d="M78 962H67q-10 0 -10 -10V856q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(49 904) rotate(-90)">Measure again</text>
 
   <g transform="translate(0 104)">
     <g>
@@ -60,9 +60,26 @@
   <g transform="translate(0 220)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Plan the first push that starts CI</text>
+      <text x="94" y="53">Check push and PR triggers, filters and timing</text>
+      <text x="94" y="75">from past runs. Keep required checks first.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="ask">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Move a local check after the push?</text>
+      <text x="578" y="53">Ask first. Only defer an optional check that</text>
+      <text x="578" y="75">cannot change the files being pushed.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 336)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action">Order the work</text>
-      <text x="94" y="53">Respect dependencies. Run writes alone.</text>
-      <text x="94" y="75">Only independent read-only checks overlap.</text>
+      <text x="94" y="53">Start quick and long read-only checks together</text>
+      <text x="94" y="75">when independent. Run writes alone.</text>
     </g>
     <path d="M517 46H558" class="branch"/>
     <g class="route">
@@ -74,7 +91,7 @@
     <path d="M297 93V112" class="down"/>
   </g>
 
-  <g transform="translate(0 336)">
+  <g transform="translate(0 452)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action">Check whether results still apply</text>
@@ -91,7 +108,7 @@
     <path d="M297 93V112" class="down"/>
   </g>
 
-  <g transform="translate(0 452)">
+  <g transform="translate(0 568)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action">Run the next check and inspect edits</text>
@@ -108,7 +125,7 @@
     <path d="M297 93V112" class="down"/>
   </g>
 
-  <g transform="translate(0 568)">
+  <g transform="translate(0 684)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action">Investigate any failing test</text>
@@ -125,7 +142,7 @@
     <path d="M297 93V112" class="down"/>
   </g>
 
-  <g transform="translate(0 684)">
+  <g transform="translate(0 800)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action">Measure coverage of changed code</text>
@@ -142,7 +159,7 @@
     <path d="M297 93V112" class="down"/>
   </g>
 
-  <g transform="translate(0 800)">
+  <g transform="translate(0 916)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action">Check the minimum coverage</text>
@@ -159,7 +176,7 @@
     <path d="M297 93V112" class="down"/>
   </g>
 
-  <g transform="translate(0 916)">
+  <g transform="translate(0 1032)">
     <g>
       <rect class="end" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action final">Return the results</text>

@@ -35,6 +35,33 @@ to open a ready PR this time.
 To decide on fixes yourself, add `--no-fix`. That still allows publication.
 Use `--dry-run` for a preview.
 
+## Know what is still running
+
+Use `/prep-pr --dry-run` or `/merge-pr 123 --dry-run` to see which push
+or PR event starts CI, what can run alongside it and which work must wait.
+The skills can estimate a workflow's duration from recent successful runs.
+They keep required checks before the push and avoid pushing an intermediate
+commit just to start CI.
+
+For example, [the PR checks and a separately authorized trial build](workflows.md#ci-and-trial-builds) can
+run together on the release commit. If the checks take 12 minutes and the
+trial takes 20, allow roughly 20 minutes for both. A publication that needs
+the trial to pass adds its own time. Deployment from the merge commit can
+still be pending after the release appears.
+
+When reporting progress, the skills name the blocking check or build step
+and link to the run when available. Estimates use the median of at least
+three successful first attempts of the same workflow and event. A queued
+job, a retry or a run taking longer than usual may have no estimate.
+See [how the skills read Actions progress](../shared/references/ci.md).
+
+In T3 Code, `/prep-pr --watch` and `/merge-pr` use PR events to resume.
+You can also enable watching with [`prepPr.watch`](settings.md#documentation-and-preparation).
+When watching is off, preparation reports the current state and returns.
+A separate release or deployment needs its own completion notification.
+If none is available, the report tells you which run to check. Repeat
+the original command to verify the result and continue.
+
 ## Update documentation without committing
 
 1. Open the PR branch and preview the work.
@@ -82,6 +109,8 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
 
    **Stop if the preview shows no proposed version.** With per-PR versions
    disabled, `--tag always` can merge the PR without creating a tag.
+   If tagging publishes automatically, resolve that conflict first.
+   `--release never` cannot turn off a GitHub workflow.
 
 2. Read the review history. Merging can warn about a missing review and
    proceed. For a full review, run `/prep-pr` on the PR branch first.
@@ -108,7 +137,8 @@ against GitHub before confirming further work.
 | What happened | What to check |
 | --- | --- |
 | Publishing timed out | Look for the existing PR and its number. The retry can finish renaming the notes. If both files differ, compare them before choosing which to keep. |
-| CI timed out | Check the latest pushed commit. A retry can reuse a valid release commit. If the target moved, expect fresh checks and possibly a new version. |
+| A tag already started the build | [Resume the same release](release-notes.md#when-the-tag-starts-a-build). Check the recorded commits and existing downloads. A change to either commit stops the merge. |
+| CI timed out before tagging | Check the latest pushed commit. A retry can reuse a valid release commit. If the target moved, expect fresh checks and possibly a new version. |
 | GitHub queued the PR | Leave the branch unchanged while the queue runs. |
 | The merge succeeded but tagging stopped | Inspect the reported file differences and target CI. Confirm the result before resuming a blocked release. Leave a tag pointing at another commit in place. |
 

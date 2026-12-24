@@ -19,6 +19,8 @@ Create `VERSION` with the *current* number, never the next one. `CHANGELOG.md` i
 
 ## The next version
 
+For an already tagged PR, merge-pr follows its recovery instructions and skips this command. Its own tag would make the original number look taken.
+
 ```sh
 prw version --change breaking|feature|fix|internal [--pr <number>] [--github] --base <target> -- <flags of the call>
 ```

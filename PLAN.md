@@ -11,7 +11,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 **Contents**
 
 1. Foundations: [Principles](#principles) · [Modes and flags](#modes-and-flags) · [Settings](#settings) · [Progress messages](#progress-messages) · [Dependencies](#dependencies) · [Installation](#installation)
-2. Shared behavior: [Is the work still needed?](#is-the-work-still-needed) · [Other active writers](#other-active-writers) · [Automatic merging](#automatic-merging) · [Checks and reuse of results](#checks-and-reuse-of-results) · [Reviews](#reviews) · [Copilot reviews](#copilot-reviews) · [T3 Code](#t3-code)
+2. Shared behavior: [Is the work still needed?](#is-the-work-still-needed) · [Other active writers](#other-active-writers) · [Automatic merging](#automatic-merging) · [Checks and reuse of results](#checks-and-reuse-of-results) · [Reviews](#reviews) · [Copilot reviews](#copilot-reviews) · [Timing pushes and CI](#timing-pushes-and-ci) · [T3 Code](#t3-code)
 3. The skills: [document-pr](#document-pr) · [prep-pr](#prep-pr-step-by-step) · [Quick mode](#quick-mode) · [merge-pr](#merge-pr-step-by-step) · [Force mode](#force-mode)
 4. Versions: [Versions and changelog](#versions-and-changelog) · [Go submodule tags](#go-submodule-tags) · [Stacked pull requests](#stacked-pull-requests)
 5. Building it: [Adding parallel reviews to an existing implementation](#adding-parallel-reviews-to-an-existing-implementation) · [Recovery](#recovery) · [Packaging](#packaging) · [Acceptance scenarios](#acceptance-scenarios) · [Open points](#open-points)
@@ -219,7 +219,7 @@ It never commits, pushes, creates or merges PRs, tags or releases.
 
 ```text
 merge-pr - bring an existing pull request up to date, give it its version number,
-wait for CI, merge it, check the result, and tag and release it if you want.
+wait for CI, verify the merge and handle optional tags and releases.
 
 Usage:
   /merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)
@@ -243,6 +243,7 @@ Flags of all three skills:
 
 Defaults are the built-in ones. Your settings can change them: see --config.
 Merge settings that are missing in the repository file are asked about.
+Tagging before merge needs explicit approval and a merge commit.
 
 Examples:
   /merge-pr 123
@@ -921,7 +922,7 @@ Read all reviews, review threads and pending requests of the PR, including outda
 
 ### Requesting one
 
-1. Request it only after the last push of publishing, which is the one that renames the notes file. Otherwise the review would refer to an older commit.
+1. Request it only after the final push, including any notes rename. Otherwise the review would refer to an older commit.
 2. Look at the PR itself. If a Copilot review of the current commit is finished, do not request one. If one is pending, no matter who or which repository rule requested it, do not request another, but wait for that one. A repository rule alone proves nothing: if no review is pending or finished, request one.
 3. Request with `gh pr edit <number> --add-reviewer "@copilot"`. If that is not supported, use GitHub's REST API: `gh api repos/{owner}/{repo}/pulls/<number>/requested_reviewers -f "reviewers[]=copilot-pull-request-reviewer[bot]"`. Read back that the review is pending or finished, because GitHub can ignore the request without an error.
 4. **If a request is turned on, wait for the review of the current commit,** like for any other reviewer, also with `--quick`. This has nothing to do with `--watch`, which waits for CI and other feedback. It usually takes less than a minute. After `timeoutMinutes`, report it as unfinished and continue. The next run or `merge-pr` picks it up. If no request is turned on, a pending review by others is mentioned, but not waited for without `--watch`.
@@ -961,6 +962,12 @@ Rules:
 - Copilot's review is normally only a comment. Do not count it as an approval that the repository requires.
 - With `--quick`, publish first and handle existing comments directly afterwards.
 
+## Timing pushes and CI
+
+During preparation and merging, including previews, read the workflow triggers and plan around the slowest independent work. Push the final commit as soon as the pre-push requirements are met. Run already authorized trials alongside checks, and use that time for PR text and feedback. Keep publication and deployment separate from PR checks. See [CI guidance](shared/references/ci.md) for workflow matching, release order and recovery.
+
+`prw github ci --workflow <filename> --event <event>` previews typical wall time. `prw github ci --commit <sha>` reads one Actions snapshot with jobs, steps and estimates. These are advisory. A missing run or a time estimate cannot satisfy a required check.
+
 ## T3 Code
 
 Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible in the thread. Elsewhere, where these tools do not exist, use `gh`.
@@ -980,6 +987,7 @@ Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible 
 | Merge | `pull_request_merge` with `expectedHeadSha` and the method, never with `auto`. See [step 7](#7-merge) for the commit message. | `gh pr merge` |
 | Request Copilot, turn off auto-merge, use a merge queue | No tool for it: ask before using the command line | `gh pr edit`, `gh api graphql` |
 
+- Recover the thread’s PR links and existing watches with `list_thread_pull_requests`. Read the current head, checks and threads with `pull_request_read`. Separate runs such as deployments need their own completion event or an explicit handoff.
 - **Waiting in T3 Code is driven by events.** No loops, `sleep`, repeated reading or scheduled wake-ups. Handle existing comments before watching, because only new events wake the thread. After waking up, read the current state again. A wake-up is not a decision to merge.
 - `prep-pr --watch` watches until the checks finish (`until: "checks"`), `merge-pr` until the merge (`until: "merged"`).
 - **Call `unwatch_pull_request`** before asking a question that blocks the work, and when handing back to you, stopping, or finishing. After your answer, watch again if there is still something to wait for.
@@ -1158,16 +1166,16 @@ Before the first push, compare the name with the change. Replace a placeholder o
 2. Check for [other writers](#other-active-writers) and [automatic merging](#automatic-merging).
 3. Push, and link the PR in T3 Code after this and every later push. Use a normal push whenever possible. After a rebase, use `--force-with-lease=refs/heads/<branch>:<last seen commit>`, which refuses to overwrite commits the skill has not seen. If it refuses, look again. Never force past it.
 4. Create the PR, or update the existing one. Keep its draft status and visibility.
-5. Rename the notes file with the PR number, commit and push.
+5. If the notes still need their PR number, rename them immediately, commit and push after the usual safeguards.
 6. Read back that GitHub shows the expected commit, and publish the final description.
 7. Request a Copilot review if that is turned on, and wait for it.
 8. Handle all Copilot comments. If that changed code, run the affected checks and review the fixes as in the loop. Then update notes and description.
 
 ### 6. Finish
 
-Report the PR's link, latest commit, what was checked and reviewed, what was skipped and why, open points, and the suggested version step.
+Report the PR's link, latest commit, [CI progress on that commit](#timing-pushes-and-ci), what was checked and reviewed, what was skipped and why, open points, and the suggested version step.
 
-Without `--watch`, stop here and do not wait for CI. With `--watch`, continue until CI has finished and all feedback that arrived has been handled:
+Unless `--watch` or `prepPr.watch` enables watching, stop here without waiting for CI. When watching, continue until CI has finished and all feedback that arrived has been handled:
 
 - Fix failures caused by this PR, push, and wait again. Repeat a check once if the infrastructure clearly failed.
 - Handle Copilot comments as described. Fix verified comments from people too, but only draft the replies.
@@ -1198,7 +1206,7 @@ If a check fails or a required one cannot run, say so and ask whether to publish
 
 ### 1. Find the PR and read its state
 
-Do the same as in [step 1 of prep-pr](#1-look-at-the-situation) for the PR. Also read its latest commit, checks, required checks, approvals, discussions, draft status, the target's protection rules, and whether a merge queue is required.
+Check [existing tags and publication](shared/references/recovery.md#an-early-tag) before edits or version planning. Resume a tagged PR with the recorded version and commits. Otherwise do the same as in [step 1 of prep-pr](#1-look-at-the-situation) for the PR. Also read its latest commit, checks, required checks, approvals, discussions, draft status, the target's protection rules, and whether a merge queue is required.
 
 | Situation | Action |
 | --- | --- |
@@ -1261,7 +1269,7 @@ One separate commit contains exactly:
 
 After each push and before the merge, list every file that differs from the PR as it was before this run, without what came from the target branch.
 
-Settings you chose to save go into their own commit before the release commit. Then update title and description with the version, check for other writers and automatic merging, push, and link the PR in T3 Code.
+Settings you chose to save go into their own commit before the release commit. Then check for other writers and automatic merging, push, and link the PR in T3 Code. Update title and description with the version while CI runs.
 
 Follow the repository's existing headings and titles. Otherwise use `## [v1.3.0] - YYYY-MM-DD` and the title `v1.3.0: Serve Markdown documents`.
 
@@ -1288,8 +1296,9 @@ Do not merge into the gap without this decision, and check the result afterwards
 **Steps:**
 
 1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and automatic merging.
-2. **If the target moved,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. Do this once for each time the target moves. If it keeps moving faster than CI, say so and ask.
-3. Merge with the method, the expected commit and a clean commit message. The message is the title and this PR's notes, without attribution lines.
+2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. Do this once for each time the target moves. If it keeps moving faster than CI, say so and ask.
+3. If explicitly approved, [tag the tested PR commit](shared/references/ci.md#when-the-project-needs-a-tag-before-merge) after all checks pass, even with `--force`. Verify the build and any required publication. Recheck readiness and stop on any drift. Only a merge commit preserves this route.
+4. Merge with the method, the expected commit and a clean commit message. The message is the title and this PR's notes, without attribution lines.
    - **In T3 Code:** `pull_request_merge` protects the commit (`expectedHeadSha`) but cannot set a message, so GitHub's default is used. Read the repository setting (`squash_merge_commit_title`, `squash_merge_commit_message`). If it produces a clean message, for example from the PR's title and description, merge. If not, as in go-fs and go-mx, where GitHub joins all commit messages, ask: use `gh` for this merge, or accept GitHub's message.
    - **Elsewhere, or after you agreed to `gh`:**
 
@@ -1298,7 +1307,7 @@ Do not merge into the gap without this decision, and check the result afterwards
      ```
 
      The title is written to a temporary file, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
-4. Read back that GitHub reports the PR as merged, and get the actual commit on the target branch.
+5. Read back that GitHub reports the PR as merged, and get the actual commit on the target branch.
 
 A failed required check, an unexpected commit on the PR, or a refused merge stops the run with an explanation. Never bypass a protection.
 
@@ -1311,19 +1320,20 @@ The queue decides the method and ignores a given commit message, so title and de
 - The merged files must be identical to the files that CI tested: `git rev-parse <commit>^{tree}` gives the same ID for both. After a merge queue that combined several PRs, the queue's successful checks take the place of this comparison.
 - The new version must be used only once: in the changelog, by tags, and by other merged PRs.
 - No notes file of this PR is left.
+- For a pre-merge tag, add `--pre-merge-tag <tag> --tag-base <saved-target-sha>` to the [release verification command](shared/references/recovery.md#an-early-tag). It must also find the tag on the tested commit and both recorded commits as merge parents.
 
-If something is wrong, for example because another change was merged in the same moment, **nothing is tagged or released, even with `"always"`**. Report what differs. When you run the command again, it shows the difference and the CI result of the target branch, and tags only after you confirm.
+If something is wrong, for example because another change was merged in the same moment, **stop further publication, even with `"always"`**. Preserve any existing tag and report what differs. For an untagged PR, when you run the command again, it shows the difference and the CI result of the target branch, and tags only after you confirm.
 
 ### 9. Tag and release
 
 Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Without a version there is neither.
 
-- The tag goes on the merged commit that was checked in step 8.
+- Normally tag the verified merge. Preserve an authorized early tag on the tested PR commit. For a build-only workflow, wait for the [expected files](shared/references/ci.md#from-tag-to-downloads) and attach them when creating the release.
 - **Go repositories with submodules** need one tag per module, see [Go submodule tags](#go-submodule-tags).
-- The release text is this version's notes. Use `gh release create --verify-tag`, because without that flag GitHub creates a missing tag by itself.
+- The release text is this version's notes. If a workflow publishes it, verify the release without creating a second one. Otherwise use `gh release create --verify-tag`, because without that flag GitHub creates a missing tag by itself.
 - Read back every tag's target and the release text.
 
-**If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. Run its dry run first if it has one. Run it in a temporary clone of the target branch, since such scripts often require a clean checkout of it. If one script does both, as `tag-release.sh` in go-fs does, and you want only the tag or only the release, ask rather than running it.
+**If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. Run its dry run first if it has one. Run it in a temporary clone at the approved commit only if the script supports that order. If one script does both, as `tag-release.sh` in go-fs does, and you want only the tag or only the release, ask rather than running it.
 
 ### 10. Finish
 
@@ -1331,7 +1341,7 @@ Report the merged commit, version, tags, release link, every file this run chang
 
 ## Force mode
 
-`/merge-pr 123 --force` means: do not wait for optional things that are still running. It does not mean: merge at any price.
+Tagging before merge requires all checks to pass even with `--force`. Otherwise, `/merge-pr 123 --force` skips waits for unfinished optional checks and reviews.
 
 | | With `--force` |
 | --- | --- |
@@ -1417,13 +1427,13 @@ The last part of a module path such as `/v2` never becomes part of the folder pr
 1. List the modules: those in `go.work`, otherwise every tracked `go.mod` outside `testdata` and `vendor`. Leave out modules that only pin tools. If it is unclear whether a module is released, ask.
 2. Give every module the same version as the root module, whether or not it changed.
 3. Check that none of the tags exists yet, locally or on GitHub.
-4. Create all tags on the merged commit and push them in one step, so that either all arrive or none: `git push --atomic origin refs/tags/v1.2.4 refs/tags/utils/v1.2.4`.
+4. Create all tags on the verified merge or explicitly approved tested PR commit and push them in one step, so that either all arrive or none: `git push --atomic origin refs/tags/v1.2.4 refs/tags/utils/v1.2.4`.
 5. Read back every tag from GitHub and compare its commit.
-6. Create one GitHub release, for the root tag.
+6. Use the root tag for any approved release. Verify automatic publication or attach the expected build files to the manual release.
 
 Local `replace` lines and the placeholder version `v0.0.0-00010101000000-000000000000` in submodules stay as they are. They are intended.
 
-GitHub starts no tag-triggered workflows when more than three tags are pushed at once. If the repository has such a workflow and more than three modules, say so in the report.
+GitHub starts no tag-triggered workflows when more than three tags are pushed at once. If the repository has such a workflow and more than three modules, agree on how to start the build before tagging.
 
 ### Stacked pull requests
 
@@ -1449,7 +1459,7 @@ Backport this change at the point where the workflow calls reviewers. Keep the e
 
 ## Recovery
 
-Running the same command again is always the way to continue.
+Repeat the same command. Before applying the table, [check for early tags](shared/references/recovery.md#an-early-tag). For an open tagged PR, `prw release resume` checks the saved tag, head and target before continuing. Preserve the existing version and stop on drift.
 
 | What it finds | What it does |
 | --- | --- |
@@ -1643,7 +1653,7 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 | `--quick`, and the rebase has a conflict. | A clear one is resolved, an unclear one is asked about. The PR is not published without the rebase unless you choose that. |
 | `--quick` in a repository without `VERSION` and `CHANGELOG.md`. | Both questions are asked and the answers saved. |
 | `--quick` in a private repository, or with a draft PR. | The repository stays private, and the PR stays a draft. |
-| `--force`, and an optional check is still running. | The PR is merged and the check is listed. Nothing is tagged before it passes or you confirm. |
+| `--force`, and an optional check is still running. | Normally the PR is merged and the check is listed. Nothing is tagged before it passes or you confirm. For an early tag, wait for the check to pass. |
 | `--force`, and an optional check has failed. | A question. |
 | `--force`, and a required check is still running. | It waits and explains why. No auto-merge is turned on. |
 
@@ -1655,7 +1665,7 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 | `merge-pr` resolves a conflict in login code by hand. | Only this resolution is reviewed, including the adversarial review. |
 | Two PRs ask for a patch on v1.2.3, and the first is merged while the second waits for CI. | The second changes from v1.2.4 to v1.2.5, asks again and waits for new checks. One changelog entry per PR. |
 | The target is unprotected, and `targetRace` is not saved. | A question before merging. |
-| `targetRace` is `"merge"`, and another change is merged in the last seconds. | The check in step 8 finds it. Nothing is tagged or released, even with `"always"`. |
+| `targetRace` is `"merge"`, and another change is merged in the last seconds. | The check in step 8 finds it. Stop further publication and report any existing tag or release. |
 | The target requires a merge queue. | The PR enters it with the explicit call and the expected commit, only after all answers and passed checks. `gh pr merge` is not used, and auto-merge is never on. |
 | `merge-pr` is called while another branch is checked out. | It asks before creating a temporary worktree. |
 | The change adds a feature to v1.2.3. | v1.3.0 is suggested. With `"smallest"`, v1.2.4. |

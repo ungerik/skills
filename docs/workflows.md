@@ -6,9 +6,9 @@ Pick the task you want to follow. Each skill runs independently. Publishing stop
 | --- | --- |
 | [prep-pr](#prep-pr) | [Project checks](#project-checks) → [Reviewer selection](#who-reviews-the-change) → [Review and fix loop](#review-and-fix-loop) → [Documentation](#document-pr) → [Copilot feedback](#copilot-feedback) |
 | [document-pr](#document-pr) | Inspect the diff, choose a writer, check the draft and update the PR. No code reviewers run. |
-| [merge-pr](#merge-pr) | [Project checks](#project-checks) → [Copilot feedback](#copilot-feedback) → [Review of fixes](#review-and-fix-loop) → [Release notes and version](release-notes.md) → CI, merge and verification |
+| [merge-pr](#merge-pr) | [Project checks](#project-checks) → [Copilot feedback](#copilot-feedback) → [Review of fixes](#review-and-fix-loop) → [Release notes and version](release-notes.md) → [CI and trial builds](#ci-and-trial-builds) → Merge and verification |
 
-Read each flowchart **down the left side**. Follow a dashed arrow when the condition on the right applies. Arrows running back up the left edge show what repeats. Open any diagram to zoom in.
+Read each flowchart **down the left side**. Follow a dashed arrow when the condition on the right applies. Arrows running back up the left edge show what repeats. In the merge diagram, solid arrows split into two release orders. Follow the agreed column until the paths rejoin. Open any diagram to zoom in.
 
 ## Before the work starts
 
@@ -21,7 +21,7 @@ Each skill ships with its own instructions, shared references and a Python helpe
 
 ## prep-pr
 
-[![Preparation flow from finding the target through rebase, checks, reviews, documentation and publishing. Copilot fixes and optional CI monitoring can send changes back for another push.](workflows/prep-pr.svg)](workflows/prep-pr.svg)
+[![Preparation flow from finding the target through rebase, checks, reviews, documentation and publishing. Report CI on the final commit. Copilot fixes and optional CI monitoring can send changes back for another push.](workflows/prep-pr.svg)](workflows/prep-pr.svg)
 
 **What changes the route?** [Quick mode](commands.md#prep-pr) still checks the entire diff once for serious bugs. Only explicitly requested extra reviewers join that pass. A later normal run finishes the remaining work on the same PR. With `--no-fix`, checks use their read-only form and findings wait for a decision. Documentation and publication can still proceed.
 
@@ -45,7 +45,7 @@ The current model writes directly if it appears anywhere in [the configured list
 
 ## merge-pr
 
-[![Merge flow from selecting the PR and version to checks, merging and optional release. A moving target or removal from the queue sends work back to the rebase. Failed verification blocks tags and releases.](workflows/merge-pr.svg)](workflows/merge-pr.svg)
+[![Run checks and trials together. Normally merge and verify before tagging. An approved early tag starts the build on the tested PR commit and requires a merge commit. Verify downloads and deployment separately.](workflows/merge-pr.svg)](workflows/merge-pr.svg)
 
 ### What can send a merge back or stop it?
 
@@ -53,17 +53,30 @@ The current model writes directly if it appears anywhere in [the configured list
 | --- | --- |
 | [Stacked PR](../shared/references/stacked.md) | Merge the parent separately. Check the new target and replay only the child’s changes. If the boundary is unclear, ask. |
 | No prior review, or changes since review | Warn and report it. Run `prep-pr` first if you want a complete review. Merging reviews only its own substantial fixes. |
-| Version conflict | Check the target, tags, changelog and merged PR titles. Recalculate an automatic number. An unavailable exact number needs a new choice. [Version rules](../shared/references/versions.md) |
+| Version conflict before tagging | Check the target, tags, changelog and merged PR titles. Recalculate an automatic number. An unavailable exact number needs a new choice. [Version rules](../shared/references/versions.md) |
 | Target can change immediately before merge | Use the required queue or branch protection where available. Otherwise follow the configured choice or ask whether to proceed and verify. A refused merge stops the run. |
 | Optional checks still running with `--force` | Required checks and approvals still apply. Wait for success or confirmation before tagging or releasing, even if configured to do so automatically. |
-| Merged files differ from the tested files | Withhold tags and release. On a rerun, show the difference and target CI before asking whether to tag. A manual merge missing its release commit may need a follow-up PR. |
+| The project needs a tag before merge | Get explicit approval and wait for all checks. Tag the tested PR commit, check the build and any required publication, then use a merge commit. Squash, rebase and queues cannot be used for this route. |
+| A tag already exists on the PR | [Resume the same version](../shared/references/recovery.md#an-early-tag). Stop if the PR head, target or tag changed. |
+| A tag starts a build | Normally tag the verified merge. [Check the files](release-notes.md#when-the-tag-starts-a-build) before attaching them to a manual release or verify the downloads on an automated release. |
+| Merged files differ from the tested files | Stop further publication. Preserve any early tag and report what is public. For an untagged PR, show the difference and target CI before asking whether to tag. A manual merge missing its release commit may need a follow-up PR. |
 | Project uses a tag script or several Go modules | Check changed scripts before running them in a temporary clone. For [Go modules](../shared/references/go-modules.md), push missing tags together for all released modules, skip tools-only modules and publish one root release. |
 
 **Inside this flow** · [Checks](#project-checks) · [Feedback](#copilot-feedback) · [Patch review](#review-and-fix-loop) · [Release notes](release-notes.md) · [Full instructions](../skills/merge-pr/SKILL.md)
 
+## CI and trial builds
+
+[![Example timeline. PR checks take 12 minutes and an authorized trial build takes 20 minutes. Running them together takes 20 minutes. The trial needs its own completion notification.](workflows/ci.svg)](workflows/ci.svg)
+
+**How long is left?** The skills use the median duration of at least three recent successful first attempts of the same workflow and event. They report the active step and flag uncertain waits. Only the actual results count toward readiness.
+
+**What wakes the thread?** [T3 Code](../shared/references/t3-code.md) watches the open PR. A separate trial, release or deployment needs its own completion event. If none is available, the report links the pending run and explains how to resume. After merging, check any required deployment against the commit it actually deploys.
+
+[CI timing and release order](../shared/references/ci.md) · [Back to prep-pr](#prep-pr) · [Back to merge-pr](#merge-pr)
+
 ## Project checks
 
-[![Check plan, command approval, result reuse, failure diagnosis and coverage. A fix repeats affected tests. Additional tests or profiles trigger a new coverage measurement.](workflows/checks.svg)](workflows/checks.svg)
+[![Plan the push around CI triggers, run independent checks together and reuse valid results. A fix repeats affected tests. Additional tests or profiles trigger a new coverage measurement.](workflows/checks.svg)](workflows/checks.svg)
 
 [Check rules](../shared/references/checks.md) · [Configure commands and dependencies](settings.md#custom-checks) · [Back to prep-pr](#prep-pr) · [Back to merge-pr](#merge-pr)
 

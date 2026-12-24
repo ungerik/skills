@@ -442,6 +442,77 @@ class Release(RepositoryTest):
         self.prw("notes", "mark", "--bump", "patch", "--reason", "only a fix")
         self.assertEqual(self.read("_PR_CHANGELOG.md"), re.sub(r"\{.*\}", '{"bump": "patch", "reason": "only a fix"}', NOTES))
 
+    def prepared_for_tag(self):
+        self.start()
+        self.prw("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
+        tested = self.commit("v1.3.0: Feature")
+        return ("--pr", "7", "--version", "1.3.0", "--tested", tested), self.git("rev-parse", "origin/main"), tested
+
+    def test_resume_and_verify_a_tagged_pr(self):
+        args, base, tested = self.prepared_for_tag()
+        self.git("tag", "-a", "v1.3.0", "-m", "Release", tested)
+        tag = ("--pre-merge-tag", "v1.3.0", "--tag-base", base)
+        resume = ("release", "resume", *args, *tag, "--base", "main")
+        self.assertTrue(self.prw(*resume, "--commit", tested)["ok"])
+        self.assertFalse(self.prw(*resume, "--commit", tested, "--title", "v1.3.0: Other")["ok"])
+        self.assertFalse(self.prw(*resume, "--commit", tested, "--manifest", "missing.json")["ok"])
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge #7", "feature")
+        verify = ("release", "verify", *args, "--commit", self.git("rev-parse", "HEAD"))
+        self.assertFalse(self.prw(*verify)["ok"])
+        self.assertTrue(self.prw(*verify, *tag)["ok"])
+        self.assertFalse(self.prw(*verify, *tag, "--tag-base", self.git("rev-parse", "feature^"))["ok"])
+        self.assertFalse(self.prw("release", "verify", *args, *tag, "--commit", tested)["ok"])
+        # Both parents are right but the merge discarded the tested changes.
+        changed = self.git("commit-tree", base + "^{tree}", "-p", base, "-p", tested, "-m", "Bad merge")
+        self.assertIn("a.txt", self.prw("release", "verify", *args, *tag, "--commit", changed)["differentFiles"])
+
+    def test_tagged_pr_cannot_be_replaced_even_with_identical_files(self):
+        args, base, tested = self.prepared_for_tag()
+        self.git("tag", "1.3.0", tested)
+        tag = ("--pre-merge-tag", "1.3.0", "--tag-base", base)
+        resume = ("release", "resume", *args, *tag)
+        self.assertTrue(self.prw(*resume, "--commit", tested)["ok"])
+        self.assertFalse(self.prw(*resume, "--commit", self.commit("later push"))["ok"])
+        self.git("switch", "-q", "main")
+        self.git("merge", "-q", "--squash", "feature")
+        squashed = self.commit("Squashed #7")
+        result = self.prw("release", "verify", *args, *tag, "--commit", squashed)
+        self.assertEqual(result["mergedTree"], result["testedTree"])
+        self.assertFalse(result["ok"])
+        self.git("push", "-q", "origin", "main")
+        self.assertFalse(self.prw(*resume, "--commit", tested)["ok"])
+
+    def test_resume_requires_the_recorded_tag_and_target(self):
+        args, base, tested = self.prepared_for_tag()
+        self.assertIn("--commit", self.prw_error("release", "resume", *args))
+        self.assertIn("--tested", self.prw_error("release", "resume", "--pr", "7", "--commit", tested))
+        resume = ("release", "resume", *args, "--commit", tested)
+        self.assertIn("--tag-base", self.prw_error(*resume))
+        self.assertIn("only with", self.prw_error("release", "prepare", *args, "--tag-base", base))
+        resume += ("--tag-base", base, "--pre-merge-tag")
+        self.assertIn("does not match", self.prw_error(*resume, "v1.4.0"))
+        self.assertIn("full commit", self.prw_error(*resume, "1.3.0", "--tested", "HEAD"))
+        self.assertFalse(self.prw(*resume, "v1.3.0")["ok"])
+        self.git("tag", "1.3.0", base)
+        self.assertFalse(self.prw(*resume, "1.3.0")["ok"])
+        self.git("tag", "v1.3.0", tested)
+        self.assertFalse(self.prw(*resume, "v1.3.0")["ok"])
+
+    def test_matching_record_cannot_authorize_an_unrelated_target_or_a_tree_tag(self):
+        args, base, tested = self.prepared_for_tag()
+        self.git("tag", "v1.3.0", tested)
+        resume = ("release", "resume", *args, "--commit", tested, "--pre-merge-tag", "v1.3.0")
+        # A target with the same files can still have an unrelated history.
+        unrelated = self.git("commit-tree", base + "^{tree}", "-m", "Unrelated root")
+        self.git("push", "-q", "origin", unrelated + ":refs/heads/other")
+        self.assertFalse(self.prw(*resume, "--base", "other", "--tag-base", unrelated)["ok"])
+        self.assertTrue(self.prw(*resume, "--base", "main", "--tag-base", base)["ok"])
+        self.git("branch", "only-local", base)
+        self.assertIn("fetched target", self.prw_error(*resume, "--base", "only-local", "--tag-base", base))
+        self.git("tag", "1.3.0", tested + "^{tree}")
+        self.assertFalse(self.prw(*resume, "--base", "main", "--tag-base", base)["ok"])
+
     def test_the_merged_result(self):
         self.start()
         self.prw("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")

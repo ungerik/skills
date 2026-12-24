@@ -105,7 +105,7 @@ They draft replies for discussions involving other people and ask before posting
 | Flag | Built-in default | Effect |
 | --- | --- | --- |
 | `--method METHOD` | `squash` | Choose `squash`, `merge` or `rebase` where allowed. A required queue controls the method. |
-| `--tag WHEN` | `ask` | Create the tag on the verified merged commit. Choose `ask`, `always` or `never`. |
+| `--tag WHEN` | `ask` | Normally tag the verified merge. [Tagging before merge](release-notes.md#when-the-tag-starts-a-build) requires explicit approval and `--method merge`. Choose `ask`, `always` or `never`. |
 | `--release WHEN` | `ask` | Publish a GitHub release. Same choices as tagging. Requires a matching tag. |
 | `--delete-branch`, `--no-delete-branch` | GitHub repository policy | Request deletion or retention of the remote PR branch after merge. |
 | `--force` | Off | Skip waiting for unfinished optional checks and reviews. Report failures and ask about them. Required checks, approvals and queues still apply. |
@@ -113,7 +113,7 @@ They draft replies for discussions involving other people and ask before posting
 With no required checks, `--force` can skip waiting for all pending CI.
 If checks were still running, tagging and release wait for success or your
 confirmation, even with `always`. A failed verification of the merged files
-stops both actions.
+stops further publication. An early tag waits for all checks even with `--force`.
 
 See [how to publish, document and merge](how-to.md) and
 [why the version can change](release-notes.md).

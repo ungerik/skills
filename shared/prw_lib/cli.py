@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
+from . import checks, ci, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
 from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
 SKILLS = ("prep-pr", "document-pr", "merge-pr")
@@ -220,6 +220,8 @@ def cmd_notes(options):
 
 
 def cmd_release(options):
+    if options.action not in ("verify", "resume") and (options.pre_merge_tag is not None or options.tag_base is not None):
+        raise Problem("Use --pre-merge-tag and --tag-base only with release resume or verify.")
     _, loaded = _context(options)
     root, target = loaded["root"] or repo_root(), loaded["target"]
     source, changelog = _source(options, root, target, loaded)
@@ -251,12 +253,18 @@ def cmd_release(options):
         return release.check_commit(root, options.commit or "HEAD", options.pr, allowed)
     if options.action == "changes":
         return release.changes(root, target, _need(options.since, "changes needs --since <commit of the PR before this run>."), options.commit or "HEAD")
+    resume = options.action == "resume"
+    if resume:
+        if not target or not target.startswith("origin/"):
+            raise Problem("Resuming a tagged PR needs a fetched target branch. Fetch it from origin and give --base.")
+        target = f"refs/remotes/{target}"
+    if not options.commit or not options.tested:
+        raise Problem(f"{options.action} needs --commit <{'current PR head' if resume else 'merged'}> and --tested <commit>.")
     titles = github.merged_titles(root, without=options.pr) if options.github else []
-    _need(options.commit, "verify needs --commit <merged> and --tested <commit>.")
-    _need(options.tested, "verify needs --commit <merged> and --tested <commit>.")
     mirrors = options.manifest or loaded["values"]["project"]["manifests"]
     return release.verify(root, options.commit, options.tested, options.pr, options.version, changelog, [*titles, *options.title],
-                          source, () if mirrors == "auto" else mirrors)
+                          source, () if mirrors == "auto" else mirrors, pre_merge_tag=options.pre_merge_tag,
+                          tag_base=options.tag_base, open_target=target if resume else None)
 
 
 def cmd_go(options):
@@ -268,6 +276,9 @@ def cmd_go(options):
 
 def cmd_github(options):
     root = repo_root()
+    if options.action == "ci":
+        with time_limit(options.started + 15):
+            return ci.snapshot(root, options.repo, options.commit, options.workflow, options.event)
     if options.action == "find":
         return github.find_number(root)
     if options.action == "protection":
@@ -496,20 +507,25 @@ def _parser():
     command.add_argument("--bump", choices=versions.STEPS)
     command.add_argument("--reason")
     command.add_argument("--exact", help="exact version instead of a step")
-    command = add("release", cmd_release, "prepare, find, check and verify the release commit, list all changed files, or print the notes", ("prepare", "find", "check", "changes", "verify", "text"))
+    command = add("release", cmd_release, "prepare, find or check a release, resume a tagged PR, verify a merge, list changes or print notes", ("prepare", "find", "check", "changes", "resume", "verify", "text"))
     command.add_argument("--pr", type=int)
     command.add_argument("--version")
     command.add_argument("--date")
     command.add_argument("--manifest", action="append", default=[])
     command.add_argument("--commit")
     command.add_argument("--tested")
+    command.add_argument("--pre-merge-tag", help="exact tag already pushed on the tested PR commit (resume or verify)")
+    command.add_argument("--tag-base", help="target commit recorded before pushing that tag (resume or verify)")
     command.add_argument("--since", help="commit of the PR before this run, for changes")
     command.add_argument("--title", action="append", default=[])
     command.add_argument("--github", action="store_true")
     command = add("go", cmd_go, "Go modules and their tags", ("modules", "tags"))
     command.add_argument("--version")
     command.add_argument("--include", action="append", default=[], help="folder of a module confirmed as released")
-    command = add("github", cmd_github, "read a PR or the protection of a branch", ("find", "pr", "protection"))
+    command = add("github", cmd_github, "read a PR, Actions progress or branch protection", ("find", "pr", "ci", "protection"))
+    command.add_argument("--commit", help="ci: full commit SHA for a single Actions snapshot")
+    command.add_argument("--workflow", help="ci: workflow filename or ID for a duration preview")
+    command.add_argument("--event", help="ci: trigger for the preview, such as pull_request")
     command.add_argument("--pr", type=int)
     command.add_argument("--branch")
     command.add_argument("--repo", help="owner/name, if it is not this repository")

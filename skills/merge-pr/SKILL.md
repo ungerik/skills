@@ -1,6 +1,6 @@
 ---
 name: merge-pr
-description: Merge an existing GitHub pull request - bring it up to date, give it its version number and changelog entry, wait for CI, merge it, check the result, and tag and release it if wanted. Use only when the user explicitly asks to merge, land or release a pull request, or calls merge-pr. Never use it for "prepare a PR" or "open a PR", for which prep-pr exists.
+description: Merge an existing GitHub pull request - bring it up to date, give it its version number and changelog entry, wait for CI, handle optional tags and releases in the approved order, and verify the merge. Use only when the user explicitly asks to merge, land or release a pull request, or calls merge-pr. Never use it for "prepare a PR" or "open a PR", for which prep-pr exists.
 argument-hint: "[<number>|<url>] [--force] [--method squash|merge|rebase] [--tag ask|always|never] [--release ask|always|never] [--help]"
 license: MIT
 ---
@@ -33,6 +33,8 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 Read [references/settings.md](references/settings.md), [references/dependencies.md](references/dependencies.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md).
 
 Fetch. The PR is the given one, else the only open one of the current branch (`prw github find`). A URL must belong to the repository of this folder: `prw args` refuses another one, because all later commands use only the number. Read the PR with `prw github pr` and remember its `headCommit`: the final report lists every file that differs from it. Then read the target's rules with `prw github protection --branch <target>`, and then settings, dependencies and situation with the PR's target as `--base`. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
+
+**Before edits or version selection, including on resume**, check [release activity](references/ci.md). For an early tag or publication in progress, follow [tagged PR recovery](references/recovery.md#an-early-tag) first. Skip steps 2–5 (version selection through push) for a confirmed tagged PR. Otherwise plan CI, trial builds, release and deployment.
 
 | Situation | Action |
 | --- | --- |
@@ -70,6 +72,8 @@ Collect, before changing anything: `prw settings questions` ([references/setting
 > 3. **Publish a GitHub release?** The same choices.
 > 4. **GitHub cannot stop another PR from being merged in the last seconds before this one.** Merge anyway and check the result before tagging (recommended), or do not merge? For this time, or save.
 
+Agree on the order. Normally merge and verify before tagging. If the project needs the tag earlier, ask explicitly about tagging the tested PR commit, using a merge commit and any publication before merge. Explain the effects of the tag, including builds, automatic release or deployment. Follow [early tagging](references/ci.md#when-the-project-needs-a-tag-before-merge). Saved tag settings alone do not authorize a change of order.
+
 Clear up contradictions here. A release without a tag needs an existing matching tag, else ask whether to allow the tag or skip the release. If versions come only from tags, a declined tag needs one more decision ([references/versions.md](references/versions.md)). Offer only methods in `repositorySettings.methods`.
 
 ## 3. Bring the PR up to date
@@ -99,7 +103,7 @@ Leave out `--own-pr` unless the PR is the user's and in this repository. The pro
 
 Make one separate commit of exactly these files. The title is the PR's title with the version, such as `v1.3.0: Serve Markdown documents`, unless the repository's history shows another style. Check it with `prw release check --pr 123 [--manifest <file> …]`: files in `unexpected` can come only from `prepareCommand`.
 
-Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Update title and description with the version. If more than factual fields (version, commits, check results) need updating, follow "Who writes" in [references/documentation.md](references/documentation.md) at stage `release` with `--commit HEAD`, so no local files change after the push.
+Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Verify the remote head and start any authorized independent trial now, alongside CI ([references/ci.md](references/ci.md)). Update title and description with the version. If more than factual fields (version, commits, check results) need updating, follow "Who writes" in [references/documentation.md](references/documentation.md) at stage `release` with `--commit HEAD`, so no local files change after the push.
 
 **Name every file this run changed.** List them after each push, and at the latest before the merge, because afterwards the comparison is no longer possible:
 
@@ -111,9 +115,9 @@ It compares with the original PR and leaves out what came from the target branch
 
 ## 6. Wait for CI
 
-Wait for the checks of exactly the pushed commit (`checks.commit`). Checks that have not appeared yet count as pending, not as passed: compare with `requiredChecks` and with the checks of the previous commit. All checks that run count, not only required ones, unless `--force` was given. In a repository without CI, local checks take their place, and the report says so.
+Wait for the checks of exactly the pushed commit (`checks.commit`). Checks that have not appeared yet count as pending, not as passed: compare with `requiredChecks` and with the checks of the previous commit. Wait for every check that runs. `--force` can skip optional waits only when tagging does not precede the merge. In a repository without CI, local checks take their place, and the report says so.
 
-In T3 Code, watch the PR and end the turn. Elsewhere, use `gh pr checks <number> --watch` until `project.ciTimeoutMinutes`. After a timeout, report the state. The same command continues from there.
+Report progress and any separate trial using [references/ci.md](references/ci.md). Honor required trial results separately. When waiting for PR events in T3 Code, follow [references/t3-code.md](references/t3-code.md) and end the turn. Elsewhere, use `gh pr checks <number> --watch` until `project.ciTimeoutMinutes`. After a timeout, report the state. The same command continues from there.
 
 If `pushDismissesApprovals` removed approvals, say who needs to approve again, and wait or stop.
 
@@ -127,9 +131,10 @@ If `pushDismissesApprovals` removed approvals, say who needs to approve again, a
 | `protected` | GitHub refuses an outdated PR. Merge normally. |
 | `gap` | `mergePr.targetRace` or the user's answer decides: merge, or stop. If `unreadable` is not empty, say that the rules could not be read. |
 
-1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and merging by itself.
-2. **If the target moved,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. If the target keeps moving faster than CI, say so and ask.
-3. Merge with the method, the expected commit and a clean message: the PR's title and notes, without attribution lines.
+1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and merging by itself. Check again for early tags or publication. For a tagged PR, verify [the recorded head, target and tag](references/recovery.md#an-early-tag) and the build before merging. Stop on any drift.
+2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. If the target keeps moving faster than CI, say so and ask.
+3. **Only for an approved early tag**, follow [the tagging and build instructions](references/ci.md#when-the-project-needs-a-tag-before-merge) and the project rules in step 9 (tag and release). Skip completed work. Repeat the readiness check after the build and any required publication. Use only a merge commit (`--merge` instead of `--squash` in the example).
+4. Merge with the method, the expected commit and a clean message: the PR's title and notes, without attribution lines.
    - **In T3 Code:** `pull_request_merge` protects the commit (`expectedHeadSha`) but cannot set a message. If `repositorySettings.defaultMessage.<method>.clean` is true, use it. If not, ask: use `gh` for this merge, or accept GitHub's message.
    - **Elsewhere, or after the user agreed to `gh`:**
 
@@ -139,7 +144,7 @@ If `pushDismissesApprovals` removed approvals, say who needs to approve again, a
 
      Write the title to a temporary file with your file tool, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
 
-4. Read back that GitHub reports the PR as merged, and get the actual commit (`mergeCommit`).
+5. Read back that GitHub reports the PR as merged, and get the actual commit (`mergeCommit`).
 
 A failed required check, an unexpected commit on the PR, or a refused merge stops the run with an explanation.
 
@@ -158,29 +163,33 @@ git fetch --tags origin
 prw release verify --pr 123 --commit <merged commit> --tested <last PR commit that CI tested> --version v1.3.0 --github --base <target> [--manifest <each updated mirror> …]
 ```
 
+For an early tag, add `--pre-merge-tag <exact tag> --tag-base <saved target SHA>` and use full commit IDs. Check the original tag and both merge parents. Never retag the merge.
+
 After a merge queue that combined several PRs, the queue's successful checks take the place of comparing the files.
 
-If `ok` is false, **tag and release nothing, even with `"always"`**. Report what differs. When the same command runs again, show the difference and the CI result of the target branch, and tag only after the user confirms.
+If `ok` is false, **tag and release nothing, even with `"always"`**. Report what differs. If already tagged, preserve the tag, report any publication and stop. Otherwise when the same command runs again, show the difference and the CI result of the target branch, and tag only after the user confirms.
 
 ## 9. Tag and release
 
 Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Without a version there is neither.
 
-- The tag goes on the merged commit that was checked in step 8. Go repositories need one tag per module: [references/go-modules.md](references/go-modules.md).
-- The release text is this version's notes: `prw release text --version v1.3.0 --commit <merged commit>`, or the notes themselves if there is no changelog.
-- Tag and release use `tag` from `prw version`, which can differ from the number in the version file by its `v`.
-- `gh release create v1.3.0 --verify-tag --title "$(cat <title file>)" --notes-file <file>`, with the title from a file as in step 7. Add `--latest=false` if `latest` was false. Without `--verify-tag`, GitHub creates a missing tag by itself. Mark a pre-release with `--prerelease`.
+- Normally tag the verified merge. For an approved early tag, use the tested PR commit and preserve that tag after merge. Go repositories need one tag per module: [references/go-modules.md](references/go-modules.md).
+- The release text is this version's notes: `prw release text --version v1.3.0 --commit <tagged commit>`, or the notes themselves if there is no changelog.
+- Use the original `tag` from `prw version`, which can differ from the version file by its `v`. On resume use the recorded tag, never recalculate it.
+- Follow [the tag build](references/ci.md#from-tag-to-downloads). Verify automatic releases and reuse matching results. For an authorized manual release, use `gh release create v1.3.0 [<verified files> …] --verify-tag --title "$(cat <title file>)" --notes-file <file>`, with the title from a file as in step 7. Omit the files only for releases without downloads. Add `--latest=false` if `latest` was false. Without `--verify-tag`, GitHub creates a missing tag by itself. Mark a pre-release with `--prerelease`.
 - Read back every tag's target and the release text.
 
-**If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. If the PR changed that script, show the change and ask first. Run its dry run first if it has one. Run it in a temporary clone of the target branch. If one script does both and the user wants only the tag or only the release, ask rather than running it.
+**If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. If the PR changed that script, show the change and ask first. Run its dry run first if it has one. Use a temporary clone at the approved commit. Stop if the script would tag another commit or publish before the files are ready. If one script does both and the user wants only the tag or only the release, ask rather than running it.
 
 ## 10. Finish
+
+Check any requested or project-required deployment using [references/ci.md](references/ci.md). Give separate results and links for publication and deployment, including anything pending.
 
 Report the merged commit, version, tags, release link, **every file this run changed** (the list from step 5, complete, each with a short reason, such as "version", "release notes", "conflict solved" or "fix for CI"), what was skipped, any warning about missing reviews, and `branchWarning` again if there was one. In T3 Code, stop watching the PR. Delete the remote branch according to `mergePr.deleteBranch`. With `"auto"`, GitHub does it if the repository says so. Never delete a local branch that is checked out. Mention local branches or worktrees that are now outdated. Delete temporary files, clones and worktrees of this run.
 
 ## Force mode
 
-`--force` means: do not wait for optional things that are still running. It does not mean: merge at any price.
+An early tag requires all checks to pass even with `--force`. Otherwise `--force` means: do not wait for optional things that are still running. It does not mean: merge at any price.
 
 | | With `--force` |
 | --- | --- |
