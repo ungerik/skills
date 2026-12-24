@@ -56,7 +56,8 @@ job, a retry or a run taking longer than usual may have no estimate.
 See [how the skills read Actions progress](../shared/references/ci.md).
 
 In T3 Code, `/prep-pr --watch` and `/merge-pr` use PR events to resume.
-Without `--watch`, preparation reports the current state and returns.
+You can also enable watching with [`prepPr.watch`](settings.md#documentation-and-preparation).
+When watching is off, preparation reports the current state and returns.
 A separate release or deployment needs its own completion notification.
 If none is available, the report tells you which run to check. Repeat
 the original command to verify the result and continue.

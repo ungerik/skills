@@ -11,7 +11,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 **Contents**
 
 1. Foundations: [Principles](#principles) · [Modes and flags](#modes-and-flags) · [Settings](#settings) · [Progress messages](#progress-messages) · [Dependencies](#dependencies) · [Installation](#installation)
-2. Shared behavior: [Is the work still needed?](#is-the-work-still-needed) · [Other active writers](#other-active-writers) · [Automatic merging](#automatic-merging) · [Checks and reuse of results](#checks-and-reuse-of-results) · [Reviews](#reviews) · [Copilot reviews](#copilot-reviews) · [T3 Code](#t3-code)
+2. Shared behavior: [Is the work still needed?](#is-the-work-still-needed) · [Other active writers](#other-active-writers) · [Automatic merging](#automatic-merging) · [Checks and reuse of results](#checks-and-reuse-of-results) · [Reviews](#reviews) · [Copilot reviews](#copilot-reviews) · [Timing pushes and CI](#timing-pushes-and-ci) · [T3 Code](#t3-code)
 3. The skills: [document-pr](#document-pr) · [prep-pr](#prep-pr-step-by-step) · [Quick mode](#quick-mode) · [merge-pr](#merge-pr-step-by-step) · [Force mode](#force-mode)
 4. Versions: [Versions and changelog](#versions-and-changelog) · [Go submodule tags](#go-submodule-tags) · [Stacked pull requests](#stacked-pull-requests)
 5. Building it: [Adding parallel reviews to an existing implementation](#adding-parallel-reviews-to-an-existing-implementation) · [Recovery](#recovery) · [Packaging](#packaging) · [Acceptance scenarios](#acceptance-scenarios) · [Open points](#open-points)
@@ -219,7 +219,7 @@ It never commits, pushes, creates or merges PRs, tags or releases.
 
 ```text
 merge-pr - bring an existing pull request up to date, give it its version number,
-wait for CI, merge it, check the result, and tag and release it if you want.
+wait for CI, verify the merge and handle optional tags and releases.
 
 Usage:
   /merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)
@@ -243,6 +243,7 @@ Flags of all three skills:
 
 Defaults are the built-in ones. Your settings can change them: see --config.
 Merge settings that are missing in the repository file are asked about.
+Tagging before merge needs explicit approval and a merge commit.
 
 Examples:
   /merge-pr 123
@@ -921,7 +922,7 @@ Read all reviews, review threads and pending requests of the PR, including outda
 
 ### Requesting one
 
-1. Request it only after the last push of publishing, which is the one that renames the notes file. Otherwise the review would refer to an older commit.
+1. Request it only after the final push, including any notes rename. Otherwise the review would refer to an older commit.
 2. Look at the PR itself. If a Copilot review of the current commit is finished, do not request one. If one is pending, no matter who or which repository rule requested it, do not request another, but wait for that one. A repository rule alone proves nothing: if no review is pending or finished, request one.
 3. Request with `gh pr edit <number> --add-reviewer "@copilot"`. If that is not supported, use GitHub's REST API: `gh api repos/{owner}/{repo}/pulls/<number>/requested_reviewers -f "reviewers[]=copilot-pull-request-reviewer[bot]"`. Read back that the review is pending or finished, because GitHub can ignore the request without an error.
 4. **If a request is turned on, wait for the review of the current commit,** like for any other reviewer, also with `--quick`. This has nothing to do with `--watch`, which waits for CI and other feedback. It usually takes less than a minute. After `timeoutMinutes`, report it as unfinished and continue. The next run or `merge-pr` picks it up. If no request is turned on, a pending review by others is mentioned, but not waited for without `--watch`.
@@ -1172,9 +1173,9 @@ Before the first push, compare the name with the change. Replace a placeholder o
 
 ### 6. Finish
 
-Report the PR's link, latest commit, what was checked and reviewed, what was skipped and why, open points, and the suggested version step.
+Report the PR's link, latest commit, [CI progress on that commit](#timing-pushes-and-ci), what was checked and reviewed, what was skipped and why, open points, and the suggested version step.
 
-Without `--watch`, stop here and do not wait for CI. With `--watch`, continue until CI has finished and all feedback that arrived has been handled:
+Unless `--watch` or `prepPr.watch` enables watching, stop here without waiting for CI. When watching, continue until CI has finished and all feedback that arrived has been handled:
 
 - Fix failures caused by this PR, push, and wait again. Repeat a check once if the infrastructure clearly failed.
 - Handle Copilot comments as described. Fix verified comments from people too, but only draft the replies.
@@ -1319,7 +1320,7 @@ The queue decides the method and ignores a given commit message, so title and de
 - The merged files must be identical to the files that CI tested: `git rev-parse <commit>^{tree}` gives the same ID for both. After a merge queue that combined several PRs, the queue's successful checks take the place of this comparison.
 - The new version must be used only once: in the changelog, by tags, and by other merged PRs.
 - No notes file of this PR is left.
-- For a pre-merge tag, `prw release verify --pre-merge-tag <tag> --tag-base <saved-target-sha>` must also find the tag on the tested commit and both recorded commits as merge parents.
+- For a pre-merge tag, add `--pre-merge-tag <tag> --tag-base <saved-target-sha>` to the [release verification command](shared/references/recovery.md#an-early-tag). It must also find the tag on the tested commit and both recorded commits as merge parents.
 
 If something is wrong, for example because another change was merged in the same moment, **stop further publication, even with `"always"`**. Preserve any existing tag and report what differs. For an untagged PR, when you run the command again, it shows the difference and the CI result of the target branch, and tags only after you confirm.
 
@@ -1340,7 +1341,7 @@ Report the merged commit, version, tags, release link, every file this run chang
 
 ## Force mode
 
-`/merge-pr 123 --force` means: do not wait for optional things that are still running. It does not mean: merge at any price.
+Tagging before merge requires all checks to pass even with `--force`. Otherwise, `/merge-pr 123 --force` skips waits for unfinished optional checks and reviews.
 
 | | With `--force` |
 | --- | --- |
@@ -1652,7 +1653,7 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 | `--quick`, and the rebase has a conflict. | A clear one is resolved, an unclear one is asked about. The PR is not published without the rebase unless you choose that. |
 | `--quick` in a repository without `VERSION` and `CHANGELOG.md`. | Both questions are asked and the answers saved. |
 | `--quick` in a private repository, or with a draft PR. | The repository stays private, and the PR stays a draft. |
-| `--force`, and an optional check is still running. | The PR is merged and the check is listed. Nothing is tagged before it passes or you confirm. |
+| `--force`, and an optional check is still running. | Normally the PR is merged and the check is listed. Nothing is tagged before it passes or you confirm. For an early tag, wait for the check to pass. |
 | `--force`, and an optional check has failed. | A question. |
 | `--force`, and a required check is still running. | It waits and explains why. No auto-merge is turned on. |
 
