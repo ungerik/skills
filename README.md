@@ -4,7 +4,7 @@ This is Erik’s collection of reusable skills for AI coding agents. They work i
 
 Here’s a typical pull request (PR) workflow for a GitHub project with a version number and a changelog.
 
-![prep-pr publishes a pull request. Run merge-pr separately to merge it. Both include the documentation steps available through document-pr.](docs/pr-workflow.svg)
+![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, merge and verify any required deployment. Both include the documentation steps available through document-pr.](docs/pr-workflow.svg)
 
 | Skill | What it does |
 | --- | --- |
@@ -16,7 +16,7 @@ They support GitHub only. You can install and run each skill on its own.
 
 ## Documentation
 
-- [Follow the detailed workflow diagrams](docs/workflows.md) for each skill, including reviewer selection, fixes, retries and recovery.
+- [Follow the detailed workflow diagrams](docs/workflows.md) for each skill, including reviewer selection, fixes, [CI and trial builds](docs/workflows.md#ci-and-trial-builds), retries and recovery.
 - [Preview your first draft PR](docs/first-preview.md) without publishing it or running reviewers.
 - [Publish, document or merge a PR](docs/how-to.md) and resume an interrupted run.
 - Look up [commands and flags](docs/commands.md) or [settings and custom checks](docs/settings.md).

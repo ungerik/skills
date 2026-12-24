@@ -35,6 +35,32 @@ to open a ready PR this time.
 To decide on fixes yourself, add `--no-fix`. That still allows publication.
 Use `--dry-run` for a preview.
 
+## Know what is still running
+
+Use `/prep-pr --dry-run` or `/merge-pr 123 --dry-run` to see which push
+or PR event starts CI, what can run alongside it and which work must wait.
+The skills can estimate a workflow's duration from recent successful runs.
+They keep required checks before the push and avoid pushing an intermediate
+commit just to start CI.
+
+For example, [the PR checks and a separately authorized trial build](workflows.md#ci-and-trial-builds) can
+run together on the release commit. If the checks take 12 minutes and the
+trial takes 20, allow roughly 20 minutes for both. A publication that needs
+the trial to pass adds its own time. Deployment from the merge commit can
+still be pending after the release appears.
+
+When reporting progress, the skills name the blocking check or build step
+and link to the run when available. Estimates use the median of at least
+three successful first attempts of the same workflow and event. A queued
+job, a retry or a run taking longer than usual may have no estimate.
+See [how the skills read Actions progress](../shared/references/ci.md).
+
+In T3 Code, `/prep-pr --watch` and `/merge-pr` use PR events to resume.
+Without `--watch`, preparation reports the current state and returns.
+A separate release or deployment needs its own completion notification.
+If none is available, the report tells you which run to check. Repeat
+the original command to verify the result and continue.
+
 ## Update documentation without committing
 
 1. Open the PR branch and preview the work.

@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1620" viewBox="0 0 980 1620"
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="1736" viewBox="0 0 980 1736"
      role="img" aria-labelledby="title description">
   <title id="title">prep-pr  /  From local changes to a published PR</title>
-  <desc id="description">Start on the branch you want to publish. By default, handle any Copilot feedback and stop without waiting for CI. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
+  <desc id="description">Prepare and push the reviewed changes, number any new notes and report CI progress on the final commit. By default, handle Copilot feedback and stop without waiting for CI. When watching, T3 Code resumes on PR events. Follow the left column down and the arrows back up after fixes.</desc>
   <style>
     text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
     .heading { font-size: 26px; font-weight: bold; fill: #1b54ae }
@@ -30,15 +30,15 @@
       <path d="M0 0L6 3L0 6Z" fill="#73869d"/>
     </marker>
   </defs>
-  <rect width="980" height="1620" rx="16" fill="#f7f9fc"/>
+  <rect width="980" height="1736" rx="16" fill="#f7f9fc"/>
   <text x="24" y="38" class="heading">prep-pr  /  From local changes to a published PR</text>
   <text x="24" y="68">Start on the branch you want to publish. By default, handle any Copilot feedback and stop without waiting for CI.</text>
   <path d="M24 86H956" stroke="#d4dfea"/>
 
   <path class="back" d="M78 1310H67q-10 0 -10 -10V1204q0 -10 10 -10H75"/>
   <text class="loop" transform="translate(49 1252) rotate(-90)">Fix ready</text>
-  <path class="back" d="M78 1439H41q-10 0 -10 -10V1075q0 -10 10 -10H75"/>
-  <text class="loop" transform="translate(23 1252) rotate(-90)">Fix and push again</text>
+  <path class="back" d="M78 1555H41q-10 0 -10 -10V1075q0 -10 10 -10H75"/>
+  <text class="loop" transform="translate(23 1310) rotate(-90)">Fix and push again</text>
 
   <g transform="translate(0 104)">
     <g>
@@ -197,8 +197,8 @@
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action">Push and open or update the PR</text>
-      <text x="94" y="53">Keep existing draft status. Number the notes,</text>
-      <text x="94" y="75">commit and push. Verify the commit and PR text.</text>
+      <text x="94" y="53">Keep draft status. Include numbered notes if</text>
+      <text x="94" y="75">possible. For a new PR, number them next.</text>
     </g>
     <path d="M517 46H558" class="branch"/>
     <g class="retry">
@@ -230,9 +230,26 @@
   <g transform="translate(0 1380)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
-      <text x="94" y="27" class="action">Wait for CI if watching</text>
-      <text x="94" y="53">With --watch or prepPr.watch enabled, handle</text>
-      <text x="94" y="75">feedback and check CI after each push.</text>
+      <text x="94" y="27" class="action">Report CI on the final commit</text>
+      <text x="94" y="53">Verify the pushed commit and PR text. Link the</text>
+      <text x="94" y="75">active job and estimate time left if possible.</text>
+    </g>
+    <path d="M517 46H558" class="branch"/>
+    <g class="route">
+      <rect x="562" width="396" height="92" rx="12"/>
+      <text x="578" y="27" class="condition">Watching is off?</text>
+      <text x="578" y="53">Finish with the PR open. List pending</text>
+      <text x="578" y="75">checks without waiting for them.</text>
+    </g>
+    <path d="M297 93V112" class="down"/>
+  </g>
+
+  <g transform="translate(0 1496)">
+    <g>
+      <rect class="node" x="78" width="438" height="92" rx="12"/>
+      <text x="94" y="27" class="action">Watch with --watch or prepPr.watch</text>
+      <text x="94" y="53">Handle feedback and checks after each push.</text>
+      <text x="94" y="75">In T3 Code, resume on PR events.</text>
     </g>
     <path d="M517 46H558" class="branch"/>
     <g class="retry">
@@ -244,7 +261,7 @@
     <path d="M297 93V112" class="down"/>
   </g>
 
-  <g transform="translate(0 1496)">
+  <g transform="translate(0 1612)">
     <g>
       <rect class="end" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action final">Report the open PR and stop</text>

@@ -47,7 +47,7 @@ Fetch. Find the PR of this branch. Its target is the target branch, unless `--ba
 | Something from an interrupted run | See [references/recovery.md](references/recovery.md), and start with the summary. |
 | Version or changelog missing | Ask, see [references/versions.md](references/versions.md). |
 
-Check whether the work is still needed. Then `prw writers snapshot`.
+Check whether the work is still needed. Then `prw writers snapshot`. Plan the first useful push and independent work with [references/ci.md](references/ci.md).
 
 With `--quick`, the differences are under "Quick mode" below.
 
@@ -81,9 +81,9 @@ Compare the name with the change before the first push. Replace a placeholder or
 
 1. Check again whether the branch already has a PR, so that a retry never creates a second one.
 2. `prw writers compare`, and check whether the PR would merge by itself.
-3. Push. Use a normal push whenever possible. After a rebase, use `git push --force-with-lease=refs/heads/<branch>:<last seen commit>`. If it is refused, look again. Never force past it.
-4. Create the PR, or update the existing one. Keep its draft status and visibility. `prepPr.draft` counts only for new PRs.
-5. Rename the notes file with the PR number, commit and push.
+3. For a new PR in T3 Code, combine the push and creation with `pull_request_create` when a normal push is safe. Otherwise push now. Use a normal push whenever possible. After a rebase, use `git push --force-with-lease=refs/heads/<branch>:<last seen commit>`. If it is refused, look again. Never force past it.
+4. Create the PR if still needed, or update the existing one. Keep its draft status and visibility. `prepPr.draft` counts only for new PRs.
+5. Only if the notes still need their PR number, rename them immediately, commit, repeat the pre-push safeguards and push.
 6. Read back that GitHub shows the expected commit, and publish the final description.
 7. Request a Copilot review if that is turned on, and wait for it: [references/copilot.md](references/copilot.md).
 8. Handle all Copilot comments. If that changed code, run the affected checks and review the fixes as in the loop. Then update notes and description.
@@ -94,7 +94,7 @@ In T3 Code, link the PR after every push.
 
 Check once more whether the PR would merge by itself. Report the PR's link, latest commit, what was checked and reviewed, what was skipped and why, who wrote the documentation and which preferred models could not, open points, the suggested version step, and `branchWarning` again if there was one. Delete temporary files of this run.
 
-Without `prepPr.watch`, stop here and do not wait for CI. With it, continue until CI has finished and all feedback that arrived has been handled:
+Include a brief CI snapshot for the final commit as in [references/ci.md](references/ci.md). Without `prepPr.watch`, stop here and do not wait for CI. With it, continue until CI has finished and all feedback that arrived has been handled:
 
 - Fix failures caused by this PR, push, and wait again. Repeat a check once if the infrastructure clearly failed.
 - Handle Copilot comments. Fix verified comments from people too, but only draft the replies.

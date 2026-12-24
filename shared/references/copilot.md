@@ -7,7 +7,7 @@
 
 ## Requesting one
 
-1. Only after the last push of publishing, the one that renames the notes file.
+1. Only after the last push of publishing, including any notes rename.
 2. `finished`: do not request. `pending`: do not request, no matter who or which rule requested it, but wait for it. `none`: request one. A repository rule alone proves nothing.
 3. Request it. In T3 Code, see [t3-code.md](t3-code.md) first.
 

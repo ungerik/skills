@@ -18,4 +18,5 @@ Running the same command again is always the way to continue. After a timeout or
 | The PR is merged, tags are missing | Check the result, then create only what is missing and allowed. |
 | The PR was merged by hand without a release commit | Report the missing version and leftover notes file, and offer a follow-up PR. Never commit to the target directly. |
 | A tag that points to another commit, or a release with other text | Stop and show both. Never move a tag. |
+| A trial, release or deployment started | Match the workflow, event, commit, ref and attempt as in [ci.md](ci.md). Verify what finished before continuing. |
 | Everything is done | Report it and change nothing. |

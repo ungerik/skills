@@ -2,7 +2,7 @@
 
 You are inside T3 Code if its tools exist, such as `pull_request_create` or `link_pull_request`. Tools can be loaded late: try the name once before you call it absent. Then use these tools for PRs and checks, so that the PR is visible in the thread. Elsewhere, use `gh`.
 
-**If a T3 Code tool exists but cannot do what is needed,** do not work around it with `gh` or the GitHub API. Ask, name what is missing, and use the command line only after the user agrees. The agreement counts for this run and this purpose. Reading information that the tools do not offer needs no question, so `prw github …` is always fine.
+**If a T3 Code tool exists but cannot do what is needed,** do not work around it with `gh` or the GitHub API. Ask, name what is missing, and use the command line only after the user agrees. The agreement counts for this run and this purpose. Use `prw github …` to fill in information the tools do not offer, such as protection rules or workflow timing. These reads need no question.
 
 | Task | T3 Code tool | Otherwise |
 | --- | --- | --- |
@@ -22,3 +22,11 @@ You are inside T3 Code if its tools exist, such as `pull_request_create` or `lin
 - **Call `unwatch_pull_request`** before asking a question that blocks the work, and when handing back, stopping or finishing. After the answer, watch again if there is still something to wait for.
 - As a subagent, do not watch. Report the PR's link, latest commit and state of checks to the parent.
 - Never settle, archive or start threads.
+
+## Keep progress in this thread
+
+- On resume, use `list_thread_pull_requests` if available to recover links, stack order and watches. Match repository and number. Confirm live state with `pull_request_read` including `checks` and `threads`. Follow cursors for missing discussions. A missing or changed `headSha`, placeholders or `checks.incomplete` need resolving before relying on the result.
+- Use `checkRuns` for names, links, required status and action requests. For failures use `ci_logs` with the check name and a short tail. If a retry is justified, use `ci_rerun` for that check once and verify the new attempt. Use read-only Actions metadata for step timing or separate runs the PR tools do not expose.
+- Before a PR wait, finish independent work and report the head, blockers, run links, remaining timeout and next action. On wake compare the head and base again. Resume an existing watch without registering it again. Required checks can finish while optional checks, a trial or an approval are still outstanding.
+- A PR watch cannot confirm a separate trial, release or deployment. For these runs, arrange a completion notification before ending the turn. Where available and permitted, start a bounded background wait for that Actions run and register its task ID with `t3_background_wait`. Check that it matched. Keep the Actions run ID and attempt for verification. A background task ID belongs to the harness and cannot identify the GitHub run.
+- If both waits are needed, set up the separate notification first, then watch the open PR and end the turn. On either event, verify both results before advancing. After merge, track deployment on the merge commit separately. If no notification is available, report the pending run link and commit, what remains to verify and how to resume. Never promise an automatic update without a wake source.

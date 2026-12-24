@@ -34,6 +34,8 @@ Read [references/settings.md](references/settings.md), [references/dependencies.
 
 Fetch. The PR is the given one, else the only open one of the current branch (`prw github find`). A URL must belong to the repository of this folder: `prw args` refuses another one, because all later commands use only the number. Read the PR with `prw github pr` and remember its `headCommit`: the final report lists every file that differs from it. Then read the target's rules with `prw github protection --branch <target>`, and then settings, dependencies and situation with the PR's target as `--base`. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
 
+Plan CI, trial builds, release and deployment with [references/ci.md](references/ci.md). Include conflicts between automatic publication and the requested actions in the batch of questions.
+
 | Situation | Action |
 | --- | --- |
 | Already merged | Go to step 8 and complete what is missing. |
@@ -99,7 +101,7 @@ Leave out `--own-pr` unless the PR is the user's and in this repository. The pro
 
 Make one separate commit of exactly these files. The title is the PR's title with the version, such as `v1.3.0: Serve Markdown documents`, unless the repository's history shows another style. Check it with `prw release check --pr 123 [--manifest <file> …]`: files in `unexpected` can come only from `prepareCommand`.
 
-Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Update title and description with the version. If more than factual fields (version, commits, check results) need updating, follow "Who writes" in [references/documentation.md](references/documentation.md) at stage `release` with `--commit HEAD`, so no local files change after the push.
+Then `prw writers compare`, check whether the PR would merge by itself, push, and link the PR in T3 Code. Verify the remote head and start any authorized independent trial now, alongside CI ([references/ci.md](references/ci.md)). Update title and description with the version. If more than factual fields (version, commits, check results) need updating, follow "Who writes" in [references/documentation.md](references/documentation.md) at stage `release` with `--commit HEAD`, so no local files change after the push.
 
 **Name every file this run changed.** List them after each push, and at the latest before the merge, because afterwards the comparison is no longer possible:
 
@@ -113,7 +115,7 @@ It compares with the original PR and leaves out what came from the target branch
 
 Wait for the checks of exactly the pushed commit (`checks.commit`). Checks that have not appeared yet count as pending, not as passed: compare with `requiredChecks` and with the checks of the previous commit. All checks that run count, not only required ones, unless `--force` was given. In a repository without CI, local checks take their place, and the report says so.
 
-In T3 Code, watch the PR and end the turn. Elsewhere, use `gh pr checks <number> --watch` until `project.ciTimeoutMinutes`. After a timeout, report the state. The same command continues from there.
+Report progress and any separate trial using [references/ci.md](references/ci.md). Honor required trial results separately. When waiting for PR events in T3 Code, follow [references/t3-code.md](references/t3-code.md) and end the turn. Elsewhere, use `gh pr checks <number> --watch` until `project.ciTimeoutMinutes`. After a timeout, report the state. The same command continues from there.
 
 If `pushDismissesApprovals` removed approvals, say who needs to approve again, and wait or stop.
 
@@ -166,15 +168,17 @@ If `ok` is false, **tag and release nothing, even with `"always"`**. Report what
 
 Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Without a version there is neither.
 
-- The tag goes on the merged commit that was checked in step 8. Go repositories need one tag per module: [references/go-modules.md](references/go-modules.md).
+- By default the tag goes on the verified merged commit. For an explicitly authorized tag before merge, follow [references/ci.md](references/ci.md) and verify the existing tag here without creating another. Go repositories need one tag per module: [references/go-modules.md](references/go-modules.md).
 - The release text is this version's notes: `prw release text --version v1.3.0 --commit <merged commit>`, or the notes themselves if there is no changelog.
 - Tag and release use `tag` from `prw version`, which can differ from the number in the version file by its `v`.
-- `gh release create v1.3.0 --verify-tag --title "$(cat <title file>)" --notes-file <file>`, with the title from a file as in step 7. Add `--latest=false` if `latest` was false. Without `--verify-tag`, GitHub creates a missing tag by itself. Mark a pre-release with `--prerelease`.
+- If a workflow publishes the release, verify it as in [references/ci.md](references/ci.md). Otherwise, for an authorized release, use `gh release create v1.3.0 --verify-tag --title "$(cat <title file>)" --notes-file <file>`, with the title from a file as in step 7. Add `--latest=false` if `latest` was false. Without `--verify-tag`, GitHub creates a missing tag by itself. Mark a pre-release with `--prerelease`.
 - Read back every tag's target and the release text.
 
 **If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. If the PR changed that script, show the change and ask first. Run its dry run first if it has one. Run it in a temporary clone of the target branch. If one script does both and the user wants only the tag or only the release, ask rather than running it.
 
 ## 10. Finish
+
+Check any requested or project-required deployment using [references/ci.md](references/ci.md). Give separate results and links for publication and deployment, including anything pending.
 
 Report the merged commit, version, tags, release link, **every file this run changed** (the list from step 5, complete, each with a short reason, such as "version", "release notes", "conflict solved" or "fix for CI"), what was skipped, any warning about missing reviews, and `branchWarning` again if there was one. In T3 Code, stop watching the PR. Delete the remote branch according to `mergePr.deleteBranch`. With `"auto"`, GitHub does it if the repository says so. Never delete a local branch that is checked out. Mention local branches or worktrees that are now outdated. Delete temporary files, clones and worktrees of this run.
 

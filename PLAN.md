@@ -961,6 +961,12 @@ Rules:
 - Copilot's review is normally only a comment. Do not count it as an approval that the repository requires.
 - With `--quick`, publish first and handle existing comments directly afterwards.
 
+## Timing pushes and CI
+
+During preparation and merging, including previews, read the workflow triggers and plan around the slowest independent work. Push the final commit as soon as the pre-push requirements are met. Run already authorized trials alongside checks, and use that time for PR text and feedback. Keep publication and deployment separate from PR checks. See [CI guidance](shared/references/ci.md) for workflow matching, release order and recovery.
+
+`prw github ci --workflow <filename> --event <event>` previews typical wall time. `prw github ci --commit <sha>` reads one Actions snapshot with jobs, steps and estimates. These are advisory. A missing run or a time estimate cannot satisfy a required check.
+
 ## T3 Code
 
 Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible in the thread. Elsewhere, where these tools do not exist, use `gh`.
@@ -980,6 +986,7 @@ Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible 
 | Merge | `pull_request_merge` with `expectedHeadSha` and the method, never with `auto`. See [step 7](#7-merge) for the commit message. | `gh pr merge` |
 | Request Copilot, turn off auto-merge, use a merge queue | No tool for it: ask before using the command line | `gh pr edit`, `gh api graphql` |
 
+- Recover the thread’s PR links and existing watches with `list_thread_pull_requests`. Read the current head, checks and threads with `pull_request_read`. Separate runs such as deployments need their own completion event or an explicit handoff.
 - **Waiting in T3 Code is driven by events.** No loops, `sleep`, repeated reading or scheduled wake-ups. Handle existing comments before watching, because only new events wake the thread. After waking up, read the current state again. A wake-up is not a decision to merge.
 - `prep-pr --watch` watches until the checks finish (`until: "checks"`), `merge-pr` until the merge (`until: "merged"`).
 - **Call `unwatch_pull_request`** before asking a question that blocks the work, and when handing back to you, stopping, or finishing. After your answer, watch again if there is still something to wait for.
@@ -1158,7 +1165,7 @@ Before the first push, compare the name with the change. Replace a placeholder o
 2. Check for [other writers](#other-active-writers) and [automatic merging](#automatic-merging).
 3. Push, and link the PR in T3 Code after this and every later push. Use a normal push whenever possible. After a rebase, use `--force-with-lease=refs/heads/<branch>:<last seen commit>`, which refuses to overwrite commits the skill has not seen. If it refuses, look again. Never force past it.
 4. Create the PR, or update the existing one. Keep its draft status and visibility.
-5. Rename the notes file with the PR number, commit and push.
+5. If the notes still need their PR number, rename them immediately, commit and push after the usual safeguards.
 6. Read back that GitHub shows the expected commit, and publish the final description.
 7. Request a Copilot review if that is turned on, and wait for it.
 8. Handle all Copilot comments. If that changed code, run the affected checks and review the fixes as in the loop. Then update notes and description.
@@ -1261,7 +1268,7 @@ One separate commit contains exactly:
 
 After each push and before the merge, list every file that differs from the PR as it was before this run, without what came from the target branch.
 
-Settings you chose to save go into their own commit before the release commit. Then update title and description with the version, check for other writers and automatic merging, push, and link the PR in T3 Code.
+Settings you chose to save go into their own commit before the release commit. Then check for other writers and automatic merging, push, and link the PR in T3 Code. Update title and description with the version while CI runs.
 
 Follow the repository's existing headings and titles. Otherwise use `## [v1.3.0] - YYYY-MM-DD` and the title `v1.3.0: Serve Markdown documents`.
 
@@ -1318,9 +1325,9 @@ If something is wrong, for example because another change was merged in the same
 
 Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Without a version there is neither.
 
-- The tag goes on the merged commit that was checked in step 8.
+- By default the tag goes on the verified merged commit. See [CI guidance](shared/references/ci.md) for projects requiring explicit authorization to publish before merge.
 - **Go repositories with submodules** need one tag per module, see [Go submodule tags](#go-submodule-tags).
-- The release text is this version's notes. Use `gh release create --verify-tag`, because without that flag GitHub creates a missing tag by itself.
+- The release text is this version's notes. If a workflow publishes it, verify the release without creating a second one. Otherwise use `gh release create --verify-tag`, because without that flag GitHub creates a missing tag by itself.
 - Read back every tag's target and the release text.
 
 **If the repository has its own script** (`project.tagCommand`, or one its instructions name), use it instead. Run its dry run first if it has one. Run it in a temporary clone of the target branch, since such scripts often require a clean checkout of it. If one script does both, as `tag-release.sh` in go-fs does, and you want only the tag or only the release, ask rather than running it.

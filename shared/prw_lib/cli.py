@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from . import checks, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
+from . import checks, ci, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
 from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
 SKILLS = ("prep-pr", "document-pr", "merge-pr")
@@ -268,6 +268,9 @@ def cmd_go(options):
 
 def cmd_github(options):
     root = repo_root()
+    if options.action == "ci":
+        with time_limit(options.started + 15):
+            return ci.snapshot(root, options.repo, options.commit, options.workflow, options.event)
     if options.action == "find":
         return github.find_number(root)
     if options.action == "protection":
@@ -509,7 +512,10 @@ def _parser():
     command = add("go", cmd_go, "Go modules and their tags", ("modules", "tags"))
     command.add_argument("--version")
     command.add_argument("--include", action="append", default=[], help="folder of a module confirmed as released")
-    command = add("github", cmd_github, "read a PR or the protection of a branch", ("find", "pr", "protection"))
+    command = add("github", cmd_github, "read a PR, Actions progress or branch protection", ("find", "pr", "ci", "protection"))
+    command.add_argument("--commit", help="ci: full commit SHA for a single Actions snapshot")
+    command.add_argument("--workflow", help="ci: workflow filename or ID for a duration preview")
+    command.add_argument("--event", help="ci: trigger for the preview, such as pull_request")
     command.add_argument("--pr", type=int)
     command.add_argument("--branch")
     command.add_argument("--repo", help="owner/name, if it is not this repository")

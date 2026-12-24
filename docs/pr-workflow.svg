@@ -2,8 +2,9 @@
      role="img" aria-labelledby="title description">
   <title id="title">From a branch to a merged pull request</title>
   <desc id="description">Run prep-pr to rebase, test, review, fix, document and publish a pull request.
-    Run merge-pr separately on an open PR to update it, prepare the release, wait for checks,
-    merge and verify the result. Tagging and releasing are optional. Both skills include the
+    It reports CI progress and waits only when watching. Run merge-pr separately to prepare
+    the release, track checks and approved trials together, merge and verify the result.
+    Tags and releases are optional. Verify deployment separately when required. Both skills include the
     documentation steps, which you can also run independently with document-pr.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; fill: #192b40 }
@@ -58,15 +59,15 @@
     </g>
     <g transform="translate(81 0)">
       <text y="114" class="action">Update the branch</text>
-      <text y="136" class="detail">Rebase onto the target branch.</text>
+      <text y="136" class="detail">Check what starts CI. Rebase onto the target.</text>
       <text y="179" class="action">Run checks and tests</text>
       <text y="201" class="detail">Check the build and test coverage.</text>
       <text y="244" class="action">Review the changes</text>
       <text y="266" class="detail">Run reviews in parallel, then fix and retest.</text>
       <text y="309" class="action docs">Update docs and release notes</text>
       <text y="331" class="detail">Draft the PR title and description.</text>
-      <text y="374" class="action prep">Publish the PR</text>
-      <text y="396" class="detail">Open or update the PR without merging.</text>
+      <text y="374" class="action prep">Publish the PR and report CI</text>
+      <text y="396" class="detail">Leave the PR open. Watch CI if requested.</text>
     </g>
   </g>
 
@@ -110,12 +111,12 @@
       <text y="136" class="detail">Rebase, check changes and review fixes.</text>
       <text y="179" class="action docs">Prepare the release commit</text>
       <text y="201" class="detail">Set the version. Move notes to the changelog.</text>
-      <text y="244" class="action">Wait for CI and approvals</text>
-      <text y="266" class="detail">Check the latest commit before merging.</text>
+      <text y="244" class="action">Track CI and approvals</text>
+      <text y="266" class="detail">Run approved trials alongside PR checks.</text>
       <text y="309" class="action merge">Merge and verify</text>
       <text y="331" class="detail">Compare the result with what passed CI.</text>
       <text y="374" class="action">Tag and release (optional)</text>
-      <text y="396" class="detail">Choose separately whether to tag and release.</text>
+      <text y="396" class="detail">Verify any required deployment separately.</text>
     </g>
   </g>
 
