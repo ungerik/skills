@@ -17,7 +17,27 @@ def _seconds(start, end):
         return int((times[1] - times[0]).total_seconds())
 
 
-def _list(root, path, key, warnings, label):
+def _rows(items, warnings, label, valid, total=None):
+    if not isinstance(items, list):
+        warnings.append(f"{label} unavailable.")
+        return []
+    rows = [item for item in items if isinstance(item, dict) and (valid is None or valid(item))]
+    if len(rows) != len(items) or (isinstance(total, int) and total > len(items)):
+        warnings.append(f"{label} incomplete.")
+    return rows
+
+
+def _named_status(item):
+    return isinstance(item.get("status"), str) and isinstance(item.get("name"), str)
+
+
+def _valid_run(run):
+    return (all(isinstance(run.get(key), str) for key in ("status", "event", "head_sha", "html_url"))
+            and all(type(run.get(key)) is int for key in ("id", "run_attempt", "workflow_id"))
+            and isinstance(run.get("head_repository") or {}, dict))
+
+
+def _list(root, path, key, warnings, label, valid=None):
     try:
         data, error = github._api(root, path)
     except OutOfTime:
@@ -25,13 +45,8 @@ def _list(root, path, key, warnings, label):
         if message not in warnings:
             warnings.append(message)
         return []
-    if error or not isinstance(data, dict) or not isinstance(data.get(key), list):
-        warnings.append(f"{label} unavailable.")
-        return []
-    items = data[key]
-    if key == "jobs" and data.get("total_count", len(items)) > len(items):
-        warnings.append(f"{label} incomplete.")
-    return items
+    data = data if not error and isinstance(data, dict) else {}
+    return _rows(data.get(key), warnings, label, valid, data.get("total_count") if key == "jobs" else None)
 
 
 def _history(root, repo, workflow, event, warnings, commit=None):
@@ -50,8 +65,8 @@ def _history(root, repo, workflow, event, warnings, commit=None):
     return {"samples": len(durations), "medianSeconds": int(median(durations)) if len(durations) >= 3 else None}
 
 
-def _job(job, now):
-    steps = job.get("steps") or []
+def _job(job, now, warnings):
+    steps = _rows(job.get("steps") or [], warnings, f"Steps of {job['name']}", _named_status)
     active = next((s for s in steps if s["status"] == "in_progress"), None)
     failed = next((s for s in steps if s.get("conclusion") == "failure"), None)
     return {"name": job["name"], "status": job["status"], "conclusion": job.get("conclusion"),
@@ -75,7 +90,7 @@ def snapshot(root, repo, commit, workflow, event):
         return {**result, "workflow": workflow, "event": event, **_history(root, repo, workflow, event, warnings)}
 
     path = f"repos/{repo}/actions/runs"
-    runs = _list(root, f"{path}?head_sha={commit}&per_page=100", "workflow_runs", warnings, "Actions runs")
+    runs = _list(root, f"{path}?head_sha={commit}&per_page=100", "workflow_runs", warnings, "Actions runs", _valid_run)
     now = datetime.now(timezone.utc).isoformat()
     result.update(commit=commit, observedAt=now, runs=[])
     if len(runs) == 100:
@@ -89,7 +104,7 @@ def snapshot(root, repo, commit, workflow, event):
             continue
         finished = run["status"] == "completed"
         attempt = run["run_attempt"]
-        row = {"id": run["id"], "attempt": attempt, "workflow": run["name"], "path": run.get("path"),
+        row = {"id": run["id"], "attempt": attempt, "workflow": run.get("name"), "path": run.get("path"),
                "headRepository": (run.get("head_repository") or {}).get("full_name"),
                "event": run["event"], "ref": run.get("head_branch"), "url": run["html_url"],
                "status": run["status"], "conclusion": run.get("conclusion"),
@@ -104,8 +119,8 @@ def snapshot(root, repo, commit, workflow, event):
         if details > 6:
             continue
         jobs = _list(root, f"{path}/{run['id']}/attempts/{attempt}/jobs?per_page=100", "jobs", warnings,
-                     f"Jobs of run {run['id']}")
-        row["jobs"] = [_job(job, now) for job in jobs]
+                     f"Jobs of run {run['id']}", _named_status)
+        row["jobs"] = [_job(job, now, warnings) for job in jobs]
         if finished or attempt != 1 or run["status"] != "in_progress":
             continue
         key = run["workflow_id"], run["event"]

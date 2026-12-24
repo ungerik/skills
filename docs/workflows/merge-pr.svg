@@ -32,7 +32,7 @@
   </defs>
   <rect width="980" height="1968" rx="16" fill="#f7f9fc"/>
   <text x="24" y="38" class="heading">merge-pr  /  From an open PR to a verified merge</text>
-  <text x="24" y="68">Start only when asked to merge. If the PR already merged, go straight to verification.</text>
+  <text x="24" y="68">Stop before edits if an open PR is tagged, is being published or requires publication before merge.</text>
   <path d="M24 86H956" stroke="#d4dfea"/>
 
   <path class="back" d="M78 1439H41q-10 0 -10 -10V495q0 -10 10 -10H75"/>

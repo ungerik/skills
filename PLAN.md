@@ -1325,7 +1325,7 @@ If something is wrong, for example because another change was merged in the same
 
 Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Without a version there is neither.
 
-- By default the tag goes on the verified merged commit. See [CI guidance](shared/references/ci.md) for projects requiring explicit authorization to publish before merge.
+- The tag goes on the verified merged commit. For an open PR already tagged or published, or a project requiring publication before merge, stop before any edits or version selection, including on resume. See [CI guidance](shared/references/ci.md).
 - **Go repositories with submodules** need one tag per module, see [Go submodule tags](#go-submodule-tags).
 - The release text is this version's notes. If a workflow publishes it, verify the release without creating a second one. Otherwise use `gh release create --verify-tag`, because without that flag GitHub creates a missing tag by itself.
 - Read back every tag's target and the release text.

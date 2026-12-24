@@ -94,6 +94,20 @@ class Actions(RepositoryTest):
         self.fake_gh([[BASE + "runs?", {"code": 1}]])
         self.assertEqual(self.snapshot()["warnings"], ["Actions runs unavailable."])
 
+    def test_incomplete_rows_do_not_hide_other_runs_jobs_or_steps(self):
+        steps = [None, {"name": "Missing state"}, {"name": "Compile", "status": "in_progress"}]
+        jobs = [{}, {"name": "Build", "status": "in_progress", "steps": steps}]
+        runs = [None, {"head_sha": HEAD}, workflow(), workflow(2, status="completed", conclusion="success")]
+        self.fake_gh([[BASE + "runs?", {"workflow_runs": runs}],
+                      [BASE + "runs/1/", {"jobs": jobs}],
+                      [BASE + "workflows/", {"workflow_runs": [None, previous(5)]}]])
+        result = self.snapshot()
+        active, passed = result["runs"]
+        self.assertEqual(passed["conclusion"], "success")
+        self.assertEqual(active["jobs"][0]["currentStep"], "Compile")
+        self.assertEqual(active["samples"], 1)
+        self.assertTrue(result["warnings"])
+
     def test_timeout_keeps_the_run_link(self):
         with patch.object(ci.github, "_api", side_effect=[({"workflow_runs": [workflow()]}, None),
                                                         ci.OutOfTime("jobs"), ci.OutOfTime("history")]):

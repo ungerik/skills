@@ -56,7 +56,8 @@ The current model writes directly if it appears anywhere in [the configured list
 | Version conflict | Check the target, tags, changelog and merged PR titles. Recalculate an automatic number. An unavailable exact number needs a new choice. [Version rules](../shared/references/versions.md) |
 | Target can change immediately before merge | Use the required queue or branch protection where available. Otherwise follow the configured choice or ask whether to proceed and verify. A refused merge stops the run. |
 | Optional checks still running with `--force` | Required checks and approvals still apply. Wait for success or confirmation before tagging or releasing, even if configured to do so automatically. |
-| A tag starts publication | Check what the tag triggers before pushing it. Verify the release and expected assets without publishing twice. A project that requires publication before merge needs explicit authorization for that order. |
+| An open PR already has a release tag, publication started or publication must precede merging | Stop before changing the PR or selecting a version, even on resume. Only a non-publishing trial can run early. |
+| A tag starts publication | Tag only the verified merged commit. Verify the release and expected assets without publishing twice. |
 | Merged files differ from the tested files | Withhold tags and release. On a rerun, show the difference and target CI before asking whether to tag. A manual merge missing its release commit may need a follow-up PR. |
 | Project uses a tag script or several Go modules | Check changed scripts before running them in a temporary clone. For [Go modules](../shared/references/go-modules.md), push missing tags together for all released modules, skip tools-only modules and publish one root release. |
 

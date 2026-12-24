@@ -2,6 +2,8 @@
 
 Running the same command again is always the way to continue. After a timeout or an unclear answer from GitHub, look at the result before trying again.
 
+**Before applying the table to an open PR in merge-pr**, check for [early publication](ci.md#before-the-first-push). If this PR was tagged, publication started or the project requires publication before merge, stop before any changes. Preserve the existing release commit and version even if the number now appears taken.
+
 | What you find | What to do |
 | --- | --- |
 | The branch already has a PR | Update it. Never create a second one. |

@@ -34,7 +34,7 @@ Read [references/settings.md](references/settings.md), [references/dependencies.
 
 Fetch. The PR is the given one, else the only open one of the current branch (`prw github find`). A URL must belong to the repository of this folder: `prw args` refuses another one, because all later commands use only the number. Read the PR with `prw github pr` and remember its `headCommit`: the final report lists every file that differs from it. Then read the target's rules with `prw github protection --branch <target>`, and then settings, dependencies and situation with the PR's target as `--base`. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
 
-Plan CI, trial builds, release and deployment with [references/ci.md](references/ci.md). Include conflicts between automatic publication and the requested actions in the batch of questions.
+**Before any change or version selection, including on resume**, check whether an open PR has already been tagged or published, or requires publication before merge. Follow [references/ci.md](references/ci.md). In any of these cases stop and report the conflict. Otherwise plan CI, trial builds, release and deployment. Include conflicts between automatic publication and the requested actions in the batch of questions.
 
 | Situation | Action |
 | --- | --- |
@@ -129,7 +129,7 @@ If `pushDismissesApprovals` removed approvals, say who needs to approve again, a
 | `protected` | GitHub refuses an outdated PR. Merge normally. |
 | `gap` | `mergePr.targetRace` or the user's answer decides: merge, or stop. If `unreadable` is not empty, say that the rules could not be read. |
 
-1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and merging by itself.
+1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and merging by itself. Repeat the check for early publication before updating or merging.
 2. **If the target moved,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. If the target keeps moving faster than CI, say so and ask.
 3. Merge with the method, the expected commit and a clean message: the PR's title and notes, without attribution lines.
    - **In T3 Code:** `pull_request_merge` protects the commit (`expectedHeadSha`) but cannot set a message. If `repositorySettings.defaultMessage.<method>.clean` is true, use it. If not, ask: use `gh` for this merge, or accept GitHub's message.
@@ -168,7 +168,7 @@ If `ok` is false, **tag and release nothing, even with `"always"`**. Report what
 
 Tag and release are separate decisions: `"ask"`, `"always"` or `"never"`. Without a version there is neither.
 
-- By default the tag goes on the verified merged commit. For an explicitly authorized tag before merge, follow [references/ci.md](references/ci.md) and verify the existing tag here without creating another. Go repositories need one tag per module: [references/go-modules.md](references/go-modules.md).
+- The tag goes on the verified merged commit. Go repositories need one tag per module: [references/go-modules.md](references/go-modules.md).
 - The release text is this version's notes: `prw release text --version v1.3.0 --commit <merged commit>`, or the notes themselves if there is no changelog.
 - Tag and release use `tag` from `prw version`, which can differ from the number in the version file by its `v`.
 - If a workflow publishes the release, verify it as in [references/ci.md](references/ci.md). Otherwise, for an authorized release, use `gh release create v1.3.0 --verify-tag --title "$(cat <title file>)" --notes-file <file>`, with the title from a file as in step 7. Add `--latest=false` if `latest` was false. Without `--verify-tag`, GitHub creates a missing tag by itself. Mark a pre-release with `--prerelease`.
