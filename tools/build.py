@@ -18,7 +18,7 @@ SKILLS = {
     # Which shared instructions each skill needs. The documentation rules are in all of them,
     # so that prep-pr and merge-pr work without document-pr.
     "prep-pr": ["checks.md", "copilot.md", "dependencies.md", "documentation.md", "installation.md", "recovery.md",
-                   "reviews.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
+                "reviews.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
     "document-pr": ["dependencies.md", "documentation.md", "installation.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
     "merge-pr": ["checks.md", "copilot.md", "dependencies.md", "documentation.md", "go-modules.md", "installation.md", "recovery.md",
                  "reviews.md", "settings.md", "situation.md", "stacked.md", "t3-code.md", "versions.md"],

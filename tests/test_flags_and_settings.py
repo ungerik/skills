@@ -78,16 +78,23 @@ class GeneratedFiles(unittest.TestCase):
                         target = os.path.normpath(os.path.join(path, link))
                         self.assertTrue(target.startswith(folder) and os.path.isfile(target), f"{skill}/{name}: {link}")
 
-    def test_commands_in_the_instructions_exist(self):
+    def test_names_in_the_instructions_exist(self):
+        # The agent follows these texts. A name that the program does not know stops it, or makes it ignore a saved setting.
         from prw_lib.cli import _parser
         known = set(_parser()._subparsers._group_actions[0].choices)
+        saved = {path for path, _ in settings.leaves()}
         for skill in SKILLS:
             for path, _, names in os.walk(os.path.join(ROOT, "skills", skill)):
                 for name in names:
                     if name.endswith(".md"):
                         with open(os.path.join(path, name), encoding="utf-8") as file:
-                            for command in re.findall(r"(?:^|`)prw ([a-z]+)", file.read(), re.M):
-                                self.assertIn(command, known, f"{skill}/{name}")
+                            text = file.read()
+                        for command in re.findall(r"(?:^|`)prw ([a-z]+)", text, re.M):
+                            self.assertIn(command, known, f"{skill}/{name}")
+                        for called in re.findall(r"--skill ([a-z-]+)", text):
+                            self.assertIn(called, SKILLS, f"{skill}/{name}")
+                        for setting in re.findall(r"\b[a-z]+Pr\.[a-zA-Z]+", text):
+                            self.assertIn(setting, saved, f"{skill}/{name}")
 
 
 class Arguments(unittest.TestCase):
