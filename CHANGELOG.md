@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0] - 2026-12-24
+
+### Added
+
+- **Plan pushes around GitHub Actions.** `prep-pr` and `merge-pr` check which events start CI, report the active job and step, and estimate remaining time from comparable successful runs. The [CI timeline](docs/workflows.md#ci-and-trial-builds) shows how an approved trial build can run alongside PR checks.
+- **Resume work in T3 Code.** The skills link the PR, check its current commit when the thread wakes and track separate builds, releases and deployments independently.
+- **Build downloads from a tag before merging.** With explicit approval, `merge-pr` can tag the tested PR commit, wait for the build and preserve that commit in the merge. On resume it checks the original tag and target before continuing. The [merge diagram](docs/workflows.md#merge-pr) shows this order alongside the default of merging and verifying first.
+
 ## [0.6.1] - 2026-12-24
 
 ### Added
