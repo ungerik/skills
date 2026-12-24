@@ -254,8 +254,10 @@ def cmd_release(options):
     if options.action == "changes":
         return release.changes(root, target, _need(options.since, "changes needs --since <commit of the PR before this run>."), options.commit or "HEAD")
     resume = options.action == "resume"
-    if resume and not target:
-        raise Problem("Resuming a tagged PR needs a fetched target branch. Give --base.")
+    if resume:
+        if not target or not target.startswith("origin/"):
+            raise Problem("Resuming a tagged PR needs a fetched target branch. Fetch it from origin and give --base.")
+        target = f"refs/remotes/{target}"
     if not options.commit or not options.tested:
         raise Problem(f"{options.action} needs --commit <{'current PR head' if resume else 'merged'}> and --tested <commit>.")
     titles = github.merged_titles(root, without=options.pr) if options.github else []

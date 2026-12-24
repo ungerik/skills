@@ -164,7 +164,7 @@ def verify(root, merged, tested, number, version=None, changelog=None, titles=()
         if open_target is not None:
             if merged != tested or resolve(root, open_target) != tag_base:
                 problems.append("The PR head or target changed after tagging. Preserve the tag and stop.")
-        elif git_out("show", "-s", "--format=%P", merged, cwd=root) != f"{tag_base} {tested}":
+        elif git_out("rev-list", "--parents", "-1", merged, cwd=root) != f"{merged} {tag_base} {tested}":
             problems.append("The merge did not preserve the recorded target and tagged PR as its two parents.")
     trees = [git_out("rev-parse", f"{commit}^{{tree}}", cwd=root) for commit in (merged, tested)]
     difference = git("diff", "--name-only", "--no-renames", tested, merged, cwd=root).out.splitlines()

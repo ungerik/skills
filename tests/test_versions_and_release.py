@@ -505,9 +505,11 @@ class Release(RepositoryTest):
         resume = ("release", "resume", *args, "--commit", tested, "--pre-merge-tag", "v1.3.0")
         # A target with the same files can still have an unrelated history.
         unrelated = self.git("commit-tree", base + "^{tree}", "-m", "Unrelated root")
-        self.git("branch", "other", unrelated)
+        self.git("push", "-q", "origin", unrelated + ":refs/heads/other")
         self.assertFalse(self.prw(*resume, "--base", "other", "--tag-base", unrelated)["ok"])
         self.assertTrue(self.prw(*resume, "--base", "main", "--tag-base", base)["ok"])
+        self.git("branch", "only-local", base)
+        self.assertIn("fetched target", self.prw_error(*resume, "--base", "only-local", "--tag-base", base))
         self.git("tag", "1.3.0", tested + "^{tree}")
         self.assertFalse(self.prw(*resume, "--base", "main", "--tag-base", base)["ok"])
 
