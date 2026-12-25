@@ -5,9 +5,10 @@
     "url": "https://github.com/ungerik"
   },
   "description": "Erik's skills for AI coding agents.",
+  "renames": { "pr-workflow": "ship-request" },
   "plugins": [
     {
-      "name": "pr-workflow",
+      "name": "ship-request",
       "source": "./",
       "description": "Prepare, document and merge GitHub pull requests, with checks, reviews, release notes and versions.",
       "category": "development"

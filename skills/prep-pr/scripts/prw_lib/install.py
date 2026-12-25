@@ -9,6 +9,7 @@ from .util import Problem, git_out
 NAMES = ("prep-pr", "document-pr", "merge-pr")
 GSTACK = "https://github.com/garrytan/gstack"
 MATT = "https://github.com/mattpocock/skills"
+GUIDE = "https://github.com/ungerik/skills/blob/main/docs/review-skills.md"
 
 
 def own_folder():
@@ -24,36 +25,20 @@ def _gstack_checkout():
     return None
 
 
-def commands(reviewer, harness):
-    """The exact commands from the table of sources."""
+def origin(reviewer, harness):
+    """Where the user gets a skill. No commands: this program and the agent download no code of other authors."""
     if reviewer == "gstackReview":
-        checkout = _gstack_checkout()
-        host = {"claude": "claude", "codex": "codex", "antigravity": "agy"}[harness]
-        steps, selection = [], ["--add-include", "review"]  # keeps the names and skills of an existing installation
-        if not checkout:
-            selection = ["--prefix"]
-            checkout = os.path.expanduser("~/.claude/skills/gstack" if harness == "claude" else "~/gstack")
-            steps.append(["git", "clone", "--single-branch", "--depth", "1", GSTACK + ".git", checkout])
-        steps.append([os.path.join(checkout, "setup"), "--host", host, *selection])
-        return {"source": GSTACK, "folder": checkout, "commands": steps, "sideEffects": [
+        return {"source": GSTACK, "guide": GUIDE + "#gstack", "existing": _gstack_checkout(), "sideEffects": [
             "It needs Bun.", "It links more skills than the review.", "By default it adds hooks to ~/.claude/settings.json."]}
-    if harness == "claude":
-        steps = [["claude", "plugin", "install", "mattpocock-skills@claude-plugins-official"]]
-        return {"source": MATT, "folder": "~/.claude/plugins", "commands": steps, "sideEffects": ["It installs all skills of the plugin."]}
-    if harness == "codex":
-        steps = [["codex", "plugin", "marketplace", "add", "mattpocock/skills"], ["codex", "plugin", "add", "mattpocock-skills@mattpocock"]]
-        return {"source": MATT, "folder": "~/.codex/plugins", "commands": steps, "sideEffects": ["It installs all skills of the plugin."]}
-    clone, link = os.path.expanduser("~/mattpocock-skills"), os.path.expanduser("~/.gemini/config/skills/mattpocock-code-review")
-    return {"source": MATT, "folder": clone, "commands": [
-        ["git", "clone", "--single-branch", "--depth", "1", MATT + ".git", clone],
-        ["ln", "-s", os.path.join(clone, "skills/engineering/code-review"), link]],
-        "sideEffects": ["The cloned folder must stay where it is, because the skill is a link to it."]}
+    effect = ("The cloned folder must stay where it is, because the skill is a link to it." if harness == "antigravity"
+              else "It installs all skills of the plugin.")
+    return {"source": MATT, "guide": GUIDE + "#matt-pococks-skills", "sideEffects": [effect]}
 
 
 def missing(harness, values, root=None, loaded=None):
     """Third-party skills that an enabled setting needs and that are not there."""
     need, found = doctor.needed(values, harness), skills.find(harness, root, doctor.chosen_skills(values), loaded)
-    return [{"skill": item["title"], "needs": name, **commands(name, harness), "taken": [
+    return [{"skill": item["title"], "needs": name, **origin(name, harness), "taken": [
         other["path"] for other in item["rejected"] if other["place"] != "repository"]}
         for name, item in found.items() if need[name] and item["state"] == "missing"]
 

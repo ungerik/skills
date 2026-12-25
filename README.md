@@ -4,7 +4,7 @@ This is Erik’s collection of reusable skills for AI coding agents. They work i
 
 Here’s a typical pull request (PR) workflow for a GitHub project with a version number and a changelog.
 
-![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, handle optional tags before or after merging and verify any release and deployment. Both include the documentation steps available through document-pr.](docs/pr-workflow.svg)
+![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, handle optional tags before or after merging and verify any release and deployment. Both include the documentation steps available through document-pr.](docs/ship-request.svg)
 
 | Skill | What it does |
 | --- | --- |
@@ -19,9 +19,10 @@ They support GitHub only. You can install and run each skill on its own.
 - [Follow the detailed workflow diagrams](docs/workflows.md) for each skill, including reviewer selection, fixes, [CI and trial builds](docs/workflows.md#ci-and-trial-builds), retries and recovery.
 - [Preview your first draft PR](docs/first-preview.md) without publishing it or running reviewers.
 - [Publish, document or merge a PR](docs/how-to.md) and resume an interrupted run.
+- [Install the review skills](docs/review-skills.md) that `prep-pr` can use.
 - Look up [commands and flags](docs/commands.md) or [settings and custom checks](docs/settings.md).
 - Learn [why the version waits until merge](docs/release-notes.md) and where each PR's notes go.
-- See [what changed in each version](CHANGELOG.md).
+- See [what is sent where](PRIVACY.md) and [what changed in each version](CHANGELOG.md).
 
 [PLAN.md](PLAN.md) describes the full design.
 
@@ -29,12 +30,12 @@ They support GitHub only. You can install and run each skill on its own.
 
 You need Git, Python 3.9 or newer, and the [GitHub CLI](https://cli.github.com) `gh`, logged in with `gh auth login`.
 
-Install all three skills as the plugin `pr-workflow`:
+Install all three skills as the plugin `ship-request`:
 
 | Agent | Install | Update |
 | --- | --- | --- |
-| Claude Code | `claude plugin install pr-workflow --marketplace ungerik/skills` | [Turn on automatic updates](#automatic-updates-in-claude-code) once, or run `claude plugin update pr-workflow@ungerik`. |
-| Codex | `codex plugin marketplace add ungerik/skills`, then `codex plugin add pr-workflow@ungerik` | Automatic when Codex starts. |
+| Claude Code | `claude plugin install ship-request --marketplace ungerik/skills` | [Turn on automatic updates](#automatic-updates-in-claude-code) once, or run `claude plugin update ship-request@ungerik`. |
+| Codex | `codex plugin marketplace add ungerik/skills`, then `codex plugin add ship-request@ungerik` | Automatic when Codex starts. |
 | Antigravity | `agy plugin install https://github.com/ungerik/skills` | Run the same command again. |
 
 Other agents, or single skills, work with either of these installers. Neither updates by itself:
@@ -69,7 +70,7 @@ Start a new agent session in one of your repositories and run the wizard:
 /prep-pr --install
 ```
 
-It shows which tools, logins and review skills are missing, offers to install them, and helps you choose settings. It changes nothing without asking. `/prep-pr --doctor` only looks, and changes nothing.
+It shows which tools, logins and review skills are missing and how to get them, and helps you choose settings. It changes nothing without asking. You [install the review skills](docs/review-skills.md) yourself, because they come from other authors. `/prep-pr --doctor` only looks, and changes nothing.
 
 Independent read-only reviews run concurrently by default, up to four at a time
 where supported. Fixes wait for all readers to stop. See [review settings](docs/settings.md#reviewers).
@@ -90,11 +91,11 @@ Documentation, release notes, and the PR's title and description are written by 
 
 If the skill is already running on one of the first two, that model writes directly. Change the list with `documentation.models`; see [Settings](#settings).
 
-**Reviewers and documentation writers send your code to their AI providers.** `--doctor` shows which ones are active, and each can be turned off in the settings.
+**Reviewers and documentation writers send your code to their AI providers.** `--doctor` shows which ones are active, and each can be turned off in the settings. See [Privacy](PRIVACY.md) for what is sent where and what stays on your computer.
 
 ## Use
 
-In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`. If another skill has the same name, use the plugin's name too: `pr-workflow:prep-pr`.
+In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`. If another skill has the same name, use the plugin's name too: `ship-request:prep-pr`.
 
 ```text
 /prep-pr                          test, review, fix and publish the current branch
@@ -120,7 +121,7 @@ These flags work with all three skills:
 
 ## Settings
 
-The skills work without a settings file. To change defaults, put a `.pr-workflow.json` in the repository, or in your home folder for all your projects. The repository's file wins over the one in your home folder, and flags win over both. For example:
+The skills work without a settings file. To change defaults, put a `.ship-request.json` in the repository, or in your home folder for all your projects. The repository's file wins over the one in your home folder, and flags win over both. For example:
 
 ```json
 {
@@ -145,7 +146,7 @@ To choose who writes documentation, list models in order of preference. Each ent
 
 An empty list makes the model running the skill always write. See [all documentation settings](docs/settings.md#documentation-and-preparation).
 
-[`schema/pr-workflow.schema.json`](schema/pr-workflow.schema.json) lists all settings with their defaults.
+[`schema/ship-request.schema.json`](schema/ship-request.schema.json) lists all settings with their defaults.
 
 A PR cannot give itself permissions. The skills read repository settings from the target branch and warn about changes proposed on the PR branch. On your own branch, they can reuse [saved answers about the version source and changelog](docs/settings.md#precedence-and-scope).
 
@@ -158,6 +159,7 @@ A PR cannot give itself permissions. The skills read repository settings from th
 | `shared/` | Source of everything the skills share: instructions, flags and their help texts, and a small Python helper program that only reads from GitHub. |
 | `schema/` | The settings and their defaults. |
 | `.claude-plugin/`, `plugin.json` | What makes this repository installable as a plugin. Claude Code and Codex read the first, Codex and Antigravity the second. |
+| `assets/` | The plugin's icon. `icon.svg` is the original, `icon.png` is made from it. |
 | `tools/`, `tests/` | The build script and the tests. |
 
 Every skill folder has its own copy of the shared files, so that it also works when copied alone. After a change in `shared/` or `schema/`, create the copies again and run the tests:
@@ -167,7 +169,7 @@ tools/build.py            # with --check, it only reports outdated copies
 tests/run.py              # or, for example, tests/run.py tests/test_checks.py
 ```
 
-Both need only Python and Git. The tests for Go projects also need Go.
+Both need only Python and Git. The tests for Go projects also need Go. GitHub runs both for every pull request.
 
 Claude Code updates an installed plugin only when its version changes. `/merge-pr` raises it in `VERSION` and in both `plugin.json` files, and a test fails if they differ.
 

@@ -32,5 +32,5 @@ A normal run can:
   - edit documentation and the release notes file, and leave them uncommitted
   - send the change to the AI providers of the models that write the documentation
   - update the title and description of an existing PR on GitHub
-  - save your answers in .pr-workflow.json
+  - save your answers in .ship-request.json
 It never commits, pushes, creates or merges PRs, tags or releases.

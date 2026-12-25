@@ -228,7 +228,7 @@ class Writers(RepositoryTest):
         self.assertNotIn("--effort", self.calls()[-1]["arguments"])
         self.assertIn("harness", self.prw_error("settings", "show", "--", "--set", models + '[{"harness": "gemini", "model": "x"}]'))
         # A PR cannot decide who gets the code.
-        self.write(".pr-workflow.json", '{"documentation": {"models": [{"harness": "codex", "model": "mine"}]}}')
+        self.write(".ship-request.json", '{"documentation": {"models": [{"harness": "codex", "model": "mine"}]}}')
         self.assertEqual(self.document()["writer"]["model"], "gemini-4-neon")
         # Not even if its branch has the name of the target branch.
         self.git("switch", "-q", "-c", "origin/main")

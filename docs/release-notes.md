@@ -89,7 +89,7 @@ show the old value.
 
 A local test result can survive a new commit when the command and relevant
 inputs still match. The [check record](../shared/prw_lib/records.py) lives
-under Git's directory at `pr-workflow/validation.json`. It keeps up to
+under Git's directory at `ship-request/validation.json`. It keeps up to
 200 results and ignores entries older than 14 days. Losing the record costs
 another run. With a custom input list, omitting a file the test actually
 reads can make an old result appear current.

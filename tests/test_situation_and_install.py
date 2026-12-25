@@ -186,7 +186,7 @@ class Skills(RepositoryTest):
         for words in ("repository being reviewed", "Found another skill with this name", "origin is unknown"):
             self.assertIn(words, reasons)
         # The user can confirm files of unknown origin once in the settings.
-        self.write_home(".pr-workflow.json", '{"reviews": {"gstackReview": {"skill": "gstack-review"}}}')
+        self.write_home(".ship-request.json", '{"reviews": {"gstackReview": {"skill": "gstack-review"}}}')
         self.assertEqual(self.find("codex")["skills"]["gstackReview"]["state"], "ready")
 
     def test_only_what_is_used_is_checked(self):
@@ -200,7 +200,7 @@ class Skills(RepositoryTest):
         self.assertEqual(set(self.prw("dependencies", "--harness", "claude", "--no-github", "--", *off)["tools"]), {"git"})
 
     def test_lightweight_modes_skip_unused_reviewers(self):
-        self.write_home(".pr-workflow.json", '{"reviews":{"security":{"enabled":true},"adversarial":{"enabled":"always"}}}')
+        self.write_home(".ship-request.json", '{"reviews":{"security":{"enabled":true},"adversarial":{"enabled":"always"}}}')
         for result in (self.find("codex", "--skill", "document-pr"), self.find("claude", "--", "--quick")):
             self.assertEqual(set(result["tools"]), {"git"})
             self.assertEqual((result["missing"], result["skills"]), ({}, {}))
@@ -214,7 +214,7 @@ class Skills(RepositoryTest):
         answer = self.find("claude")
         self.assertEqual((answer["reviewers"]["coderabbit"], answer["reviewers"]["greptile"]), ("turned off", "turned off"))
         self.assertFalse({"coderabbit", "greptile"} & set(answer["tools"]))
-        self.write_home(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}}}')
+        self.write_home(".ship-request.json", '{"reviews": {"coderabbit": {"enabled": true}}}')
         answer = self.find("claude", "--", "--greptile")
         self.assertEqual(answer["reviewers"]["coderabbit"], "ready")
         self.assertEqual((answer["tools"]["greptile"]["state"], answer["tools"]["greptile"]["fix"]), ("installed, not logged in", "greptile login"))
@@ -233,7 +233,7 @@ class Skills(RepositoryTest):
         self.assertEqual(self.find("claude")["tools"]["coderabbit"]["state"], "installed, login not confirmed")
         self.program("coderabbit", '#!/bin/sh\necho \'{"type": "status", "authenticated": false}\'\n')
         self.program("greptile", '#!/bin/sh\n[ "$1" = whoami ] && echo "error: fetch failed" >&2 && exit 1\necho 4.1.0\n')
-        self.write_home(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
+        self.write_home(".ship-request.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
         tools = self.find("claude")["tools"]
         self.assertEqual((tools["coderabbit"]["state"], tools["coderabbit"]["fix"]), ("installed, not logged in", "coderabbit auth login"))
         self.assertEqual(tools["greptile"]["state"], "installed, login not confirmed")
@@ -307,19 +307,24 @@ class Install(RepositoryTest):
         self.assertTrue(self.prw(*self.copy("--replace"))["changed"])
         self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude/skills"))), ["prep-pr"])
 
-    def test_exact_commands_for_missing_skills(self):
+    def test_missing_skills_name_a_guide_instead_of_commands(self):
+        with open(os.path.join(ROOT, "docs/review-skills.md"), encoding="utf-8") as file:
+            headings = [line[3:].strip().lower().replace("'", "").replace(" ", "-") for line in file if line.startswith("## ")]
         missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}
-        commands = missing["gstackReview"]["commands"]
-        self.assertEqual(commands[0][:2], ["git", "clone"])
-        self.assertEqual(commands[1][1:], ["--host", "codex", "--prefix"])
-        self.assertEqual(missing["mattpocockReview"]["commands"][1], ["codex", "plugin", "add", "mattpocock-skills@mattpocock"])
+        self.assertEqual(sorted(missing), ["gstackReview", "mattpocockReview"])
+        for item in missing.values():
+            self.assertNotIn("commands", item)
+            page, anchor = item["guide"].split("#")
+            self.assertTrue(page.endswith("/docs/review-skills.md"), page)
+            self.assertIn(anchor, headings)
+        self.assertIsNone(missing["gstackReview"]["existing"])
 
-    def test_an_existing_gstack_keeps_its_names_and_selection(self):
+    def test_an_existing_gstack_is_named(self):
         checkout = os.path.join(self.home, "gstack")
         self.git("init", "-q", checkout)
         self.git("remote", "add", "origin", "https://github.com/garrytan/gstack.git", cwd=checkout)
         missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}
-        self.assertEqual(missing["gstackReview"]["commands"], [[os.path.join(checkout, "setup"), "--host", "codex", "--add-include", "review"]])
+        self.assertEqual(missing["gstackReview"]["existing"], checkout)
 
 
 if __name__ == "__main__":

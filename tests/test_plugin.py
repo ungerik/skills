@@ -29,6 +29,8 @@ class Plugin(unittest.TestCase):
 
     def test_manifests_describe_the_same_plugin(self):
         entry, = load(".claude-plugin/marketplace.json")["plugins"]
+        # Claude Code follows this map for people who installed the plugin under its old name. Never remove an entry.
+        self.assertEqual(load(".claude-plugin/marketplace.json")["renames"]["pr-workflow"], entry["name"])
         # A version here would be ignored, because the one in plugin.json wins.
         self.assertNotIn("version", entry)
         for path in MANIFESTS:

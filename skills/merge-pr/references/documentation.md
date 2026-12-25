@@ -73,7 +73,7 @@ Whether there is a notes file depends on the version source and the changelog (s
 **While the PR has no number,** the file is `_PR_CHANGELOG.md` in the repository root:
 
 ```markdown
-<!-- pr-workflow: {"bump": "minor", "reason": "adds a public function"} -->
+<!-- ship-request: {"bump": "minor", "reason": "adds a public function"} -->
 ## Unreleased (ungerik/serve-markdown-document)
 
 ### Added
@@ -114,10 +114,10 @@ Use the repository's template if there is one (`pull_request_template.md` in the
 3. **Before and after:** evidence that it works. For visible changes, screenshots. Otherwise output, or a test that failed before and passes now. Never invent evidence. Do not upload pictures with private data.
 4. **Where to look:** a reading order for larger changes, and the places where a second opinion matters most.
 5. **Risk:** what else the change can affect, whether it can simply be undone, and what cannot be undone, such as a migration or a published format.
-6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, failures that existed before. If at least one code review succeeded (a security review alone does not count), add the invisible line `<!-- pr-workflow:reviewed <commit> -->` with the reviewed commit. Without it, and without a review on GitHub, `merge-pr` warns that no review has run.
+6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, failures that existed before. If at least one code review succeeded (a security review alone does not count), add the invisible line `<!-- ship-request:reviewed <commit> -->` with the reviewed commit. Without it, and without a review on GitHub, `merge-pr` warns that no review has run.
 7. **Documentation gaps** that remain.
 8. **Issues:** "Closes #45" only if the PR solves the issue completely. Otherwise "Related to #45" and what is missing.
 
 Describe only what is pushed. Do not describe security problems that are not public yet in detail in a public PR: ask how to handle them. Never add names of models or harnesses to commits, titles, descriptions, tags or releases.
 
-**Keep text written by people.** Generated text stands between two invisible lines, `<!-- pr-workflow:begin -->` and `<!-- pr-workflow:end -->`. An update replaces only what is between them. If someone changed something inside, keep it if it is still true, and ask if it contradicts the new state. Never remove text outside, checked boxes, or a title someone changed, without asking. In a PR without these lines, add the generated part below the existing text. Read the current description directly before every update.
+**Keep text written by people.** Generated text stands between two invisible lines, `<!-- ship-request:begin -->` and `<!-- ship-request:end -->`. An update replaces only what is between them. If someone changed something inside, keep it if it is still true, and ask if it contradicts the new state. Never remove text outside, checked boxes, or a title someone changed, without asking. In a PR without these lines, add the generated part below the existing text. Read the current description directly before every update.

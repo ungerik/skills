@@ -7,13 +7,13 @@ import re
 from .util import (Problem, did_you_mean, git_out, hide_secrets, load_data, read_text, repo_root, show_file,
                    target_ref, write_atomic)
 
-FILE = ".pr-workflow.json"
+FILE = ".ship-request.json"
 SAVED_ANSWERS = ("project.versionSource", "project.changelog")
 MERGE_ORDER = ("method", "versionPerPr", "confirmVersion", "tag", "release", "deleteBranch", "targetRace")
 
 
 def schema():
-    return load_data("pr-workflow.schema.json")
+    return load_data("ship-request.schema.json")
 
 
 def _follow(node, root):

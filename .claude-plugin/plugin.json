@@ -1,7 +1,7 @@
 {
-  "name": "pr-workflow",
-  "displayName": "PR Workflow",
-  "version": "0.7.0",
+  "name": "ship-request",
+  "displayName": "Ship Request",
+  "version": "0.8.0",
   "description": "Prepare, document and merge GitHub pull requests, with checks, reviews, release notes and versions.",
   "author": {
     "name": "Erik Unger",
@@ -10,5 +10,9 @@
   "homepage": "https://github.com/ungerik/skills",
   "repository": "https://github.com/ungerik/skills",
   "license": "MIT",
-  "keywords": ["github", "pull-request", "code-review", "release-notes", "merge"]
+  "keywords": ["github", "pull-request", "code-review", "release-notes", "merge"],
+  "icon": "assets/icon.png",
+  "documentationUrl": "https://github.com/ungerik/skills#readme",
+  "supportUrl": "https://github.com/ungerik/skills/issues",
+  "privacyPolicyUrl": "https://github.com/ungerik/skills/blob/main/PRIVACY.md"
 }

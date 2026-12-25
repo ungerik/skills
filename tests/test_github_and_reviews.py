@@ -9,7 +9,7 @@ import time
 import tracemalloc
 import unittest
 
-from helpers import SCRIPTS, RepositoryTest
+from helpers import ROOT, SCRIPTS, RepositoryTest
 
 from prw_lib.util import contains_secret, end_group, without_secrets
 
@@ -129,7 +129,10 @@ class PullRequest(RepositoryTest):
         self.assertTrue(self.read_pr(body="## Pre-landing review\nx")["reviews"]["anySign"])
         # prep-pr writes this part always, also for a PR without a review.
         self.assertFalse(self.read_pr(body="## Checks and reviews\nNo review has run.")["reviews"]["anySign"])
-        self.assertTrue(self.read_pr(body="## Checks and reviews\n<!-- pr-workflow:reviewed 1a2b3c4 -->\nx")["reviews"]["anySign"])
+        # The agent writes the invisible line as its instructions say, so they must name the line that merge-pr looks for.
+        with open(os.path.join(ROOT, "skills/prep-pr/references/documentation.md"), encoding="utf-8") as file:
+            line, = re.findall(r"<!-- [\w-]+:reviewed <commit> -->", file.read())
+        self.assertTrue(self.read_pr(body=f"## Checks and reviews\n{line.replace('<commit>', '1a2b3c4')}\nx")["reviews"]["anySign"])
         self.assertFalse(answer["repositorySettings"]["defaultMessage"]["squash"]["clean"])
         self.assertEqual(answer["repositorySettings"]["methods"], ["squash"])
 
@@ -435,7 +438,7 @@ class Services(RepositoryTest):
         self.start = self.git("rev-parse", "HEAD")
         self.write("a.txt", "2")
         self.commit()
-        self.write_home(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
+        self.write_home(".ship-request.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
 
     def run_prw(self, *arguments, **options):
         """Reviews the checked-out commit, unless a test names other ones."""
@@ -1114,13 +1117,13 @@ exec {shlex.quote(shutil.which("git"))} "$@"
     def test_no_review_starts_if_the_settings_of_the_target_cannot_be_read(self):
         # They could turn off a service that the user has turned on for all repositories.
         self.git("switch", "-q", "main")
-        self.write(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": false}, "greptile": {"enabled": false}}}')
+        self.write(".ship-request.json", '{"reviews": {"coderabbit": {"enabled": false}, "greptile": {"enabled": false}}}')
         self.commit()
         self.git("push", "-q", "origin", "main")
         self.git("switch", "-q", "feature")
         self.service("coderabbit", [COMPLETE])
         self.service("greptile", self.review())
-        blob = self.git("rev-parse", "origin/main:.pr-workflow.json")
+        blob = self.git("rev-parse", "origin/main:.ship-request.json")
         for damaged, words in ((False, "turned off"), (True, "cannot be read")):
             if damaged:
                 os.remove(os.path.join(self.root, ".git", "objects", blob[:2], blob[2:]))
@@ -1232,7 +1235,7 @@ exec {shlex.quote(shutil.which("git"))} "$@"
                     self.assertTrue(self.prw("review", name, "--", "--quick", *flags)["ran"])
             # Another setting of the service does not turn it on.
             self.assertIn("turned off", self.prw_error("review", name, "--", "--quick", "--set", f'reviews.{name}={{"timeoutMinutes": 5}}'))
-        self.write_home(".pr-workflow.json", "{}")
+        self.write_home(".ship-request.json", "{}")
         self.assertIn("turned off", self.prw_error("review", "greptile"))
 
     def test_only_prep_pr_uses_them(self):

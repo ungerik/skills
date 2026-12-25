@@ -45,7 +45,7 @@ class RepositoryTest(unittest.TestCase):
                 if not name.startswith(("GIT_", "CLAUDE", "CODEX", "ANTHROPIC", "OPENAI", "T3CODE", "ANTIGRAVITY"))}
         go = subprocess.run(["go", "env", "GOCACHE", "GOMODCACHE"], capture_output=True, text=True).stdout.split() if shutil.which("go") else []
         self.env = {**kept, "HOME": self.home, "PATH": self.bin + os.pathsep + os.environ["PATH"], "FAKE_GH": self.temporary,
-                    "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "PR_WORKFLOW_SESSION": "one",
+                    "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "SHIP_REQUEST_SESSION": "one",
                     **(dict(zip(("GOCACHE", "GOMODCACHE"), go)))}
         self.write_home(".gitconfig", "[user]\n\tname = Tester\n\temail = tester@example.com\n[init]\n\tdefaultBranch = main\n")
         for name in ("claude", "codex", "agy", "coderabbit", "greptile"):  # never the real ones, which can use the network
