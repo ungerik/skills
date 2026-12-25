@@ -9,7 +9,7 @@ import time
 import tracemalloc
 import unittest
 
-from helpers import SCRIPTS, RepositoryTest
+from helpers import ROOT, SCRIPTS, RepositoryTest
 
 from prw_lib.util import contains_secret, end_group, without_secrets
 
@@ -129,7 +129,10 @@ class PullRequest(RepositoryTest):
         self.assertTrue(self.read_pr(body="## Pre-landing review\nx")["reviews"]["anySign"])
         # prep-pr writes this part always, also for a PR without a review.
         self.assertFalse(self.read_pr(body="## Checks and reviews\nNo review has run.")["reviews"]["anySign"])
-        self.assertTrue(self.read_pr(body="## Checks and reviews\n<!-- ship-request:reviewed 1a2b3c4 -->\nx")["reviews"]["anySign"])
+        # The agent writes the invisible line as its instructions say, so they must name the line that merge-pr looks for.
+        with open(os.path.join(ROOT, "skills/prep-pr/references/documentation.md"), encoding="utf-8") as file:
+            line, = re.findall(r"<!-- [\w-]+:reviewed <commit> -->", file.read())
+        self.assertTrue(self.read_pr(body=f"## Checks and reviews\n{line.replace('<commit>', '1a2b3c4')}\nx")["reviews"]["anySign"])
         self.assertFalse(answer["repositorySettings"]["defaultMessage"]["squash"]["clean"])
         self.assertEqual(answer["repositorySettings"]["methods"], ["squash"])
 
