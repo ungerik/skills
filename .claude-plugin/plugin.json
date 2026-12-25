@@ -11,5 +11,8 @@
   "repository": "https://github.com/ungerik/skills",
   "license": "MIT",
   "keywords": ["github", "pull-request", "code-review", "release-notes", "merge"],
-  "icon": "assets/icon.png"
+  "icon": "assets/icon.png",
+  "documentationUrl": "https://github.com/ungerik/skills#readme",
+  "supportUrl": "https://github.com/ungerik/skills/issues",
+  "privacyPolicyUrl": "https://github.com/ungerik/skills/blob/main/PRIVACY.md"
 }

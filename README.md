@@ -19,9 +19,10 @@ They support GitHub only. You can install and run each skill on its own.
 - [Follow the detailed workflow diagrams](docs/workflows.md) for each skill, including reviewer selection, fixes, [CI and trial builds](docs/workflows.md#ci-and-trial-builds), retries and recovery.
 - [Preview your first draft PR](docs/first-preview.md) without publishing it or running reviewers.
 - [Publish, document or merge a PR](docs/how-to.md) and resume an interrupted run.
+- [Install the review skills](docs/review-skills.md) that `prep-pr` can use.
 - Look up [commands and flags](docs/commands.md) or [settings and custom checks](docs/settings.md).
 - Learn [why the version waits until merge](docs/release-notes.md) and where each PR's notes go.
-- See [what changed in each version](CHANGELOG.md).
+- See [what is sent where](PRIVACY.md) and [what changed in each version](CHANGELOG.md).
 
 [PLAN.md](PLAN.md) describes the full design.
 
@@ -69,7 +70,7 @@ Start a new agent session in one of your repositories and run the wizard:
 /prep-pr --install
 ```
 
-It shows which tools, logins and review skills are missing, offers to install them, and helps you choose settings. It changes nothing without asking. `/prep-pr --doctor` only looks, and changes nothing.
+It shows which tools, logins and review skills are missing and how to get them, and helps you choose settings. It changes nothing without asking. You [install the review skills](docs/review-skills.md) yourself, because they come from other authors. `/prep-pr --doctor` only looks, and changes nothing.
 
 Independent read-only reviews run concurrently by default, up to four at a time
 where supported. Fixes wait for all readers to stop. See [review settings](docs/settings.md#reviewers).
@@ -90,7 +91,7 @@ Documentation, release notes, and the PR's title and description are written by 
 
 If the skill is already running on one of the first two, that model writes directly. Change the list with `documentation.models`; see [Settings](#settings).
 
-**Reviewers and documentation writers send your code to their AI providers.** `--doctor` shows which ones are active, and each can be turned off in the settings.
+**Reviewers and documentation writers send your code to their AI providers.** `--doctor` shows which ones are active, and each can be turned off in the settings. See [Privacy](PRIVACY.md) for what is sent where and what stays on your computer.
 
 ## Use
 
@@ -158,6 +159,7 @@ A PR cannot give itself permissions. The skills read repository settings from th
 | `shared/` | Source of everything the skills share: instructions, flags and their help texts, and a small Python helper program that only reads from GitHub. |
 | `schema/` | The settings and their defaults. |
 | `.claude-plugin/`, `plugin.json` | What makes this repository installable as a plugin. Claude Code and Codex read the first, Codex and Antigravity the second. |
+| `assets/` | The plugin's icon. `icon.svg` is the original, `icon.png` is made from it. |
 | `tools/`, `tests/` | The build script and the tests. |
 
 Every skill folder has its own copy of the shared files, so that it also works when copied alone. After a change in `shared/` or `schema/`, create the copies again and run the tests:
@@ -167,7 +169,7 @@ tools/build.py            # with --check, it only reports outdated copies
 tests/run.py              # or, for example, tests/run.py tests/test_checks.py
 ```
 
-Both need only Python and Git. The tests for Go projects also need Go.
+Both need only Python and Git. The tests for Go projects also need Go. GitHub runs both for every pull request.
 
 Claude Code updates an installed plugin only when its version changes. `/merge-pr` raises it in `VERSION` and in both `plugin.json` files, and a test fails if they differ.
 
