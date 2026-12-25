@@ -43,7 +43,7 @@ def expected():
     library["scripts/prw.py"] = read(os.path.join(ROOT, "shared/prw.py"))
     library["scripts/prw_lib/data/commands.json"] = read(os.path.join(ROOT, "shared/commands.json"))
     library["scripts/prw_lib/data/pr.graphql"] = read(os.path.join(ROOT, "shared/pr.graphql"))
-    library["scripts/prw_lib/data/pr-workflow.schema.json"] = read(os.path.join(ROOT, "schema/pr-workflow.schema.json"))
+    library["scripts/prw_lib/data/ship-request.schema.json"] = read(os.path.join(ROOT, "schema/ship-request.schema.json"))
     files = {}
     for skill, references in SKILLS.items():
         for name, content in library.items():

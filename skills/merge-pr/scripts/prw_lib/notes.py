@@ -7,7 +7,7 @@ from .util import Problem, git_out, inside, markdown_headings, read_text, show_f
 from .versions import PATTERN, STEPS, Version
 
 UNNUMBERED = "_PR_CHANGELOG.md"
-HEADER = re.compile(r"^<!--\s*pr-workflow:\s*(\{.*\})\s*-->[ \t]*\r?\n?", re.M)
+HEADER = re.compile(r"^<!--\s*ship-request:\s*(\{.*\})\s*-->[ \t]*\r?\n?", re.M)
 
 
 def file_name(number=None):
@@ -18,7 +18,7 @@ def header(bump=None, reason=None, version=None):
     data = {"version": version} if version else {"bump": bump, "reason": reason or ""}
     # `>` is escaped, so that no reason can end the HTML comment early.
     text = json.dumps(data, ensure_ascii=False).replace(">", "\\u003e")
-    return f"<!-- pr-workflow: {text} -->\n"
+    return f"<!-- ship-request: {text} -->\n"
 
 
 def parse(text):

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from .util import command_has_secret, git, git_out, git_path, glob_regex, matches_any, run, write_atomic
 
-RECORD = "pr-workflow/validation.json"
+RECORD = "ship-request/validation.json"
 KEEP_DAYS = 14
 
 DEPENDENCY_FILES = re.compile(
@@ -39,7 +39,7 @@ LANGUAGE_FILES = {"go": r"(^|/)go\.(mod|work)$", "node": r"(^|/)package\.json$",
 
 def session():
     """An ID of the current agent session, or None. Without one, session-only results are never reused."""
-    for name in ("PR_WORKFLOW_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "T3CODE_THREAD_ID"):
+    for name in ("SHIP_REQUEST_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CODEX_SESSION_ID", "T3CODE_THREAD_ID"):
         if os.environ.get(name):
             return hashlib.sha256(os.environ[name].encode()).hexdigest()[:16]
     return None

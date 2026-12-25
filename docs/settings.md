@@ -1,6 +1,6 @@
 # Pull request settings
 
-Each skill reads the same [JSON schema](../schema/pr-workflow.schema.json).
+Each skill reads the same [JSON schema](../schema/ship-request.schema.json).
 All settings are optional. The tables give built-in defaults. Use
 `/prep-pr --config` to see the value and source of each setting in your
 project. In Codex use `$prep-pr --config`.
@@ -10,8 +10,8 @@ project. In Codex use `$prep-pr --config`.
 Later sources take priority, in this order.
 
 1. Built-in defaults
-2. `~/.ship-workflow.json` in your home directory
-3. `.ship-workflow.json` at the root of the PR's **target branch**
+2. `~/.ship-request.json` in your home directory
+3. `.ship-request.json` at the root of the PR's **target branch**
 4. [Command flags](commands.md) and answers for this run
 
 Objects combine key by key. Arrays replace the previous array. A settings
@@ -216,7 +216,7 @@ Pocock's reviewer. The first explicit name in that order wins. See the
 
 Both are off by default, and only `prep-pr` uses them. Turn them on for one
 call with `--coderabbit` or `--greptile`, for a repository in its
-`.ship-workflow.json`, or for all your projects in the one in your home folder:
+`.ship-request.json`, or for all your projects in the one in your home folder:
 
 ```json
 {

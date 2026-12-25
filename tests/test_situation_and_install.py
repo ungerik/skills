@@ -186,7 +186,7 @@ class Skills(RepositoryTest):
         for words in ("repository being reviewed", "Found another skill with this name", "origin is unknown"):
             self.assertIn(words, reasons)
         # The user can confirm files of unknown origin once in the settings.
-        self.write_home(".ship-workflow.json", '{"reviews": {"gstackReview": {"skill": "gstack-review"}}}')
+        self.write_home(".ship-request.json", '{"reviews": {"gstackReview": {"skill": "gstack-review"}}}')
         self.assertEqual(self.find("codex")["skills"]["gstackReview"]["state"], "ready")
 
     def test_only_what_is_used_is_checked(self):
@@ -200,7 +200,7 @@ class Skills(RepositoryTest):
         self.assertEqual(set(self.prw("dependencies", "--harness", "claude", "--no-github", "--", *off)["tools"]), {"git"})
 
     def test_lightweight_modes_skip_unused_reviewers(self):
-        self.write_home(".ship-workflow.json", '{"reviews":{"security":{"enabled":true},"adversarial":{"enabled":"always"}}}')
+        self.write_home(".ship-request.json", '{"reviews":{"security":{"enabled":true},"adversarial":{"enabled":"always"}}}')
         for result in (self.find("codex", "--skill", "document-pr"), self.find("claude", "--", "--quick")):
             self.assertEqual(set(result["tools"]), {"git"})
             self.assertEqual((result["missing"], result["skills"]), ({}, {}))
@@ -214,7 +214,7 @@ class Skills(RepositoryTest):
         answer = self.find("claude")
         self.assertEqual((answer["reviewers"]["coderabbit"], answer["reviewers"]["greptile"]), ("turned off", "turned off"))
         self.assertFalse({"coderabbit", "greptile"} & set(answer["tools"]))
-        self.write_home(".ship-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}}}')
+        self.write_home(".ship-request.json", '{"reviews": {"coderabbit": {"enabled": true}}}')
         answer = self.find("claude", "--", "--greptile")
         self.assertEqual(answer["reviewers"]["coderabbit"], "ready")
         self.assertEqual((answer["tools"]["greptile"]["state"], answer["tools"]["greptile"]["fix"]), ("installed, not logged in", "greptile login"))
@@ -233,7 +233,7 @@ class Skills(RepositoryTest):
         self.assertEqual(self.find("claude")["tools"]["coderabbit"]["state"], "installed, login not confirmed")
         self.program("coderabbit", '#!/bin/sh\necho \'{"type": "status", "authenticated": false}\'\n')
         self.program("greptile", '#!/bin/sh\n[ "$1" = whoami ] && echo "error: fetch failed" >&2 && exit 1\necho 4.1.0\n')
-        self.write_home(".ship-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
+        self.write_home(".ship-request.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
         tools = self.find("claude")["tools"]
         self.assertEqual((tools["coderabbit"]["state"], tools["coderabbit"]["fix"]), ("installed, not logged in", "coderabbit auth login"))
         self.assertEqual(tools["greptile"]["state"], "installed, login not confirmed")

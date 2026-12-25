@@ -4,7 +4,7 @@ This is Erik’s collection of reusable skills for AI coding agents. They work i
 
 Here’s a typical pull request (PR) workflow for a GitHub project with a version number and a changelog.
 
-![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, handle optional tags before or after merging and verify any release and deployment. Both include the documentation steps available through document-pr.](docs/pr-workflow.svg)
+![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, handle optional tags before or after merging and verify any release and deployment. Both include the documentation steps available through document-pr.](docs/ship-request.svg)
 
 | Skill | What it does |
 | --- | --- |
@@ -121,7 +121,7 @@ These flags work with all three skills:
 
 ## Settings
 
-The skills work without a settings file. To change defaults, put a `.ship-workflow.json` in the repository, or in your home folder for all your projects. The repository's file wins over the one in your home folder, and flags win over both. For example:
+The skills work without a settings file. To change defaults, put a `.ship-request.json` in the repository, or in your home folder for all your projects. The repository's file wins over the one in your home folder, and flags win over both. For example:
 
 ```json
 {
@@ -146,7 +146,7 @@ To choose who writes documentation, list models in order of preference. Each ent
 
 An empty list makes the model running the skill always write. See [all documentation settings](docs/settings.md#documentation-and-preparation).
 
-[`schema/pr-workflow.schema.json`](schema/pr-workflow.schema.json) lists all settings with their defaults.
+[`schema/ship-request.schema.json`](schema/ship-request.schema.json) lists all settings with their defaults.
 
 A PR cannot give itself permissions. The skills read repository settings from the target branch and warn about changes proposed on the PR branch. On your own branch, they can reuse [saved answers about the version source and changelog](docs/settings.md#precedence-and-scope).
 
