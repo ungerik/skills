@@ -517,10 +517,10 @@ A skill with a matching name but another content or origin is not used. Report i
 
 ## Installation
 
-`--install` starts the same wizard in all three skills. It is the only place where anything is installed, and it shows and confirms every change.
+`--install` starts the same wizard in all three skills. It is the only place where anything is installed, and it shows and confirms every change. Skills by other authors are the exception: you install them yourself.
 
 1. **Look.** Run everything `--doctor` runs: harnesses present, skills, tools, logins, GitHub access. Detect target branch, branch prefix, checks, version source, changelog, manifests, merge methods and branch protection.
-2. **Install missing third-party skills** that an enabled setting needs. Show source, exact command, target folder and side effects, then ask. Several can be confirmed together.
+2. **Name missing third-party skills** that an enabled setting needs. Show source, side effects and the [guide with the commands](docs/review-skills.md), then wait for the user or continue without them.
 3. **Tools and logins.** For a missing tool, show the official installation instructions and offer to run them. Logins are always done by you: the wizard names the command, such as `codex login`, and waits. It never asks for, reads, copies or stores passwords or tokens.
 4. **Settings.** Go through every setting, including `verbose`, with its detected or recommended value. Ask whether each group belongs in the repository or in your home file. Show the resulting files before writing them.
 5. **These three skills.** Ask whether to copy them into the repository, for yourself, or not at all.
@@ -532,20 +532,15 @@ On a feature branch, the wizard offers to commit files it added to the repositor
 
 ### Sources
 
-Only these sources are used. The wizard shows the version or commit it installs.
+Only these sources are used. The commands are in [Install the review skills](docs/review-skills.md), for people to run. Neither the agent nor the helper program runs them: plugin directories refuse plugins that download code of other authors, and the user should see what such a setup does.
 
-| What | For | Command |
-| --- | --- | --- |
-| gstack, `https://github.com/garrytan/gstack` | Claude Code | `git clone --single-branch --depth 1 https://github.com/garrytan/gstack.git ~/.claude/skills/gstack`, then `~/.claude/skills/gstack/setup --host claude --prefix` |
-| | Codex | `<gstack>/setup --host codex --prefix` |
-| | Antigravity | `<gstack>/setup --host agy --prefix` |
-| Matt Pocock's skills, `https://github.com/mattpocock/skills` | Claude Code | `claude plugin install mattpocock-skills@claude-plugins-official` |
-| | Codex | `codex plugin marketplace add mattpocock/skills`, then `codex plugin add mattpocock-skills@mattpocock` |
-| | Antigravity | No verified plugin command. Clone the repository to a permanent folder and link `skills/engineering/code-review` into `~/.gemini/config/skills` under the free name `mattpocock-code-review`. |
+| What | Source |
+| --- | --- |
+| gstack | `https://github.com/garrytan/gstack` |
+| Matt Pocock's skills | `https://github.com/mattpocock/skills` |
 
-- `<gstack>` is an existing gstack checkout, such as `~/.claude/skills/gstack`. Without one, clone it to `~/gstack` first.
-- gstack installs short names such as `review` unless `--prefix` is given. The wizard passes `--prefix` for every new installation, so that names stay recognizable. An existing gstack installation keeps the kind of names it has. For an existing gstack installation that lacks the review, the wizard therefore uses `--add-include review` instead of `--prefix`. It adds the skill without changing the existing selection.
-- Tell the user about gstack's side effects before running its setup: it needs Bun, links more skills than the review, and by default adds hooks to `~/.claude/settings.json`.
+- gstack installs short names such as `review` unless `--prefix` is given. The guide uses `--prefix` for every new installation, so that names stay recognizable. For an existing gstack installation that lacks the review, it uses `--add-include review` instead, which adds the skill without changing the existing selection.
+- The wizard names gstack's side effects: it needs Bun, links more skills than the review, and by default adds hooks to `~/.claude/settings.json`.
 - Never link to a harness's temporary or cache folders. They can disappear with an update.
 
 ## Is the work still needed?
@@ -1543,7 +1538,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | Codex with gstack: folder `gstack-review`, skill name `review`. | It is found and used. |
 | Antigravity with Matt Pocock's skill as `code-review`. | It is recognized as his skill by its content, and not taken for Claude Code's review. |
 | A repository contains its own skill named `review`. | It is not used as a reviewer. |
-| `--install` with everything missing, then a second time. | The first run shows and confirms each command, uses `--prefix` for gstack and verifies the result. The second changes nothing. |
+| `--install` with everything missing, then a second time. | The first run shows the guide for each missing review skill, confirms every change of its own and verifies the result. The second changes nothing. |
 | The target folder of a skill contains something else. | Nothing is overwritten. The wizard asks. |
 
 ### Start, resume and other writers

@@ -307,19 +307,24 @@ class Install(RepositoryTest):
         self.assertTrue(self.prw(*self.copy("--replace"))["changed"])
         self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude/skills"))), ["prep-pr"])
 
-    def test_exact_commands_for_missing_skills(self):
+    def test_missing_skills_name_a_guide_instead_of_commands(self):
+        with open(os.path.join(ROOT, "docs/review-skills.md"), encoding="utf-8") as file:
+            headings = [line[3:].strip().lower().replace("'", "").replace(" ", "-") for line in file if line.startswith("## ")]
         missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}
-        commands = missing["gstackReview"]["commands"]
-        self.assertEqual(commands[0][:2], ["git", "clone"])
-        self.assertEqual(commands[1][1:], ["--host", "codex", "--prefix"])
-        self.assertEqual(missing["mattpocockReview"]["commands"][1], ["codex", "plugin", "add", "mattpocock-skills@mattpocock"])
+        self.assertEqual(sorted(missing), ["gstackReview", "mattpocockReview"])
+        for item in missing.values():
+            self.assertNotIn("commands", item)
+            page, anchor = item["guide"].split("#")
+            self.assertTrue(page.endswith("/docs/review-skills.md"), page)
+            self.assertIn(anchor, headings)
+        self.assertIsNone(missing["gstackReview"]["existing"])
 
-    def test_an_existing_gstack_keeps_its_names_and_selection(self):
+    def test_an_existing_gstack_is_named(self):
         checkout = os.path.join(self.home, "gstack")
         self.git("init", "-q", checkout)
         self.git("remote", "add", "origin", "https://github.com/garrytan/gstack.git", cwd=checkout)
         missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}
-        self.assertEqual(missing["gstackReview"]["commands"], [[os.path.join(checkout, "setup"), "--host", "codex", "--add-include", "review"]])
+        self.assertEqual(missing["gstackReview"]["existing"], checkout)
 
 
 if __name__ == "__main__":
