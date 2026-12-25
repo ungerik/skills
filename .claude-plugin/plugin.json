@@ -1,7 +1,7 @@
 {
   "name": "ship-request",
   "displayName": "Ship Request",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Prepare, document and merge GitHub pull requests, with checks, reviews, release notes and versions.",
   "author": {
     "name": "Erik Unger",
