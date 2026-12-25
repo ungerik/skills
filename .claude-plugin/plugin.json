@@ -1,6 +1,6 @@
 {
-  "name": "pr-workflow",
-  "displayName": "PR Workflow",
+  "name": "ship-request",
+  "displayName": "Ship Request",
   "version": "0.7.0",
   "description": "Prepare, document and merge GitHub pull requests, with checks, reviews, release notes and versions.",
   "author": {

@@ -30,12 +30,12 @@ They support GitHub only. You can install and run each skill on its own.
 
 You need Git, Python 3.9 or newer, and the [GitHub CLI](https://cli.github.com) `gh`, logged in with `gh auth login`.
 
-Install all three skills as the plugin `pr-workflow`:
+Install all three skills as the plugin `ship-request`:
 
 | Agent | Install | Update |
 | --- | --- | --- |
-| Claude Code | `claude plugin install pr-workflow --marketplace ungerik/skills` | [Turn on automatic updates](#automatic-updates-in-claude-code) once, or run `claude plugin update pr-workflow@ungerik`. |
-| Codex | `codex plugin marketplace add ungerik/skills`, then `codex plugin add pr-workflow@ungerik` | Automatic when Codex starts. |
+| Claude Code | `claude plugin install ship-request --marketplace ungerik/skills` | [Turn on automatic updates](#automatic-updates-in-claude-code) once, or run `claude plugin update ship-request@ungerik`. |
+| Codex | `codex plugin marketplace add ungerik/skills`, then `codex plugin add ship-request@ungerik` | Automatic when Codex starts. |
 | Antigravity | `agy plugin install https://github.com/ungerik/skills` | Run the same command again. |
 
 Other agents, or single skills, work with either of these installers. Neither updates by itself:
@@ -95,7 +95,7 @@ If the skill is already running on one of the first two, that model writes direc
 
 ## Use
 
-In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`. If another skill has the same name, use the plugin's name too: `pr-workflow:prep-pr`.
+In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`. If another skill has the same name, use the plugin's name too: `ship-request:prep-pr`.
 
 ```text
 /prep-pr                          test, review, fix and publish the current branch

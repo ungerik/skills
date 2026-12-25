@@ -1,4 +1,4 @@
-<!-- pr-workflow: {"bump": "minor", "reason": "changes what the installation wizard does and adds a privacy page"} -->
+<!-- pr-workflow: {"bump": "minor", "reason": "renames the plugin and changes what the installation wizard does"} -->
 ## Unreleased (chore/skill-distribution-readiness)
 
 ### Added
@@ -8,4 +8,8 @@
 
 ### Changed
 
+- **The plugin is now called `ship-request` instead of `pr-workflow`.** The skills `/prep-pr`, `/document-pr` and `/merge-pr` and the settings file `.pr-workflow.json` keep their names. If you installed the plugin before:
+  - **Claude Code** moves your setting to the new name when it updates the marketplace. Then run `/reload-plugins`, or `claude plugin install ship-request@ungerik` in a terminal.
+  - **Codex:** run `codex plugin add ship-request@ungerik`, then `codex plugin remove pr-workflow@ungerik`.
+  - **Antigravity:** run `agy plugin uninstall pr-workflow`, then `agy plugin install https://github.com/ungerik/skills`. (Not tested.)
 - **Install the review skills of other authors yourself.** `--install` no longer downloads gstack or Matt Pocock's skills. It names what is missing and links to the [commands for your agent](docs/review-skills.md). Everything already installed keeps working.
