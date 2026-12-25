@@ -6,7 +6,7 @@
 prw settings show --skill prep-pr [--base <target of the existing PR>] [--own-pr] -- <flags of the call>
 ```
 
-Settings live in `.pr-workflow.json`. Later sources win: built-in defaults, `~/.pr-workflow.json`, the repository file, flags and answers of this run. The output has the effective `values`, the `sources`, and:
+Settings live in `.ship-workflow.json`. Later sources win: built-in defaults, `~/.ship-workflow.json`, the repository file, flags and answers of this run. The output has the effective `values`, the `sources`, and:
 
 | Field | What to do |
 | --- | --- |

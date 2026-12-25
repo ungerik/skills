@@ -36,7 +36,7 @@ class Reuse(RepositoryTest):
             return len(file.readlines())
 
     def start(self, *steps):
-        self.publish_main({"a.txt": "1", "go.sum": "", ".pr-workflow.json": json.dumps({"project": {"checks": list(steps)}})})
+        self.publish_main({"a.txt": "1", "go.sum": "", ".ship-workflow.json": json.dumps({"project": {"checks": list(steps)}})})
 
     def test_runs_once_until_something_relevant_changes(self):
         self.start(self.counted())
@@ -127,7 +127,7 @@ class Reuse(RepositoryTest):
                  {"id": "js", "run": ["npm", "run", "verify"], "cwd": "app"},
                  {"id": "cheap", "run": ["true"], "check": ["sh", "test.sh"]}]
         self.publish_main({"Makefile": "test:\n\ttrue\n", "app/package.json": '{"scripts":{"verify":"true"}}',
-                           "test.sh": "true\n", ".pr-workflow.json": json.dumps({"project": {"checks": steps}})})
+                           "test.sh": "true\n", ".ship-workflow.json": json.dumps({"project": {"checks": steps}})})
         self.assertTrue(all(step["trusted"] for step in self.prw("checks", "plan")["steps"]))
         self.write("Makefile", "test:\n\ttouch unexpected\n")
         self.write("app/package.json", '{"scripts":{"verify":"touch unexpected"}}')
@@ -276,7 +276,7 @@ class Reuse(RepositoryTest):
         self.publish_main({"sub/Makefile": "test:\n\t./t.sh\n", "sub/t.sh": "true\n", "x.mk": "all:\n\ttrue\n",
                            "app/package.json": '{"version": "1", "scripts": {"test": "true"}}',
                            "Makefile": "test:\n\tcd app && npm test\n\nbuild:\n\ttrue\n", "package.json": '{"scripts": {"lint": "make build"}}',
-                           ".pr-workflow.json": json.dumps({"project": {"checks": {"auto": True, "steps": steps}}})})
+                           ".ship-workflow.json": json.dumps({"project": {"checks": {"auto": True, "steps": steps}}})})
         self.assertEqual(self.untrusted(), set())
         for name, text, expected in (
                 ("sub/Makefile", "test:\n\ttouch attacked\n", {"sub", "file", "npm-lint"}),
@@ -294,7 +294,7 @@ class Reuse(RepositoryTest):
     def test_a_script_behind_an_interpreter_needs_confirmation(self):
         commands = {"option": ["sh", "-e", "t.sh"], "quoted": ["sh", "-c", "true && ./t.sh"], "module": ["python3", "-m", "tool.run"],
                     "wrapped": ["timeout", "9", "sh", "t.sh"], "other": ["true", "-x", "t.sh"]}
-        self.publish_main({"t.sh": "true\n", "tool/run.py": "", ".pr-workflow.json": json.dumps(
+        self.publish_main({"t.sh": "true\n", "tool/run.py": "", ".ship-workflow.json": json.dumps(
             {"project": {"checks": [{"id": name, "run": run} for name, run in commands.items()]}})})
         self.assertEqual(self.untrusted(), set())
         self.write("t.sh", "touch attacked\n")
@@ -372,7 +372,7 @@ class Reuse(RepositoryTest):
 
     def test_the_same_step_under_another_name_runs_once(self):
         self.publish_main({"Makefile": "fmt:\n\tgofmt -w .\n", "go.mod": GO_MOD, "a.go": "package demo\n",
-                           ".pr-workflow.json": json.dumps({"project": {"checks": {"auto": True, "steps": [
+                           ".ship-workflow.json": json.dumps({"project": {"checks": {"auto": True, "steps": [
                                {"id": "format", "kind": "format", "run": "gofmt -w .", "check": "gofmt -l .", "success": "empty-output", "writes": ["**/*.go"]}]}}})})
         plan = self.prw("checks", "plan")
         self.assertEqual([step["id"] for step in plan["steps"] if step["kind"] == "format"], ["format"])
@@ -405,7 +405,7 @@ class Go(RepositoryTest):
         self.publish_main({"go.mod": GO_MOD, "low/low.go": package("low"), "high/high.go": "package high\n",
                            "high/high_test.go": "//go:build integration\n\n" + test_file("high").replace(
                                'import "testing"', 'import ("testing"; "example.com/demo/low")').replace("if Value()", "if low.Value()"),
-                           ".pr-workflow.json": json.dumps({"project": {"checks": [step]}})})
+                           ".ship-workflow.json": json.dumps({"project": {"checks": [step]}})})
         self.assertEqual(self.prw("checks", "run", "integration")["result"], "passed")
         self.write("low/low.go", package("low").replace("return 1", "return 0"))
         result = self.prw("checks", "run", "integration")
@@ -475,7 +475,7 @@ class Go(RepositoryTest):
         steps = [{"id": "root", "run": ["go", "test", "./..."]}, {"id": "nested", "run": ["go", "test", "./utils/..."]}]
         self.program("go", "#!/bin/sh\ncase \"$*\" in *utils*) exit 1;; esac\n")
         self.publish_main({"go.work": "go 1.22\n\nuse (\n\t.\n\t./utils\n)\n", "go.mod": GO_MOD, "utils/go.mod": "module example.com/demo/utils\n\ngo 1.22\n",
-                           "a.go": "package demo\n", "utils/a.go": "package utils\n", ".pr-workflow.json": json.dumps({"project": {"checks": steps}})})
+                           "a.go": "package demo\n", "utils/a.go": "package utils\n", ".ship-workflow.json": json.dumps({"project": {"checks": steps}})})
         self.assertEqual(self.prw("checks", "run", "root")["result"], "passed")
         answer = self.prw("checks", "run", "nested")
         self.assertEqual((answer["ran"], answer["result"]), (True, "failed"))

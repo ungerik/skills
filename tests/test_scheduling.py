@@ -267,7 +267,7 @@ class InstalledScheduler(RepositoryTest):
             self.assertRegex(report.stdout, r"Needs attention: .*performance")
 
     def test_override_saved_sequential_mode(self):
-        self.publish_main({".pr-workflow.json": json.dumps({"reviews": {
+        self.publish_main({".ship-workflow.json": json.dumps({"reviews": {
             "execution": "sequential", "maxParallel": 2}})})
         args = ("schedule", "--harness", "codex", "--")
         self.assertEqual(self.prw(*args, "--parallel")["limit"], 2)
@@ -277,7 +277,7 @@ class InstalledScheduler(RepositoryTest):
         self.assertIn("cross-cutting", deep["jobs"])
 
     def test_old_settings_and_quick_mode(self):
-        self.publish_main({".pr-workflow.json": json.dumps({"reviews": {
+        self.publish_main({".ship-workflow.json": json.dumps({"reviews": {
             "gstackReview": {"level": "deep", "specialists": ["performance"]}}})})
         args = ("schedule", "--harness", "codex")
         initial = self.prw(*args)
@@ -305,7 +305,7 @@ class InstalledScheduler(RepositoryTest):
                                    "specialists": ["data-migration", "api-contract"]},
                   "spec": {"enabled": False}, "standards": {"enabled": False},
                   "claudeCodeReview": {"enabled": False}}
-        self.publish_main({".pr-workflow.json": json.dumps({"reviews": legacy})})
+        self.publish_main({".ship-workflow.json": json.dumps({"reviews": legacy})})
         self.write("api.txt", "use new column")
         head = self.commit()
         candidate = self.git("rev-parse", "origin/main") + "..." + head

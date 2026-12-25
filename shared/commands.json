@@ -19,7 +19,7 @@
         ["rebase, rename and commit to your branch, and edit files to fix findings"],
         ["run the project's checks, and send the code to the AI providers of the reviewers", "and of the models that write the documentation"],
         ["push the branch, create or update the PR, answer Copilot comments"],
-        ["save your answers in .pr-workflow.json"]
+        ["save your answers in .ship-workflow.json"]
       ],
       "limits": ["It never merges, tags, releases or changes the version number."]
     },
@@ -42,7 +42,7 @@
         ["edit documentation and the release notes file, and leave them uncommitted"],
         ["send the change to the AI providers of the models that write the documentation"],
         ["update the title and description of an existing PR on GitHub"],
-        ["save your answers in .pr-workflow.json"]
+        ["save your answers in .ship-workflow.json"]
       ],
       "limits": ["It never commits, pushes, creates or merges PRs, tags or releases."]
     },
@@ -68,7 +68,7 @@
         ["commit the version number and the changelog entry"],
         ["merge the PR, and delete its branch on GitHub"],
         ["push tags and publish a GitHub release, if you agree or your settings say so"],
-        ["save your answers in .pr-workflow.json"]
+        ["save your answers in .ship-workflow.json"]
       ],
       "limits": ["It asks about everything that is still open before it merges."]
     }

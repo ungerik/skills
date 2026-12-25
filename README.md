@@ -121,7 +121,7 @@ These flags work with all three skills:
 
 ## Settings
 
-The skills work without a settings file. To change defaults, put a `.pr-workflow.json` in the repository, or in your home folder for all your projects. The repository's file wins over the one in your home folder, and flags win over both. For example:
+The skills work without a settings file. To change defaults, put a `.ship-workflow.json` in the repository, or in your home folder for all your projects. The repository's file wins over the one in your home folder, and flags win over both. For example:
 
 ```json
 {

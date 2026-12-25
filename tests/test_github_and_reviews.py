@@ -435,7 +435,7 @@ class Services(RepositoryTest):
         self.start = self.git("rev-parse", "HEAD")
         self.write("a.txt", "2")
         self.commit()
-        self.write_home(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
+        self.write_home(".ship-workflow.json", '{"reviews": {"coderabbit": {"enabled": true}, "greptile": {"enabled": true}}}')
 
     def run_prw(self, *arguments, **options):
         """Reviews the checked-out commit, unless a test names other ones."""
@@ -1114,13 +1114,13 @@ exec {shlex.quote(shutil.which("git"))} "$@"
     def test_no_review_starts_if_the_settings_of_the_target_cannot_be_read(self):
         # They could turn off a service that the user has turned on for all repositories.
         self.git("switch", "-q", "main")
-        self.write(".pr-workflow.json", '{"reviews": {"coderabbit": {"enabled": false}, "greptile": {"enabled": false}}}')
+        self.write(".ship-workflow.json", '{"reviews": {"coderabbit": {"enabled": false}, "greptile": {"enabled": false}}}')
         self.commit()
         self.git("push", "-q", "origin", "main")
         self.git("switch", "-q", "feature")
         self.service("coderabbit", [COMPLETE])
         self.service("greptile", self.review())
-        blob = self.git("rev-parse", "origin/main:.pr-workflow.json")
+        blob = self.git("rev-parse", "origin/main:.ship-workflow.json")
         for damaged, words in ((False, "turned off"), (True, "cannot be read")):
             if damaged:
                 os.remove(os.path.join(self.root, ".git", "objects", blob[:2], blob[2:]))
@@ -1232,7 +1232,7 @@ exec {shlex.quote(shutil.which("git"))} "$@"
                     self.assertTrue(self.prw("review", name, "--", "--quick", *flags)["ran"])
             # Another setting of the service does not turn it on.
             self.assertIn("turned off", self.prw_error("review", name, "--", "--quick", "--set", f'reviews.{name}={{"timeoutMinutes": 5}}'))
-        self.write_home(".pr-workflow.json", "{}")
+        self.write_home(".ship-workflow.json", "{}")
         self.assertIn("turned off", self.prw_error("review", "greptile"))
 
     def test_only_prep_pr_uses_them(self):

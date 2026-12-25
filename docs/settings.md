@@ -10,8 +10,8 @@ project. In Codex use `$prep-pr --config`.
 Later sources take priority, in this order.
 
 1. Built-in defaults
-2. `~/.pr-workflow.json` in your home directory
-3. `.pr-workflow.json` at the root of the PR's **target branch**
+2. `~/.ship-workflow.json` in your home directory
+3. `.ship-workflow.json` at the root of the PR's **target branch**
 4. [Command flags](commands.md) and answers for this run
 
 Objects combine key by key. Arrays replace the previous array. A settings
@@ -216,7 +216,7 @@ Pocock's reviewer. The first explicit name in that order wins. See the
 
 Both are off by default, and only `prep-pr` uses them. Turn them on for one
 call with `--coderabbit` or `--greptile`, for a repository in its
-`.pr-workflow.json`, or for all your projects in the one in your home folder:
+`.ship-workflow.json`, or for all your projects in the one in your home folder:
 
 ```json
 {

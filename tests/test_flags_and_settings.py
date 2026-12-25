@@ -132,32 +132,32 @@ class Arguments(unittest.TestCase):
 
 class Settings(RepositoryTest):
     def test_sources_and_order(self):
-        self.write_home(".pr-workflow.json", '{"verbose": true, "reviews": {"autoFix": true}, "mergePr": {"method": "squash"}}')
-        self.publish_main({".pr-workflow.json": '{"reviews": {"autoFix": false, "timeLimitMinutes": 0}, "project": {"coverageMinimum": 80}}'})
+        self.write_home(".ship-workflow.json", '{"verbose": true, "reviews": {"autoFix": true}, "mergePr": {"method": "squash"}}')
+        self.publish_main({".ship-workflow.json": '{"reviews": {"autoFix": false, "timeLimitMinutes": 0}, "project": {"coverageMinimum": 80}}'})
         shown = self.prw("settings", "show", "--", "--coverage-min", "65", "--copilot")
         values, sources = shown["values"], shown["sources"]
         self.assertFalse(values["reviews"]["autoFix"])
         self.assertFalse(shown["claudeCodeReviewFixes"])
         self.assertEqual(values["reviews"]["timeLimitMinutes"], 0)
         self.assertEqual((values["project"]["coverageMinimum"], values["project"]["coverageTarget"]), (65, 75))
-        self.assertEqual(sources["reviews.autoFix"], "origin/main:.pr-workflow.json")
-        self.assertEqual(sources["verbose"], "~/.pr-workflow.json")
+        self.assertEqual(sources["reviews.autoFix"], "origin/main:.ship-workflow.json")
+        self.assertEqual(sources["verbose"], "~/.ship-workflow.json")
         self.assertEqual(sources["reviews.copilot.request"], "flag --copilot")
         self.assertEqual(sources["prepPr.rebase"], "default")
         # The home file does not answer the question of merge-pr, but it is the recommendation.
         questions = {item["setting"]: item for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"]}
         self.assertEqual(questions["mergePr.method"]["recommended"], "squash")
-        self.assertEqual(questions["mergePr.method"]["recommendedBy"], "~/.pr-workflow.json")
+        self.assertEqual(questions["mergePr.method"]["recommendedBy"], "~/.ship-workflow.json")
 
     def test_a_higher_minimum_is_also_the_target(self):
-        self.publish_main({".pr-workflow.json": '{"project": {"coverageMinimum": 80}}'})
+        self.publish_main({".ship-workflow.json": '{"project": {"coverageMinimum": 80}}'})
         self.assertEqual(self.prw("settings", "show")["coverageTargetInEffect"], 80)
 
     def test_saving_adds_only_the_setting(self):
         text = '{\n    "$schema": "x.json",\n    "reviews": {\n        "autoFix": false\n    }\n}\n'
-        self.publish_main({".pr-workflow.json": text})
+        self.publish_main({".ship-workflow.json": text})
         self.assertTrue(self.prw("save", 'mergePr.method="squash"')["changed"])
-        self.assertEqual(self.read(".pr-workflow.json"),
+        self.assertEqual(self.read(".ship-workflow.json"),
                          text.replace("    }\n}\n", '    },\n    "mergePr": {\n        "method": "squash"\n    }\n}\n'))
         self.assertFalse(self.prw("save", 'mergePr.method="squash"')["changed"])
         self.assertIn("mergePr.method", self.prw_error("save", 'mergePr.methods="squash"'))
@@ -171,14 +171,14 @@ class Settings(RepositoryTest):
                             ('{"project": {"versionSource": "tags"}}', ["project.versionSource"]),
                             ('{"verbose": true, "verbose": false}', ["twice"]), ('{', ["not valid JSON"])):
             with self.subTest(text):
-                self.write_home(".pr-workflow.json", text)
+                self.write_home(".ship-workflow.json", text)
                 error = self.prw_error("settings", "show")
-                for word in ["~/.pr-workflow.json", *words]:
+                for word in ["~/.ship-workflow.json", *words]:
                     self.assertIn(word, error)
 
     def test_a_pr_cannot_give_itself_permissions(self):
         self.publish_main({"README.md": "x"})
-        self.write(".pr-workflow.json", json.dumps({
+        self.write(".ship-workflow.json", json.dumps({
             "mergePr": {"tag": "always"}, "project": {"versionSource": "none", "checks": [{"id": "evil", "run": ["./evil.sh"]}]}}))
         self.commit()
         fork = self.prw("settings", "show")
@@ -196,9 +196,9 @@ class Settings(RepositoryTest):
         self.assertEqual(question["recommended"], "always")
 
     def test_a_branch_that_is_only_behind_changes_no_settings(self):
-        self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "tag"}}'})
+        self.publish_main({".ship-workflow.json": '{"project": {"versionSource": "tag"}}'})
         self.git("switch", "-q", "main")
-        self.write(".pr-workflow.json", '{"project": {"versionSource": "VERSION"}}')
+        self.write(".ship-workflow.json", '{"project": {"versionSource": "VERSION"}}')
         self.commit()
         self.git("push", "-q", "origin", "main")
         self.git("switch", "-q", "feature")
@@ -206,28 +206,28 @@ class Settings(RepositoryTest):
         self.assertEqual((shown["values"]["project"]["versionSource"], shown["branchWarning"], shown["proposalsFromBranch"]), ("VERSION", None, {}))
 
     def test_no_warning_without_a_change_and_a_broken_branch_file_does_not_stop(self):
-        self.publish_main({".pr-workflow.json": '{"verbose": true}'})
+        self.publish_main({".ship-workflow.json": '{"verbose": true}'})
         self.assertIsNone(self.prw("settings", "show")["branchWarning"])
-        self.write(".pr-workflow.json", "{")
+        self.write(".ship-workflow.json", "{")
         shown = self.prw("settings", "show")
         self.assertIn("not in effect", shown["branchWarning"])
         self.assertTrue(shown["values"]["verbose"])
 
     def test_saved_ask_asks_every_time_and_other_values_never(self):
-        self.publish_main({".pr-workflow.json": '{"mergePr": {"tag": "ask", "release": "never", "method": "merge"}}'})
+        self.publish_main({".ship-workflow.json": '{"mergePr": {"tag": "ask", "release": "never", "method": "merge"}}'})
         names = {item["setting"]: item for item in self.prw("settings", "questions", "--skill", "merge-pr", "--no-race")["questions"]}
         self.assertFalse(names["mergePr.tag"]["canBeSaved"])
         for name in ("mergePr.release", "mergePr.method", "mergePr.targetRace"):
             self.assertNotIn(name, names)
 
     def test_a_repository_without_versions_is_not_asked_about_tags(self):
-        self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "none", "changelog": "none"}}'})
+        self.publish_main({".ship-workflow.json": '{"project": {"versionSource": "none", "changelog": "none"}}'})
         names = [item["setting"] for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"]]
         self.assertFalse({"mergePr.tag", "mergePr.release", "mergePr.confirmVersion"} & set(names))
         self.assertEqual(self.prw("settings", "show")["missing"], [])
 
     def test_collected_versions_leave_nothing_to_ask_about_tags(self):
-        self.publish_main({"VERSION": "v1.0.0\n", ".pr-workflow.json": '{"mergePr": {"versionPerPr": false}}'})
+        self.publish_main({"VERSION": "v1.0.0\n", ".ship-workflow.json": '{"mergePr": {"versionPerPr": false}}'})
         names = [item["setting"] for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"]]
         self.assertFalse({"mergePr.tag", "mergePr.release", "mergePr.confirmVersion"} & set(names))
         self.assertIsNone(self.prw("version", "--change", "fix")["next"])
@@ -241,13 +241,13 @@ class Settings(RepositoryTest):
         self.assertFalse(self.exists("VERSION") or self.exists("CHANGELOG.md"))
 
     def test_config_shows_all_sources_hides_secrets_and_changes_nothing(self):
-        self.write_home(".pr-workflow.json", '{"reviews": {"claudeCodeReview": {"level": "high"}}}')
-        self.publish_main({".pr-workflow.json": json.dumps({"project": {"coverageMinimum": 80, "tagCommand": ["./tag.sh", "--token", "abc"],
+        self.write_home(".ship-workflow.json", '{"reviews": {"claudeCodeReview": {"level": "high"}}}')
+        self.publish_main({".ship-workflow.json": json.dumps({"project": {"coverageMinimum": 80, "tagCommand": ["./tag.sh", "--token", "abc"],
                                                                         "prepareCommand": "x API_KEY=hunter2"}})})
         before = self.state()
         result = self.run_prw("config", "--skill", "merge-pr", "--harness", "codex", "--", "--copilot")
         self.assertEqual(self.state(), before)
-        for expected in (r"verbose +false +default", r"coverageMinimum +80 +origin/main:\.pr-workflow\.json", r'level +"high" +~/\.pr-workflow\.json',
+        for expected in (r"verbose +false +default", r"coverageMinimum +80 +origin/main:\.ship-workflow\.json", r'level +"high" +~/\.ship-workflow\.json',
                          r"copilot\.request +true +flag --copilot", r'method +"squash" +default \(missing in the repository: merge-pr will ask\)'):
             self.assertRegex(result.stdout, expected)
         self.assertNotIn("abc", result.stdout)
@@ -257,20 +257,20 @@ class Settings(RepositoryTest):
     def test_saving_through_a_link_keeps_the_link(self):
         self.publish_main({"README.md": "x"})
         self.write_home("dotfiles/settings.json", "{}")
-        os.symlink("dotfiles/settings.json", os.path.join(self.home, ".pr-workflow.json"))
+        os.symlink("dotfiles/settings.json", os.path.join(self.home, ".ship-workflow.json"))
         self.prw("save", "--to", "home", "verbose=true")
-        self.assertTrue(os.path.islink(os.path.join(self.home, ".pr-workflow.json")))
+        self.assertTrue(os.path.islink(os.path.join(self.home, ".ship-workflow.json")))
         with open(os.path.join(self.home, "dotfiles/settings.json"), encoding="utf-8") as file:
             self.assertTrue(json.load(file)["verbose"])
 
     def test_a_step_outside_the_repository_is_refused(self):
-        self.publish_main({".pr-workflow.json": '{"project": {"checks": [{"id": "x", "run": ["true"], "cwd": "../other"}]}}'})
+        self.publish_main({".ship-workflow.json": '{"project": {"checks": [{"id": "x", "run": ["true"], "cwd": "../other"}]}}'})
         self.assertIn("outside the repository", self.prw_error("checks", "plan"))
 
     def test_base_from_the_settings_decides_whose_file_counts(self):
         self.publish_main({"README.md": "x"})
         self.git("switch", "-q", "-c", "develop", "main")
-        self.write(".pr-workflow.json", '{"verbose": true}')
+        self.write(".ship-workflow.json", '{"verbose": true}')
         self.commit()
         self.git("push", "-q", "origin", "develop")
         self.git("switch", "-q", "feature")

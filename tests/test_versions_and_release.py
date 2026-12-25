@@ -150,7 +150,7 @@ class Release(RepositoryTest):
         self.write_home("private", "mine\n")
         private = os.path.join(self.home, "private")
         for name, call in (("_PR7_CHANGELOG.md", ("notes", "mark", "--pr", "7", "--bump", "minor")), ("_PR7_CHANGELOG.md", ("notes", "read", "--pr", "7")),
-                           (".pr-workflow.json", ("save", "--to", "repository", "language=de"))):
+                           (".ship-workflow.json", ("save", "--to", "repository", "language=de"))):
             for goal in (private, ".git/config"):
                 with self.subTest(call=call, goal=goal):
                     os.symlink(goal, os.path.join(self.root, name))
@@ -212,7 +212,7 @@ class Release(RepositoryTest):
         self.assertIn("titles of merged PRs", answer["questions"][0])
 
     def test_an_exact_number_from_the_notes_needs_confirmation(self):
-        self.start({".pr-workflow.json": '{"mergePr": {"confirmVersion": false}}'})
+        self.start({".ship-workflow.json": '{"mergePr": {"confirmVersion": false}}'})
         self.assertFalse(self.prw("version", "--pr", "7")["confirm"])
         self.prw("notes", "mark", "--pr", "7", "--exact", "v2.0.0")
         answer = self.prw("version", "--pr", "7")
@@ -261,7 +261,7 @@ class Release(RepositoryTest):
         self.assertEqual(self.prw("version", "--pr", "7")["next"], "v2.0.0-beta.6")
 
     def test_a_changed_prepare_command_needs_confirmation(self):
-        self.start({"gen.sh": "true\n", ".pr-workflow.json": '{"project": {"prepareCommand": ["sh", "gen.sh"]}}'})
+        self.start({"gen.sh": "true\n", ".ship-workflow.json": '{"project": {"prepareCommand": ["sh", "gen.sh"]}}'})
         prepare = ("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22")
         self.assertTrue(self.prw(*prepare)["prepareCommand"]["trusted"])
         self.git("checkout", "-q", ".")
@@ -278,7 +278,7 @@ class Release(RepositoryTest):
         self.assertIn("v1.3.0", self.read("docs/CHANGELOG.md"))
 
     def test_a_release_file_outside_the_repository_is_refused(self):
-        self.start({".pr-workflow.json": '{"project": {"changelog": "../elsewhere.md"}}'})
+        self.start({".ship-workflow.json": '{"project": {"changelog": "../elsewhere.md"}}'})
         self.assertIn("outside", self.prw_error("release", "prepare", "--pr", "7", "--version", "v1.3.0", "--date", "2026-12-22"))
 
     def test_the_release_commit_contains_nothing_else(self):
@@ -351,7 +351,7 @@ class Release(RepositoryTest):
         self.assertEqual(self.read("CHANGELOG.md").count("Markdown files"), 1)
 
     def test_versions_only_from_tags(self):
-        self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "tag"}}', "CHANGELOG.md": CHANGELOG.replace("v1.2.3", "v1.2.4")})
+        self.publish_main({".ship-workflow.json": '{"project": {"versionSource": "tag"}}', "CHANGELOG.md": CHANGELOG.replace("v1.2.3", "v1.2.4")})
         self.git("tag", "v1.2.3", "main")
         self.git("tag", "utils/v7.0.0", "main")  # a submodule's tag is not a version of the repository
         answer = self.prw("version", "--change", "fix")
@@ -393,7 +393,7 @@ class Release(RepositoryTest):
         self.assertIn("before merging", self.prw_error(*call))
 
     def test_no_versions(self):
-        self.publish_main({".pr-workflow.json": '{"project": {"versionSource": "none"}}'})
+        self.publish_main({".ship-workflow.json": '{"project": {"versionSource": "none"}}'})
         self.assertIsNone(self.prw("version", "--change", "fix")["next"])
 
     def test_the_release_commit(self):
@@ -423,7 +423,7 @@ class Release(RepositoryTest):
         self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_without_a_version_the_notes_go_under_unreleased(self):
-        self.start({".pr-workflow.json": '{"project": {"versionSource": "none"}}'})
+        self.start({".ship-workflow.json": '{"project": {"versionSource": "none"}}'})
         self.prw("release", "prepare", "--pr", "7")
         self.assertIn("## [Unreleased]\n\n### Added", self.read("CHANGELOG.md"))
         self.assertEqual(self.read("VERSION"), "v1.2.3\n")

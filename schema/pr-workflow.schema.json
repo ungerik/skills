@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Settings of prep-pr, document-pr and merge-pr (.pr-workflow.json)",
+  "title": "Settings of prep-pr, document-pr and merge-pr (.ship-workflow.json)",
   "type": "object",
   "additionalProperties": false,
   "properties": {

@@ -55,5 +55,5 @@ A normal run can:
   - commit the version number and the changelog entry
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so
-  - save your answers in .pr-workflow.json
+  - save your answers in .ship-workflow.json
 It asks about everything that is still open before it merges.
