@@ -10,5 +10,6 @@
   "homepage": "https://github.com/ungerik/skills",
   "repository": "https://github.com/ungerik/skills",
   "license": "MIT",
-  "keywords": ["github", "pull-request", "code-review", "release-notes", "merge"]
+  "keywords": ["github", "pull-request", "code-review", "release-notes", "merge"],
+  "icon": "assets/icon.png"
 }
