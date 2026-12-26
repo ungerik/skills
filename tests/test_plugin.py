@@ -23,6 +23,10 @@ class Plugin(unittest.TestCase):
         for path in MANIFESTS:
             self.assertEqual(load(path)["version"], version, path)
 
+        for skill in ("prep-pr", "document-pr", "merge-pr"):
+            with open(os.path.join(ROOT, "skills", skill, "scripts/prw_lib/data/VERSION"), encoding="ascii") as file:
+                self.assertEqual(file.read().strip(), version, skill)
+
     def test_merge_pr_finds_the_manifests(self):
         for path in MANIFESTS:
             self.assertIn(os.path.basename(path), versions.MANIFESTS)

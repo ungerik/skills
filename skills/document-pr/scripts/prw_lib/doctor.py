@@ -6,8 +6,8 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from . import reviewers as reviewer_tools, scheduling, settings, skills
-from .util import Problem, enclosing_repository, git_out, hide_secrets, run, run_outside
+from . import github, reviewers as reviewer_tools, scheduling, settings, skills
+from .util import DATA, Problem, enclosing_repository, git_out, hide_secrets, run, run_outside
 
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
 INSTALL_HELP = {
@@ -149,6 +149,24 @@ def chosen_skills(values):
     return {"gstackReview": reviews["gstackReview"]["skill"], "mattpocockReview": matt}
 
 
+def update_notice():
+    """Only compare published releases. A failed check never affects the run."""
+    try:
+        with open(os.path.join(DATA, "VERSION"), encoding="ascii") as file:
+            installed = file.read().strip()
+        with tempfile.TemporaryDirectory(prefix="prw-") as folder:
+            result = github.gh("api", "--hostname", "github.com", "repos/ungerik/skills/releases/latest",
+                               "--jq", ".tag_name", cwd=folder, timeout=1)
+        latest = result.out.strip()
+        if result.timed_out or not result.ok or not all(re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", value) for value in (latest, installed)):
+            return None
+        if tuple(map(int, latest.split("."))) > tuple(map(int, installed.split("."))):
+            return f"ship-request {latest} is available. You have {installed}. How to update: https://github.com/ungerik/skills#install"
+    except (OSError, Problem, ValueError):
+        return None
+    return None
+
+
 def dependencies(harness, values, root=None, loaded=None, github=True, invocation=None):
     """The quick check at the start of a run: only what this run uses."""
     reviews = scheduling.effective_reviews(values, invocation)
@@ -162,7 +180,8 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
     names = ["git", *(["gh"] if github else []), *(name for name in REVIEWER_TOOLS if need[name])]
     models = values["documentation"]["models"]
     everything = list(dict.fromkeys([*names, *(PROGRAMS[item["harness"]] for item in models)]))
-    with ThreadPoolExecutor(len(everything)) as pool:
+    with ThreadPoolExecutor(len(everything) + 1) as pool:
+        notice = pool.submit(update_notice) if github else None
         rows = dict(zip(everything, pool.map(lambda name: tool(name, root), everything)))
     tools = {name: rows[name] for name in names}
     writers = [{**item, "state": writer(item, rows[PROGRAMS[item["harness"]]], root)} for item in models]
@@ -203,7 +222,8 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
         reviewers["focused"] = "ready"
         code += ("focused",)
     missing = {name: state for name, state in reviewers.items() if state not in ("ready", "turned off")}
-    return {"tools": tools, "skills": found, "checklists": checklists, "reviewers": reviewers, "missing": missing, "documentationWriters": writers,
+    return {"updateNotice": notice.result() if notice and tools["gh"]["state"] == "ready" else None,
+            "tools": tools, "skills": found, "checklists": checklists, "reviewers": reviewers, "missing": missing, "documentationWriters": writers,
             "adversarialReviewer": need["adversarialReviewer"], "anyCodeReview": any(reviewers[name] == "ready" for name in code),
             "onMissing": reviews["onMissing"], "stop": [name for name in ("git", "gh") if name in tools and tools[name]["state"] != "ready"]}
 
@@ -227,6 +247,8 @@ def text(harness, overrides=(), base=None, loaded=None, invocation=None):
     root = config["root"]
     checked = dependencies(harness, config["values"], root, loaded, invocation=invocation)
 
+    if checked["updateNotice"]:
+        lines += [checked["updateNotice"], ""]
     lines.append("Tools")
     row("python3", "ready", ".".join(map(str, sys.version_info[:3])))
     for name, item in checked["tools"].items():

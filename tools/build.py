@@ -35,7 +35,7 @@ def expected():
     from prw_lib import flags
 
     commands = json.loads(read(os.path.join(ROOT, "shared/commands.json")))
-    library = {}
+    library = {"scripts/prw_lib/data/VERSION": read(os.path.join(ROOT, "VERSION"))}
     folder = os.path.join(ROOT, "shared/prw_lib")
     for name in sorted(os.listdir(folder)):
         if name.endswith(".py"):
