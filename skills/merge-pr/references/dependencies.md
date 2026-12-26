@@ -6,10 +6,13 @@ At the start of each run, check only what this run uses. Nothing is installed he
 prw dependencies --skill <skill> --harness claude|codex|antigravity|grok --loaded <names> -- <flags of the call>
 ```
 
+If you already ran `prw dependencies` in this run, add `--skip-update-check` before `--`. This includes the merge after preparation in `prep-and-merge-pr`.
+
 `grok` stands for Grok Build and for Cursor, its former name. `--loaded` is the comma-separated list of skill names that the harness lists in this session. Leave it out if you cannot see such a list.
 
 | Field | What to do |
 | --- | --- |
+| `updateNotice` | If present, show this line verbatim once per run. Do not ask, pause or update anything. |
 | `stop` | `git` or `gh` does not work. `prep-pr` and `merge-pr` stop with the shown fix. `document-pr` only needs `git`: add `--no-github` when it works on local files, and say that it cannot update the PR. |
 | `missing` | Name all of them in **one** message with the reason and the fix, then continue. `onMissing` can be `"ask"` or `"stop"` instead. |
 | `anyCodeReview` is `false` | Say so now. `prep-pr` asks before publishing, see "No review at all" in its `references/reviews.md`. |

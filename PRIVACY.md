@@ -13,6 +13,7 @@ settings there.
 
 | Service | What it gets | When |
 | --- | --- | --- |
+| GitHub | `gh` asks for the latest release of `ungerik/skills` using its usual login. The skills add no details about you, your project or your installed version. | Once when checking dependencies in a normal run, `--doctor` or `--dry-run`. Local checks with `--no-github` skip this request. |
 | GitHub | Your commits, tags, PR titles and descriptions, comments and releases. The skills also read PRs, reviews, CI results and repository settings. | Whenever you publish, update, merge or inspect a PR. |
 | The provider of the agent that runs the skill | What the agent reads: code, changes, test output, PR text and reviews. The review skills of gstack and Matt Pocock run in the same agent. | Always. |
 | Google and OpenAI, or the providers you choose | Your change and the files that the writer reads to describe it. | When another model [writes documentation](docs/settings.md#documentation-and-preparation). On by default. |

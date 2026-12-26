@@ -29,6 +29,10 @@ Choose one mode per call. Without a mode the skill performs the work.
 | `--dry-run` | Fetch and inspect the change. Preview writes, checks, reviewers, [documentation writers](settings.md#documentation-and-preparation) and questions. Leave the working tree, check records and GitHub unchanged. Run no project commands, reviewers or documentation writers. |
 | `--install` | Start the interactive wizard. Confirm installations, settings and copies before applying them. You [install missing review skills](review-skills.md) yourself. |
 
+During a normal run, `--doctor` or `--dry-run`, each skill checks GitHub for a newer
+release of `ship-request`. If it finds one, it shows [how to update](../README.md#install)
+once and continues. If the check fails, the skill continues silently.
+
 `--prefix [name]` works only with `--install`. It copies the skills under names
 such as `/erik-prep-pr`. Without a name, it suggests the one already used, else
 `ship-request`. See

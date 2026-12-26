@@ -112,7 +112,8 @@ def cmd_save(options):
 
 def cmd_dependencies(options):
     parsed, loaded = _context(options)
-    return doctor.dependencies(_harness(options), loaded["values"], loaded["root"], _loaded(options), not options.no_github, parsed)
+    return doctor.dependencies(_harness(options), loaded["values"], loaded["root"], _loaded(options), not options.no_github, parsed,
+                               check_updates=not options.skip_update_check)
 
 
 def cmd_doctor(options):
@@ -505,6 +506,7 @@ def _parser():
     command.add_argument("assignments", nargs="+", metavar="setting=value")
     command = add("dependencies", cmd_dependencies, "check only what this run uses")
     command.add_argument("--no-github", action="store_true")
+    command.add_argument("--skip-update-check", action="store_true", help="already checked during this run")
     harness(command)
     harness(add("doctor", cmd_doctor, "the text of --doctor"))
     add("target", cmd_target, "the fetched target branch")
