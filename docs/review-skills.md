@@ -44,7 +44,7 @@ installs all skills of the plugin.
 | --- | --- |
 | Claude Code | `claude plugin install mattpocock-skills@claude-plugins-official` |
 | Codex | `codex plugin marketplace add mattpocock/skills`<br>`codex plugin add mattpocock-skills@mattpocock` |
-| Antigravity | `git clone --single-branch --depth 1 https://github.com/mattpocock/skills.git ~/mattpocock-skills`<br>`ln -s ~/mattpocock-skills/skills/engineering/code-review ~/.gemini/config/skills/mattpocock-code-review` |
+| Antigravity | `git clone --single-branch --depth 1 https://github.com/mattpocock/skills.git ~/mattpocock-skills`<br>`mkdir -p ~/.gemini/config/skills`<br>`ln -s ~/mattpocock-skills/skills/engineering/code-review ~/.gemini/config/skills/mattpocock-code-review` |
 
 In Antigravity, keep the cloned folder where it is, because the skill is a link
 to it.

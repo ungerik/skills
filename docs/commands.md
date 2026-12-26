@@ -25,6 +25,10 @@ Choose one mode per call. Without a mode the skill performs the work.
 | `--dry-run` | Fetch and inspect the change. Preview writes, checks, reviewers, [documentation writers](settings.md#documentation-and-preparation) and questions. Leave the working tree, check records and GitHub unchanged. Run no project commands, reviewers or documentation writers. |
 | `--install` | Start the interactive wizard. Confirm installations, settings and copies before applying them. You [install missing review skills](review-skills.md) yourself. |
 
+During a normal run, `--doctor` or `--dry-run`, each skill checks GitHub for a newer
+release of `ship-request`. If it finds one, it shows [how to update](../README.md#install)
+once and continues. If the check fails, the skill continues silently.
+
 All three skills accept `--verbose` for more progress detail (off by default)
 and `--set path=value` for a [one-run setting](settings.md). Only `--set`
 can repeat. Options with a value accept a space or `=`. Boolean flags take

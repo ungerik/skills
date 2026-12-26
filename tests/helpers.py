@@ -48,6 +48,7 @@ class RepositoryTest(unittest.TestCase):
                     "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "SHIP_REQUEST_SESSION": "one",
                     **(dict(zip(("GOCACHE", "GOMODCACHE"), go)))}
         self.write_home(".gitconfig", "[user]\n\tname = Tester\n\temail = tester@example.com\n[init]\n\tdefaultBranch = main\n")
+        self.program("gh", "#!/bin/sh\nexit 1\n")
         for name in ("claude", "codex", "agy", "coderabbit", "greptile"):  # never the real ones, which can use the network
             self.program(name, "#!/bin/sh\necho 1.0\n")
         self.git("init", "-q", "--bare", os.path.join(self.temporary, "remote.git"), cwd=self.temporary)

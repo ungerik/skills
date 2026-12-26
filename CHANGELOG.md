@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.9.0] - 2026-12-26
+
+### Added
+
+- **See when a newer release is available.** All three skills show [how to update](README.md#install) once per run, including with `--doctor`. They never install updates themselves.
+
+### Fixed
+
+- The [Antigravity instructions](docs/review-skills.md) now create the skills folder before linking Matt Pocock's review skill.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

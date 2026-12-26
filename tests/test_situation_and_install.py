@@ -260,6 +260,30 @@ class Skills(RepositoryTest):
                                 env={**self.env, "PATH": os.path.join(self.root, "tools")})
         self.assertEqual(result.stdout.strip(), "not installed", result.stderr)
 
+    def test_update_notice(self):
+        with open(os.path.join(ROOT, "VERSION"), encoding="ascii") as file:
+            installed = file.read().strip()
+        latest = str(int(installed.split(".")[0]) + 1) + ".0.0"
+        notice = f"ship-request {latest} is available. You have {installed}. How to update: https://github.com/ungerik/skills#install"
+        query = ["api", "--hostname", "github.com", "repos/ungerik/skills/releases/latest", "--jq", ".tag_name"]
+        self.fake_gh([["--version", "gh 2"], ["auth status", "ok"], [" ".join(query), latest]])
+        for skill in ("prep-pr", "document-pr", "merge-pr"):
+            args = ("--harness", "claude", "--skill", skill)
+            self.assertEqual(self.prw("dependencies", *args)["updateNotice"], notice)
+            self.assertEqual(self.run_prw("doctor", *args).stdout.splitlines().count(notice), 1)
+        self.assertIsNone(self.prw("dependencies", "--harness", "claude", "--no-github")["updateNotice"])
+        self.assertEqual(self.gh_calls().count(query), 6)
+
+    def test_no_update_notice(self):
+        with open(os.path.join(ROOT, "VERSION"), encoding="ascii") as file:
+            installed = file.read().strip()
+        for answer in (installed, "0.0.0", "bad response", "9.0.0-rc.1", {"code": 1, "out": "99.0.0"}):
+            with self.subTest(answer=answer):
+                self.fake_gh([["--version", "gh 2"], ["auth status", "ok"], ["api", answer]])
+                result = self.prw("dependencies", "--harness", "claude")
+                self.assertIsNone(result["updateNotice"])
+                self.assertEqual(result["stop"], [])
+
     def test_doctor_changes_nothing(self):
         self.publish_main({"a.txt": "1"})
         self.program("codex", "#!/bin/sh\n[ \"$1\" = login ] && exit 1\necho 1.0\n")
@@ -277,6 +301,15 @@ class Skills(RepositoryTest):
 class Install(RepositoryTest):
     def copy(self, *more):
         return ("install", "copy", "--name", "prep-pr", "--folder", os.path.join(self.home, ".claude/skills"), *more)
+
+    def test_standalone_skill_compares_version_numbers(self):
+        self.prw(*self.copy())
+        self.write_home(".claude/skills/prep-pr/scripts/prw_lib/data/VERSION", "0.9.0\n")
+        self.fake_gh([["--version", "gh 2"], ["auth status", "ok"], ["api", "0.10.0"]])
+        program = os.path.join(self.home, ".claude/skills/prep-pr/scripts/prw.py")
+        result = subprocess.run([sys.executable, program, "dependencies", "--harness", "claude"],
+                                env=self.env, cwd=self.root, capture_output=True, text=True, check=True)
+        self.assertIn("0.10.0 is available. You have 0.9.0.", json.loads(result.stdout)["updateNotice"])
 
     def test_copy_works_alone_and_twice(self):
         self.assertTrue(self.prw(*self.copy())["changed"])
