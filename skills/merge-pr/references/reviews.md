@@ -146,7 +146,7 @@ The queue only contains them if they are turned on, with `--coderabbit`, `--grep
 
 Pass the number as `--round` on every queue call of a recheck, and on every call in `merge-pr`. `remainingRounds` is 0 in the last allowed round and `null` without a limit. Beyond the limit the queue starts nothing. `readersStopped` is then false because nothing was reviewed, not because a reader is still active.
 
-Handle the findings of the last allowed round like any others: verify, fix, run the affected checks and commit. If no code changed after that review, the loop has converged. Otherwise do not start another reviewer, and do not review the changes yourself instead. Write down which changes were not reviewed and which findings are open. Then ask: continue for the same number of rounds again, publish (in `merge-pr`: merge) with the unreviewed changes and open findings listed in the PR, or stop. If the PR already exists, ask before pushing them. After "continue", count from 1 again. A later run also starts at 1.
+Handle the findings of the last allowed round like any others: verify, fix, run the affected checks and commit. If the loop has then [converged](#the-review-and-fix-loop) (that review worked, nothing that must be fixed is open, no code changed after it), continue as usual. Otherwise do not start another reviewer, and do not review the changes yourself instead. Write down which changes were not reviewed and which findings are open. Then ask: continue for the same number of rounds again, publish (in `merge-pr`: merge) with the unreviewed changes and open findings listed in the PR, or stop. If the PR already exists, ask before pushing them. After "continue", count from 1 again. A later run also starts at 1.
 
 ### Time limit
 

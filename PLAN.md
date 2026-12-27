@@ -883,7 +883,7 @@ Only the parent authorizes writes, one at a time. This includes generation, form
 
 `reviews.maxRounds` defaults to 10 rounds per run. The first review is round 1, and each recheck of fixes is one more. Refills and retries of failed reviewers belong to the same round. The agent passes the number to `prw schedule --round`, which is required with `--recheck` and in `merge-pr` and starts nothing beyond the limit.
 
-Findings of the last allowed round are still verified, fixed and checked. If code changed after that review, list the changes with the open findings and offer to continue for the same number of rounds again, publish (or merge) with both listed in the PR, or stop. A later run starts at round 1.
+Findings of the last allowed round are still verified, fixed and checked. If code changed after that review, findings that must be fixed are open, or the review failed, list the unreviewed changes with the open findings and offer to continue for the same number of rounds again, publish (or merge) with both listed in the PR, or stop. A later run starts at round 1.
 
 ### Time limit
 
