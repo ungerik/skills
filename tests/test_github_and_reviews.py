@@ -9,17 +9,11 @@ import time
 import tracemalloc
 import unittest
 
-from helpers import ROOT, SCRIPTS, RepositoryTest
+from helpers import ROOT, SCRIPTS, RepositoryTest, codex_ran
 
 from prw_lib.util import contains_secret, end_group, without_secrets
 
 HEAD, OLD = "a" * 40, "b" * 40
-
-
-def codex_ran(*exit_codes):
-    """Python code that reports commands like `codex exec --json`. Without an exit code, the command was rejected."""
-    return "; ".join("print({!r})".format(json.dumps({"type": "item.completed", "item": {
-        "type": "command_execution", "command": "git diff", "aggregated_output": "", "exit_code": code, "status": "failed" if code != 0 else "completed"}})) for code in exit_codes)
 
 
 def comment(author, body="text", copilot=False, kind="User"):
@@ -355,18 +349,22 @@ class Reviewers(RepositoryTest):
     def test_codex_that_could_not_read_the_repository_has_not_reviewed_it(self):
         self.write_home("changes.patch", "+resolution")
         patch = ("--skill", "merge-pr", "--patch", os.path.join(self.home, "changes.patch"))
-        for codes, arguments, words in (((None, None), (), "none of its 2 commands succeeded"),  # rejected
-                                        ((71,), (), "none of its 1 commands succeeded"),  # the sandbox of Codex cannot start inside another one
-                                        ((None,), patch, "none of its 1 commands succeeded"),
-                                        ((), (), "ran no command"),
-                                        ((None, 1, 0), (), None),  # single commands may fail
-                                        ((), patch, None)):  # the change was in the prompt
-            with self.subTest(codes=codes, arguments=arguments):
+        denied = "Command denied by sandbox"
+        for commands, arguments, words in (([None, None], (), "could not run any command (tried: 2)"),  # rejected
+                                           ([(71, denied)], (), "could not run any command (tried: 1)"),  # the sandbox of Codex cannot start inside another one
+                                           ([(1, denied)], (), "could not run any command (tried: 1)"),
+                                           ([None], patch, "could not run any command (tried: 1)"),
+                                           ([], (), "ran no command"),
+                                           ([None, 128, 0], (), None),  # single commands may fail
+                                           ([(1, "+changed")], (), None),  # git diff --exit-code
+                                           ([1], patch, None),  # a search without matches
+                                           ([], patch, None)):  # the change was in the prompt
+            with self.subTest(commands=commands, arguments=arguments):
                 # The words of the answer do not matter: a real review can mention approvals, too.
                 self.program("codex", f"""\
                     #!/usr/bin/env python3
                     import sys
-                    {codex_ran(*codes) or "pass"}
+                    {codex_ran(*commands) or "pass"}
                     open(sys.argv[sys.argv.index("-o") + 1], "w").write("Review blocked: approval request failed.")
                     """)
                 answer = self.prw("review", "adversarial", "--reviewer", "codex", "--base", "main", *arguments)
@@ -375,6 +373,18 @@ class Reviewers(RepositoryTest):
                 if words:
                     self.assertIn(words, answer["reason"])
                     self.assertIn("Review blocked", answer["reason"])
+
+    def test_a_leftover_process_does_not_delay_a_finished_review(self):
+        self.program("codex", f"""\
+            #!/usr/bin/env python3
+            import subprocess, sys
+            {codex_ran(0)}
+            subprocess.Popen(["sleep", "60"])  # keeps the output open
+            open(sys.argv[sys.argv.index("-o") + 1], "w").write("One problem.")
+            """)
+        started = time.monotonic()
+        self.assertEqual(self.prw("review", "adversarial", "--reviewer", "codex")["result"], "One problem.")
+        self.assertLess(time.monotonic() - started, 40)
 
     def test_the_error_of_codex_is_named(self):
         self.program("codex", """\

@@ -421,7 +421,7 @@ def _run_review(options, loaded):
         prompt = reviewers.adversarial_prompt(target, request, options.risk, patch, head=head)
         common = {"model": rules["model"], "effort": rules["effort"], "timeout_minutes": timeout(rules)}
         if reviewer == "codex":
-            return reviewers.codex(root, prompt, patch=bool(patch), **common)
+            return reviewers.codex(root, prompt, change_in_prompt=bool(patch), **common)
         return reviewers.claude(root, "adversarial", target, prompt=prompt, **common)
     rules = reviews["claudeCodeReview" if options.kind == "code-review" else "security"]
     fix = options.kind == "code-review" and loaded["claudeCodeReviewFixes"] and not (options.read_only or options.candidate)

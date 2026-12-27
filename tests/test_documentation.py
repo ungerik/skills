@@ -9,7 +9,7 @@ import sys
 import time
 import unittest.mock
 
-from helpers import PRW, SCRIPTS, RepositoryTest
+from helpers import PRW, SCRIPTS, RepositoryTest, codex_ran
 from prw_lib import documentation, util
 
 # Simulated writers. Each logs its call, then does what the test asks for.
@@ -122,8 +122,7 @@ class Writers(RepositoryTest):
 
     def test_codex_that_could_not_run_any_command_did_not_write(self):
         self.agy(left=usage(0))
-        rejected = {"type": "item.completed", "item": {"type": "command_execution", "exit_code": None, "status": "failed"}}
-        self.codex(action=f"print({json.dumps(rejected)!r})")
+        self.codex(action=codex_ran(None))
         answer = self.document()
         self.assertEqual((answer["written"], answer["result"]), (False, None))
         self.assertIn("could not read the repository", answer["skipped"][1]["reason"])

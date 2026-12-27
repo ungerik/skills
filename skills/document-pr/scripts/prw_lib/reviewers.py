@@ -12,7 +12,7 @@ import time
 from . import records
 from .situation import secret_file
 from .skills import replaces_official_review
-from .util import OutOfTime, Problem, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, without_programs_of, without_repository, without_secrets
+from .util import OutOfTime, Problem, _stop, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, without_programs_of, without_repository, without_secrets
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -230,27 +230,31 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
     return answer
 
 
-def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False, patch=False):
-    """An adversarial review by Codex in a read-only sandbox. With `edit`, a task that may write files, but not into .git.
-
-    `patch` says that the prompt contains the change, so that an answer is possible without reading anything.
-    """
-    seen = {"tried": 0, "succeeded": 0, "error": None}
-
-    def on_message(message):
+def _codex_events(output):
+    """How many commands Codex tried and how many of them ran, and its last error, from the output of `codex exec --json`."""
+    tried, ran, failure = 0, 0, None
+    for message in json_messages(output):
         item, error = message.get("item"), message.get("error")
         if message.get("type") == "item.completed" and isinstance(item, dict) and item.get("type") == "command_execution":
-            seen["tried"] += 1
-            seen["succeeded"] += item.get("exit_code") == 0  # null if the command was rejected
+            tried += 1
+            # A rejected command has no exit code. If the sandbox cannot start or blocks something, Codex replaces the output by this text.
+            # 1 is also the normal end of a search without matches, and of `git diff --exit-code`.
+            ran += item.get("exit_code") in (0, 1) and str(item.get("aggregated_output")).strip() != "Command denied by sandbox"
         elif message.get("type") in ("error", "turn.failed"):
-            seen["error"] = (error.get("message") if isinstance(error, dict) else message.get("message")) or seen["error"]
-        return None
+            failure = (error.get("message") if isinstance(error, dict) else message.get("message")) or failure
+    return tried, ran, failure
 
+
+def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False, change_in_prompt=False):
+    """An adversarial review by Codex in a read-only sandbox. With `edit`, a task that may write files, but not into .git.
+
+    With `change_in_prompt`, an answer counts even if Codex did not try to read anything.
+    """
     env, removed = clean_environment()
     untrusted = repository_configuration(root)
     before = _state(root)
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
-        output = os.path.join(folder, "answer.md")
+        output, events, errors = (os.path.join(folder, name) for name in ("answer.md", "events", "errors"))
         argv = ["codex", "exec", "--sandbox", "workspace-write" if edit else "read-only", "--ephemeral", "--json", "-C", root, "-o", output,
                 # Nobody can approve anything here. In an untrusted repository, Codex would otherwise ask before each command, even `git diff`,
                 # and then reject it. The sandbox stays the limit: a command that it blocks fails.
@@ -259,19 +263,39 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False,
                 *(["-c", f'projects={{{json.dumps(root)}={{trust_level="untrusted"}}}}'] if untrusted else []),
                 *([] if edit else ["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]),
                 *(["-m", model] if model else []), *(["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []), "-"]
-        code, reason, said = _stream(argv, env, root, timeout_minutes * 60, prompt, on_message)
-        text = open(output, encoding="utf-8").read().strip() if os.path.isfile(output) else ""
-    details = str(seen["error"] or said)[-500:]
+        reason, code = None, None
+        try:
+            # Files, because something that Codex started could keep a pipe open after its end.
+            with open(events, "wb") as out, open(errors, "wb") as err:
+                process = start(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=out, stderr=err)
+                try:
+                    ready_to_stop(process)
+                    process.communicate(prompt.encode(), timeout=timeout_minutes * 60)
+                except subprocess.TimeoutExpired:
+                    _stop(process)
+                    reason = "It did not finish in time."
+                except BaseException:
+                    _stop(process)
+                    raise
+                finally:
+                    # Also after its end, because something it started could go on editing.
+                    end_group(process, force=True)
+                code = process.returncode
+        except OSError as error:
+            reason = f"codex cannot start: {error}"
+        text, said, log = (open(name, encoding="utf-8", errors="replace").read().strip() if os.path.isfile(name) else "" for name in (output, events, errors))
+    tried, ran, failure = _codex_events(said)
+    details = str(failure or log)[-500:]
     if not reason:
         if code != 0:
             reason = f"Codex failed (exit code {code}): {details}"
         elif not text:
             reason = f"Codex gave no answer. {details}".rstrip()
-        elif seen["tried"] and not seen["succeeded"]:
-            # Codex reads files only with commands. It answers and ends with 0 even if none of them could run.
-            reason = f"Codex could not read the repository: none of its {seen['tried']} commands succeeded. Its answer: {text[:500]}"
-        elif not seen["tried"] and not edit and not patch:
-            reason = f"Codex answered without looking at the change: it ran no command. Its answer: {text[:500]}"
+        elif tried and not ran:
+            # Codex reads files only with commands. It answers and ends with 0 even if it could not run any.
+            reason = f"Codex could not read the repository, because it could not run any command (tried: {tried}). Its answer: {text[:500]}"
+        elif not tried and not edit and not change_in_prompt:
+            reason = f"Codex answered without looking at the change, because it ran no command. Its answer: {text[:500]}"
     changed, problem = _judge_changes(before, _state(root), edit)
     return {"reviewer": "Codex adversarial review", "ran": not reason, "reason": reason, "removedVariables": removed, "changedFiles": changed,
             "problem": problem, "usable": not reason and not problem, "result": text if not reason else None,
