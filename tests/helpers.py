@@ -54,7 +54,7 @@ class RepositoryTest(unittest.TestCase):
         kept = {name: value for name, value in os.environ.items()
                 if not name.startswith(("GIT_", "CLAUDE", "CODEX", "ANTHROPIC", "OPENAI", "T3CODE", "ANTIGRAVITY", "GROK", "CURSOR", "XAI"))}
         go = subprocess.run(["go", "env", "GOCACHE", "GOMODCACHE"], capture_output=True, text=True).stdout.split() if shutil.which("go") else []
-        self.env = {**kept, "HOME": self.home, "PATH": self.bin + os.pathsep + os.environ["PATH"], "FAKE_GH": self.temporary,
+        self.env = {**kept, "HOME": self.home, "PATH": self.bin + os.pathsep + os.environ["PATH"], "FAKE_GH": self.temporary, "GH_HOST": "github.com",
                     "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "SHIP_REQUEST_SESSION": "one",
                     **(dict(zip(("GOCACHE", "GOMODCACHE"), go)))}
         self.write_home(".gitconfig", "[user]\n\tname = Tester\n\temail = tester@example.com\n[init]\n\tdefaultBranch = main\n")

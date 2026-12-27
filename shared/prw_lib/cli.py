@@ -118,7 +118,7 @@ def cmd_dependencies(options):
 
 def cmd_doctor(options):
     parsed = flags.parse(options.skill, options.arguments)
-    return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options), parsed)[0]
+    return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options), parsed, check_updates=not options.skip_update_check)[0]
 
 
 def cmd_situation(options):
@@ -506,9 +506,9 @@ def _parser():
     command.add_argument("assignments", nargs="+", metavar="setting=value")
     command = add("dependencies", cmd_dependencies, "check only what this run uses")
     command.add_argument("--no-github", action="store_true")
-    command.add_argument("--skip-update-check", action="store_true", help="already checked during this run")
-    harness(command)
-    harness(add("doctor", cmd_doctor, "the text of --doctor"))
+    for check in (command, add("doctor", cmd_doctor, "the text of --doctor")):
+        check.add_argument("--skip-update-check", action="store_true", help="skip the optional release lookup")
+        harness(check)
     add("target", cmd_target, "the fetched target branch")
     command = add("situation", cmd_situation, "branch, target, conflicts, changes, notes and possible secrets")
     command.add_argument("--pr", type=int)

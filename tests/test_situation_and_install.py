@@ -388,7 +388,7 @@ class Skills(RepositoryTest):
         notice = f"ship-request {latest} is available. You have {installed}. How to update: https://github.com/ungerik/skills#install"
         query = ["api", "--hostname", "github.com", "repos/ungerik/skills/releases/latest", "--jq", ".tag_name"]
         self.fake_gh([["--version", "gh 2"], ["auth status", "ok"], [" ".join(query), latest]])
-        for skill in ("prep-pr", "document-pr", "merge-pr", "prep-and-merge-pr"):
+        for skill in naming.NAMES:
             args = ("--harness", "claude", "--skill", skill)
             self.assertEqual(self.prw("dependencies", *args)["updateNotice"], notice)
             self.assertEqual(self.run_prw("doctor", *args).stdout.splitlines().count(notice), 1)
@@ -396,7 +396,27 @@ class Skills(RepositoryTest):
         repeated = self.prw("dependencies", "--harness", "claude", "--skill", "merge-pr", "--skip-update-check")
         self.assertIsNone(repeated["updateNotice"])
         self.assertEqual(repeated["tools"]["gh"]["state"], "ready")
-        self.assertEqual(self.gh_calls().count(query), 8)
+        doctor = self.run_prw("doctor", "--harness", "claude", "--skip-update-check")
+        self.assertEqual(doctor.returncode, 0)
+        self.assertNotIn(notice, doctor.stdout)
+        other_host = self.prw("dependencies", "--harness", "claude", env={"GH_HOST": "git.example.org"})
+        self.assertIsNone(other_host["updateNotice"])
+        self.assertEqual(self.gh_calls().count(query), 2 * len(naming.NAMES))
+
+    def test_stalled_release_lookup_does_not_wait_for_graceful_shutdown(self):
+        self.program("gh", """#!/bin/sh
+            if [ "$1" = api ]; then
+                trap '' TERM
+                echo 99.0.0
+                sleep 15
+            fi
+            exit 0
+        """)
+        start = time.monotonic()
+        result = self.prw("dependencies", "--harness", "claude")
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertIsNone(result["updateNotice"])
+        self.assertEqual(result["stop"], [])
 
     def test_no_update_notice(self):
         with open(os.path.join(ROOT, "VERSION"), encoding="ascii") as file:

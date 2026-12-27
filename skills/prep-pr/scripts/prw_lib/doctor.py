@@ -6,7 +6,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from . import flags, github, naming, reviewers as reviewer_tools, scheduling, settings, skills
+from . import flags, naming, reviewers as reviewer_tools, scheduling, settings, skills
 from .util import Problem, enclosing_repository, git_out, hide_secrets, run, run_outside
 
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy", "grok": "grok"}
@@ -152,11 +152,13 @@ def chosen_skills(values):
 
 def update_notice():
     """Only compare published releases. A failed check never affects the run."""
+    if os.environ.get("GH_HOST", "github.com").lower() != "github.com":
+        return None
     try:
         installed = flags.skill_version()
         with tempfile.TemporaryDirectory(prefix="prw-") as folder:
-            result = github.gh("api", "--hostname", "github.com", "repos/ungerik/skills/releases/latest",
-                               "--jq", ".tag_name", cwd=folder, timeout=1)
+            result = run(["gh", "api", "--hostname", "github.com", "repos/ungerik/skills/releases/latest",
+                          "--jq", ".tag_name"], cwd=folder, timeout=1, kill_on_timeout=True)
         latest = result.out.strip()
         if result.timed_out or not result.ok or not all(re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", value) for value in (latest, installed)):
             return None
@@ -228,7 +230,7 @@ def dependencies(harness, values, root=None, loaded=None, github=True, invocatio
             "onMissing": reviews["onMissing"], "stop": [name for name in ("git", "gh") if name in tools and tools[name]["state"] != "ready"]}
 
 
-def text(harness, overrides=(), base=None, loaded=None, invocation=None):
+def text(harness, overrides=(), base=None, loaded=None, invocation=None, check_updates=True):
     """The report as text, and whether everything needed works."""
     lines, bad = [], []
 
@@ -245,7 +247,7 @@ def text(harness, overrides=(), base=None, loaded=None, invocation=None):
     except Problem as error:
         config, problem = {"values": settings.defaults(), "root": skills.current_root(), "target": None, "branchWarning": None}, str(error)
     root = config["root"]
-    checked = dependencies(harness, config["values"], root, loaded, invocation=invocation)
+    checked = dependencies(harness, config["values"], root, loaded, invocation=invocation, check_updates=check_updates)
 
     if checked["updateNotice"]:
         lines += [checked["updateNotice"], ""]

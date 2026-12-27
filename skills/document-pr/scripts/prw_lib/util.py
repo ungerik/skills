@@ -71,9 +71,10 @@ class Result:
         return self.code == 0
 
 
-def run(argv, cwd=None, env=None, timeout=60, stdin=None, alone=False):
+def run(argv, cwd=None, env=None, timeout=60, stdin=None, alone=False, kill_on_timeout=False):
     """Run a command without a shell. A timeout stops only the process group started here.
 
+    With `kill_on_timeout`, discard output and skip the shutdown grace period for a disposable read.
     With `alone`, nothing it started goes on after it. Without, that can, such as the maintenance of Git in the background.
     """
     if _deadline.get() is not None:
@@ -93,6 +94,10 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None, alone=False):
         out, err = process.communicate(data, timeout=timeout)
         timed_out = False
     except subprocess.TimeoutExpired:
+        if kill_on_timeout:
+            end_group(process, force=True)
+            process.wait()
+            return Result(124, "", "", timed_out=True)
         timed_out = True
         out, err = _stop(process)
     except BaseException:
