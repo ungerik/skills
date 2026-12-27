@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from . import checks, ci, coverage, doctor, documentation, flags, github, golang, install, naming, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
-from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
+from .util import Problem, hide_secrets, inside, load_data, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
 SKILLS = naming.NAMES
 
@@ -294,7 +294,15 @@ def cmd_github(options):
     return github.read_pr(root, _need(options.pr, "pr needs --pr."), options.repo)
 
 
+def _one_part(options):
+    """The scope of a review depends on the part of a combined skill that is running."""
+    parts = load_data("commands.json")["skills"][options.skill].get("combines")
+    if parts:
+        raise Problem(f"Say which part of {options.skill} is running: --skill {' or --skill '.join(parts)}, and pass only its arguments.")
+
+
 def cmd_schedule(options):
+    _one_part(options)
     parsed, loaded = _context(options)
     if options.skill == "document-pr":
         raise Problem(f"{naming.own_name('document-pr')} does not start reviews.")
@@ -366,6 +374,7 @@ def cmd_review(options):
 
 def _review_context(options):
     """The settings, if this review may start."""
+    _one_part(options)
     parsed, loaded = _context(options)
     if parsed["mode"] != "run":
         raise Problem(f"With --{parsed['mode']}, no reviewer runs.")
@@ -465,7 +474,7 @@ def cmd_record(options):
 
 
 def _parser():
-    parser = argparse.ArgumentParser(prog="prw.py", description="Exact, repeatable parts of prep-pr, document-pr and merge-pr. Never writes to GitHub.",
+    parser = argparse.ArgumentParser(prog="prw.py", description="Exact, repeatable parts of prep-pr, document-pr, merge-pr and prep-and-merge-pr. Never writes to GitHub.",
                                      epilog="Everything after -- are the arguments of the skill call.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
@@ -485,7 +494,7 @@ def _parser():
 
     add("usage", cmd_help, "print what --help prints")
     add("skill-version", cmd_skill_version, "print what --skill-version prints")
-    command = add("args", cmd_args, "read and check the arguments of a skill call, and tell what the three skills are called here")
+    command = add("args", cmd_args, "read and check the arguments of a skill call, and tell what these skills are called here")
     command.add_argument("--harness", choices=skills.HARNESSES)
     command = add("settings", cmd_settings, "effective settings, or the merge settings to ask about", ("show", "questions"))
     command.add_argument("--no-race", action="store_true", help="GitHub protects the target, so targetRace does not matter")

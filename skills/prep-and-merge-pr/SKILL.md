@@ -1,0 +1,83 @@
+---
+name: prep-and-merge-pr
+description: Prepare the work on the current branch as a GitHub pull request and merge it in the same run - test, review, fix and publish it, then give it its version number, wait for CI, merge, and handle optional tags and releases. It merges only if the preparation finished without errors. Use only when the user explicitly asks to both prepare and merge in one go, or calls prep-and-merge-pr. Never use it when the user asks for only one of the two, such as "open a PR" or "merge PR 123", which other skills do.
+argument-hint: "[--quick | --deep] [--base <branch>] [--bump major|minor|patch] [--no-fix] [--security] [--force] [--method squash|merge|rebase] [--tag ask|always|never] [--release ask|always|never] [--help]"
+license: MIT
+---
+
+# prep-and-merge-pr
+
+**First, before anything else:** if one of the arguments is `--help`, read `usage.txt` in this skill's folder, print its content unchanged in a code block, and end. Otherwise, if one of the arguments is `--skill-version`, read `scripts/prw_lib/data/VERSION` in this skill's folder, print `prep-and-merge-pr <version>`, and end. In either case, ignore all other arguments, run no command, check nothing, ask nothing, and add no text before or after it.
+
+Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It prints JSON, never writes to GitHub, and explains its options with `prw <command> --help`. Read a file in `references/` when its step comes, not before.
+
+1. Check the arguments: `prw args --skill prep-and-merge-pr --harness claude|codex|antigravity|grok -- <arguments>`. Show an `error` as it is, and stop.
+   `names` in the answer says what `prep-pr`, `document-pr`, `merge-pr` and `prep-and-merge-pr` are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
+2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). A dry run covers both parts and the condition between them. Then end.
+
+## How the two parts fit together
+
+This skill runs all of `prep-pr` and then all of `merge-pr`. Their instructions are in this folder, so neither has to be installed:
+
+| Part | Instructions | `--skill` in every `prw` call | Flags after `--` |
+| --- | --- | --- | --- |
+| 1. Prepare | [references/prep-pr.md](references/prep-pr.md) | `prep-pr` | `arguments.prep-pr` from `prw args` |
+| 2. Merge | [references/merge-pr.md](references/merge-pr.md) | `merge-pr` | `arguments.merge-pr` from `prw args` |
+
+- "This skill" in the instructions and references means the part that is running. The rules of part 1 apply until part 2 starts: until then, never merge, tag, release or change the version.
+- The user's call authorizes the merge **only if [the condition between the parts](#between-the-parts) is met**. Authorization for tags and releases comes from settings, flags and answers, as in part 2.
+- Both parts are one run. Count review rounds and review time across both, request a Copilot review at most once, in part 1, and write one final report.
+
+## Before part 1
+
+**Continue an earlier run where it stopped.** Find the PR of this branch and check it before any edit, with [references/recovery.md](references/recovery.md) and "Before the first push" in [references/ci.md](references/ci.md):
+
+| Situation | Action |
+| --- | --- |
+| The PR is merged | Uncommitted changes, or commits that are not in the PR: say so and stop, because new work needs a new branch. Otherwise go to part 2, which completes what is missing. |
+| It is in a merge queue because of an earlier run, or a tag or publication for it has started | Go to part 2. Never rebase or edit here. |
+| Its latest commit is the release commit (`prw release find --pr <number> --base <target>`), and nothing here is uncommitted or unpushed | Go to part 2, but only if a review covers this change (`reviews` in `prw github pr`). Otherwise ask whether to merge without one. |
+| Anything else | Start with part 1. |
+
+**Ask at the start,** together with the questions of step 1 of part 1, so that the rest can run through:
+
+- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Calculate it with `prw version --github --change <kind>` from the change as it is now.
+- If the PR is a draft: whether to mark it ready before merging.
+- If the target is the branch of another open PR, that one has to be merged first. Ask whether to do only part 1, or to stop.
+
+Save chosen answers only in part 2, as its step 5 says.
+
+## Part 1: prepare
+
+Follow [references/prep-pr.md](references/prep-pr.md) from its step 1 to its step 6, with these differences:
+
+- Open a new PR as ready for review, even if `prepPr.draft` is on, because a draft cannot be merged. Ignore `prepPr.watch`.
+- In step 6, skip the CI snapshot and the final report. Do not wait for CI: part 2 adds a commit, and CI has to test that one. Say in one line that the PR is published, with its link, and continue.
+- `--quick` works as described there. What it skips on purpose does not prevent the merge, but there is no later run to make up for it. Say so before starting, and list it in the final report.
+
+## Between the parts
+
+Go on to part 2 only if **all** of this is true. Check it, and do not go by memory:
+
+- The PR is open, not a draft, and GitHub shows the expected commit.
+- Every check that part 1 required has passed on the final state. None failed, timed out or could not run, not even if the user agreed to publish anyway. That was permission to publish, not to merge.
+- At least one review that counts as a code review succeeded ([references/reviews.md](references/reviews.md)), no code changed after the last review of it, and no finding that must be fixed is open. A single reviewer that was missing or failed does not prevent the merge, but the report names it.
+- No Copilot comment is unanswered, and nobody requested changes or waits for an answer.
+- `prw writers compare` shows nothing unexpected, and no question is open.
+
+**Otherwise do not merge.** Do not lower a requirement, and do not offer to merge anyway. Leave the PR open, and report its link, everything that is in the way, what would fix it, and how to continue: this skill again after the fix, or `merge-pr <number>` if the user wants to merge regardless. In T3 Code, stop watching the PR. If part 1 stopped before publishing, say that there is no PR yet.
+
+## Part 2: merge
+
+Follow [references/merge-pr.md](references/merge-pr.md) from its step 1 to its step 10, with these differences:
+
+- In step 1, read the PR, the protection and the settings anew, because this part has other flags and the PR now exists. Do not repeat the check whether the work is still needed, unless the target moved. Take a new `prw writers snapshot`.
+- In step 2, ask only what is still open or has changed. Calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask.
+- In step 4, continue the count of review rounds from part 1.
+- In step 10, `headCommit` for the list of changed files is the commit that part 1 published.
+
+Failures here are handled as described there: it fixes what this PR caused, reviews the fix, and tests again. Anything it cannot solve stops the run before the merge, with the PR left open. After the merge, a problem stops only tags, releases and what follows them.
+
+## Final report
+
+One report for both parts: whether the PR was merged, with its link, and otherwise what prevented it. Then what step 10 of `merge-pr.md` lists, and from step 6 of `prep-pr.md` what was checked and reviewed, what was skipped and why, who wrote the documentation, and open points. Never report a merge that you have not read back from GitHub.

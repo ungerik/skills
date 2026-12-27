@@ -1,4 +1,4 @@
-"""Command-line flags of the three skills, and the text that --help and --skill-version print."""
+"""Command-line flags of the skills, and the text that --help and --skill-version print."""
 import os
 import re
 
@@ -18,7 +18,10 @@ def flags_of(skill, commands=None):
     commands = commands or load_data("commands.json")
     if skill not in commands["skills"]:
         raise Problem(f"Unknown skill {skill}." + did_you_mean(skill, commands["skills"]))
-    own = [flag for flag in commands["flags"] if skill in flag.get("skills", [])]
+    # A skill that combines others has their flags, except those that make no sense in it.
+    text = commands["skills"][skill]
+    names, without = {skill, *text.get("combines", [])}, text.get("without", [])
+    own = [flag for flag in commands["flags"] if names & set(flag.get("skills", [])) and flag["name"] not in without]
     return own, [flag for flag in commands["flags"] if flag.get("common")]
 
 
@@ -61,7 +64,7 @@ def usage(skill, commands=None, version=None):
     lines.append("Flags:")
     for flag in own:
         lines += flag_lines(flag)
-    lines += ["", "Flags of all three skills:"]
+    lines += ["", "Flags of all four skills:"]
     for flag in common:
         lines += flag_lines(flag)
     lines += ["", "Defaults are the built-in ones. Your settings can change them: see --config.", *text.get("notes", [])]
@@ -109,8 +112,12 @@ def _settings_for(flag, value):
 
 def parse(skill, arguments):
     """Read the arguments of a skill call. --help and --skill-version win over everything, valid or not."""
-    own, common = flags_of(skill)
+    commands = load_data("commands.json")
+    own, common = flags_of(skill, commands)
+    takes_pr, parts = bool(commands["skills"][skill]["pr"]), commands["skills"][skill].get("combines", [])
     result = {"skill": skill, "mode": "run", "pr": None, "options": {}, "overrides": [], "given": []}
+    if parts:
+        result["arguments"] = {part: [] for part in parts}  # what each part of a combined skill gets
     if "--help" in arguments:
         result["mode"] = "help"
         return result
@@ -126,14 +133,14 @@ def parse(skill, arguments):
 
     modes, index = [], 0
     while index < len(arguments):
-        argument = arguments[index]
+        start, argument = index, arguments[index]
         index += 1
         if not argument.startswith("--"):
             pr = parse_pr(argument)
             if not pr:
                 raise Problem(f"Unexpected argument {argument!r}. " + (
-                    "Expected a PR number, a PR URL or a flag." if skill != "prep-pr" else "Expected a flag."))
-            if skill == "prep-pr":
+                    "Expected a PR number, a PR URL or a flag." if takes_pr else "Expected a flag."))
+            if not takes_pr:
                 raise Problem(f"{naming.own_name(skill)} works on the current branch and takes no PR number.")
             if result["pr"]:
                 raise Problem("Give only one PR.")
@@ -164,6 +171,9 @@ def parse(skill, arguments):
             if other in result["given"]:
                 raise Problem(f"--{flag['name']} and --{other} cannot be used together.")
         result["given"].append(flag["name"])
+        for part in parts:
+            if flag.get("common") or part in flag["skills"]:
+                result["arguments"][part] += arguments[start:index]
 
         if flag["name"] in MODES:
             modes.append(flag["name"])

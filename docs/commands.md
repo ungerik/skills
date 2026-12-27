@@ -10,6 +10,7 @@ your names, such as `/erik-prep-pr`.
 | [`/prep-pr`](../skills/prep-pr/usage.txt) | Current branch. Takes no PR number. | Rebase, rename, fix, commit and push the branch. Open or update a GitHub PR. Leave merging and version assignment for later. |
 | [`/document-pr`](../skills/document-pr/usage.txt) | Given PR, otherwise the branch's PR if one exists. | Leave local documentation and notes uncommitted. Update an existing PR's title and description on GitHub to match the pushed changes. |
 | [`/merge-pr`](../skills/merge-pr/usage.txt) | Given PR, otherwise the only open PR of the current branch. | Update and push the branch, prepare the release commit, wait for checks, merge and verify the result. Optionally tag, publish a release and delete the remote branch. |
+| [`/prep-and-merge-pr`](../skills/prep-and-merge-pr/usage.txt) | Current branch. Takes no PR number. | Everything that `/prep-pr` and `/merge-pr` can change. Merges only if the preparation finished without errors. |
 
 For a given PR, supply one positive number such as `123`, `#123`, or a GitHub
 PR URL for the repository you have open. A closed, unmerged PR stops the
@@ -23,7 +24,7 @@ Choose one mode per call. Without a mode the skill performs the work.
 | --- | --- |
 | `--help` | Print the bundled usage text (including the skill's version) and stop. Takes precedence over every other argument, even invalid ones. |
 | `--skill-version` | Print the skill's version and stop. Takes precedence over every other argument except `--help`. |
-| `--doctor` | Report tools, logins, reviewer and [documentation writer](settings.md#documentation-and-preparation) availability, the names and status of these three skills, settings and GitHub access. |
+| `--doctor` | Report tools, logins, reviewer and [documentation writer](settings.md#documentation-and-preparation) availability, the names and status of these four skills, settings and GitHub access. |
 | `--config` | Show effective settings, sources, detected checks and reviewer skills. |
 | `--dry-run` | Fetch and inspect the change. Preview writes, checks, reviewers, [documentation writers](settings.md#documentation-and-preparation) and questions. Leave the working tree, check records and GitHub unchanged. Run no project commands, reviewers or documentation writers. |
 | `--install` | Start the interactive wizard. Confirm installations, settings and copies before applying them. You [install missing review skills](review-skills.md) yourself. |
@@ -33,7 +34,7 @@ such as `/erik-prep-pr`. Without a name, it suggests the one already used, else
 `ship-request`. See
 [names with your own prefix](../README.md#names-with-your-own-prefix).
 
-All three skills accept `--verbose` for more progress detail (off by default)
+All four skills accept `--verbose` for more progress detail (off by default)
 and `--set path=value` for a [one-run setting](settings.md). Only `--set`
 can repeat. Options with a value accept a space or `=`. Boolean flags take
 no value. Giving both forms of a switch, such as `--fix --no-fix`, is an error.
@@ -77,14 +78,14 @@ release notes, title and description. `--level essential` limits edits to
 the last three and reports obviously outdated documentation. Neither level
 commits, pushes, opens a PR or runs reviewers. A final numbered changelog
 entry requires the user to give both the version and the date explicitly.
-All three skills use the first available model in
+All four skills use the first available model in
 [`documentation.models`](settings.md#documentation-and-preparation) to write
 these texts (sending the change to its AI provider) and fall back to the
 current model.
 
 ## prep-pr and merge-pr
 
-These flags work on both skills. Preparation reviews the branch. Merging
+These flags work on both skills and on `prep-and-merge-pr`. Preparation reviews the branch. Merging
 reviews only substantial code changes made during the merge run, such as
 manual conflict resolutions and CI fixes.
 
@@ -123,6 +124,24 @@ With no required checks, `--force` can skip waiting for all pending CI.
 If checks were still running, tagging and release wait for success or your
 confirmation, even with `always`. A failed verification of the merged files
 stops further publication. An early tag waits for all checks even with `--force`.
+
+## prep-and-merge-pr
+
+Accepts all flags of [prep-pr](#prep-pr) and [merge-pr](#merge-pr), except
+`--draft` and `--watch`, which would prevent or delay the merge. It also opens
+a new PR as ready for review if `prepPr.draft` is on. The limits for review
+rounds and review time cover the whole run.
+
+It merges only if all of this is true after the preparation:
+
+- every required check passed
+- at least one code review succeeded, and nothing that must be fixed is open
+- no comment or question on the PR waits for an answer
+
+Otherwise the PR stays open and the report says what is in the way. Agreeing to
+publish in spite of a failed check does not count as agreement to merge. To
+merge anyway, run `/merge-pr`. With `--quick`, the skipped work does not prevent
+the merge, and no later run makes up for it.
 
 See [how to publish, document and merge](how-to.md) and
 [why the version can change](release-notes.md).

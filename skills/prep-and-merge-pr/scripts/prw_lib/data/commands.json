@@ -1,0 +1,200 @@
+{
+  "skills": {
+    "prep-pr": {
+      "summary": [
+        "prep-pr - bring the work on your branch up to date, test, review and fix it,",
+        "and publish it as a pull request with release notes."
+      ],
+      "usage": "/prep-pr [flags]            (in Codex: $prep-pr [flags])",
+      "pr": false,
+      "examples": [
+        "/prep-pr",
+        "/prep-pr --quick",
+        "/prep-pr --deep --parallel 2",
+        "/prep-pr --sequential",
+        "/prep-pr --base main --bump minor --security --watch",
+        "/prep-pr --no-fix --verbose"
+      ],
+      "effects": [
+        ["rebase, rename and commit to your branch, and edit files to fix findings"],
+        ["run the project's checks, and send the code to the AI providers of the reviewers", "and of the models that write the documentation"],
+        ["push the branch, create or update the PR, answer Copilot comments"],
+        ["save your answers in .ship-request.json"]
+      ],
+      "limits": ["It never merges, tags, releases or changes the version number."]
+    },
+    "document-pr": {
+      "summary": [
+        "document-pr - keep documentation, release notes, and the title and description",
+        "of a pull request correct."
+      ],
+      "usage": "/document-pr [<number>|<url>] [flags]     (in Codex: $document-pr ...)",
+      "pr": [
+        "The PR. Default: the PR of the current branch,",
+        "if there is one."
+      ],
+      "examples": [
+        "/document-pr",
+        "/document-pr 123 --level essential",
+        "/document-pr 123 --dry-run"
+      ],
+      "effects": [
+        ["edit documentation and the release notes file, and leave them uncommitted"],
+        ["send the change to the AI providers of the models that write the documentation"],
+        ["update the title and description of an existing PR on GitHub"],
+        ["save your answers in .ship-request.json"]
+      ],
+      "limits": ["It never commits, pushes, creates or merges PRs, tags or releases."]
+    },
+    "merge-pr": {
+      "summary": [
+        "merge-pr - bring an existing pull request up to date, give it its version number,",
+        "wait for CI, verify the merge and handle optional tags and releases."
+      ],
+      "usage": "/merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)",
+      "pr": ["The PR. Default: the only open PR of the current branch."],
+      "notes": ["Merge settings that are missing in the repository file are asked about.",
+                "Tagging before merge needs explicit approval and a merge commit."],
+      "examples": [
+        "/merge-pr 123",
+        "/merge-pr 123 --method squash --tag always --release ask",
+        "/merge-pr 123 --force",
+        "/merge-pr 123 --dry-run"
+      ],
+      "effects": [
+        ["rebase and push the PR's branch, fix failures, and answer Copilot comments"],
+        ["run the project's checks, and have its own larger changes reviewed, which sends", "code to the reviewers' AI providers"],
+        ["let other models correct documentation, which sends the change to their providers"],
+        ["commit the version number and the changelog entry"],
+        ["merge the PR, and delete its branch on GitHub"],
+        ["push tags and publish a GitHub release, if you agree or your settings say so"],
+        ["save your answers in .ship-request.json"]
+      ],
+      "limits": ["It asks about everything that is still open before it merges."]
+    },
+    "prep-and-merge-pr": {
+      "combines": ["prep-pr", "merge-pr"],
+      "without": ["draft", "watch"],
+      "summary": [
+        "prep-and-merge-pr - prepare and publish the work on your branch as a pull request,",
+        "and merge it in the same run if nothing went wrong."
+      ],
+      "usage": "/prep-and-merge-pr [flags]  (in Codex: $prep-and-merge-pr [flags])",
+      "pr": false,
+      "notes": ["It works on the current branch and asks its questions at the start where it can.",
+                "Tagging before merge needs explicit approval and a merge commit."],
+      "examples": [
+        "/prep-and-merge-pr",
+        "/prep-and-merge-pr --bump minor --tag always --release never",
+        "/prep-and-merge-pr --deep --security --method squash",
+        "/prep-and-merge-pr --dry-run"
+      ],
+      "effects": [
+        ["rebase, rename and commit to your branch, and edit files to fix findings"],
+        ["run the project's checks, and send the code to the AI providers of the reviewers", "and of the models that write the documentation"],
+        ["push the branch, create or update the PR, answer Copilot comments"],
+        ["commit the version number and the changelog entry"],
+        ["merge the PR, and delete its branch on GitHub"],
+        ["push tags and publish a GitHub release, if you agree or your settings say so"],
+        ["save your answers in .ship-request.json"]
+      ],
+      "limits": ["If a check fails, no code review succeeds or a finding stays open, it does not",
+                 "merge. The PR then stays open, and the report says what is in the way."]
+    }
+  },
+  "flags": [
+    {"name": "base", "skills": ["prep-pr"], "type": "string", "value": "<branch>",
+     "sets": {"project.base": "$value"}, "default": "auto",
+     "help": ["Target branch. Default: the target of the existing PR,", "else the repository's default branch."]},
+    {"name": "quick", "skills": ["prep-pr"], "type": "boolean", "default": false, "conflicts": ["deep"],
+     "help": ["Emergency mode: required checks and one short review,", "then publish. Default: {default}."]},
+    {"name": "parallel", "skills": ["prep-pr"], "type": "integer", "value": "[N]", "optional": true, "conflicts": ["sequential"],
+     "sets": {"reviews.execution": {"*": "parallel"}, "reviews.maxParallel": "$value"},
+     "help": ["Request concurrent readers. N is a positive integer,", "1 runs serially. Default: auto, up to 4 where supported."]},
+    {"name": "sequential", "skills": ["prep-pr"], "type": "boolean", "conflicts": ["parallel"],
+     "sets": {"reviews.execution": {"*": "sequential"}},
+     "help": ["Run one reader at a time. Conflicts with --parallel."]},
+    {"name": "deep", "skills": ["prep-pr"], "type": "boolean", "conflicts": ["quick"],
+     "sets": {"reviews.gstackReview.level": {"*": "deep"}}, "default": "standard",
+     "help": ["Add relevant gstack specialists. Default: {default}.", "Conflicts with --quick. Works with either schedule."]},
+    {"name": "rebase", "skills": ["prep-pr"], "type": "boolean", "negatable": true,
+     "sets": {"prepPr.rebase": "$value"}, "default": true,
+     "help": ["Rebase onto the target first. Default: {default}."]},
+    {"name": "draft", "skills": ["prep-pr"], "type": "boolean",
+     "sets": {"prepPr.draft": "$value"}, "default": false,
+     "help": ["Open a new PR as a draft. Default: {default}."]},
+    {"name": "watch", "skills": ["prep-pr"], "type": "boolean",
+     "sets": {"prepPr.watch": "$value"}, "default": false,
+     "help": ["Stay for CI and feedback after publishing. Default: {default}."]},
+    {"name": "force", "skills": ["merge-pr"], "type": "boolean", "default": false,
+     "help": ["Do not wait for optional checks that are still running.", "Never bypasses required ones. Default: {default}."]},
+    {"name": "method", "skills": ["merge-pr"], "type": "enum", "values": ["squash", "merge", "rebase"], "value": "<method>",
+     "sets": {"mergePr.method": "$value"}, "default": "squash",
+     "help": ["squash, merge or rebase. Default: {default}."]},
+    {"name": "tag", "skills": ["merge-pr"], "type": "enum", "values": ["ask", "always", "never"], "value": "<when>",
+     "sets": {"mergePr.tag": "$value"}, "default": "ask",
+     "help": ["ask, always or never. Default: {default}."]},
+    {"name": "release", "skills": ["merge-pr"], "type": "enum", "values": ["ask", "always", "never"], "value": "<when>",
+     "sets": {"mergePr.release": "$value"}, "default": "ask",
+     "help": ["ask, always or never. Default: {default}."]},
+    {"name": "delete-branch", "skills": ["merge-pr"], "type": "boolean", "negatable": true,
+     "sets": {"mergePr.deleteBranch": {"true": "always", "false": "never"}}, "default": "auto",
+     "help": ["Delete the PR's branch on GitHub after merging.", "Default: what the repository setting on GitHub does."]},
+    {"name": "level", "skills": ["document-pr"], "type": "enum", "values": ["full", "essential"], "value": "<level>",
+     "sets": {"documentation.level": "$value"}, "default": "full",
+     "help": ["full: also check and update the documentation.", "essential: only notes, title and description.", "Default: {default}."]},
+    {"name": "bump", "skills": ["prep-pr", "merge-pr"], "type": "enum", "values": ["major", "minor", "patch", "micro"], "value": "<step>",
+     "conflicts": ["version"],
+     "help": ["major, minor, patch or micro. Default: from the change."]},
+    {"name": "version", "skills": ["prep-pr", "merge-pr"], "type": "string", "value": "<number>",
+     "conflicts": ["bump"],
+     "help": ["Exact version for this PR. Not together with --bump."]},
+    {"name": "fix", "skills": ["prep-pr", "merge-pr"], "type": "boolean", "negatable": true,
+     "sets": {"reviews.autoFix": "$value"}, "default": true,
+     "help": ["Fix verified findings without asking. Default: {default}."]},
+    {"name": "retest", "skills": ["prep-pr", "merge-pr"], "type": "boolean", "default": false,
+     "help": ["Ignore earlier check results. Default: {default}."]},
+    {"name": "security", "skills": ["prep-pr", "merge-pr"], "type": "boolean",
+     "sets": {"reviews.security.enabled": "$value"}, "default": false,
+     "help": ["Also run the security reviews. Default: {default}."]},
+    {"name": "adversarial", "skills": ["prep-pr", "merge-pr"], "type": "enum", "values": ["auto", "codex", "claude"], "value": "<reviewer>",
+     "sets": {"reviews.adversarial.enabled": {"*": "always"}, "reviews.adversarial.reviewer": "$value"},
+     "help": ["Run this review now: auto, codex or claude.", "Default: only for risky changes."]},
+    {"name": "coderabbit", "skills": ["prep-pr"], "type": "boolean", "negatable": true,
+     "sets": {"reviews.coderabbit.enabled": "$value"}, "default": false,
+     "help": ["Also run a CodeRabbit review. Default: {default}."]},
+    {"name": "greptile", "skills": ["prep-pr"], "type": "boolean", "negatable": true,
+     "sets": {"reviews.greptile.enabled": "$value"}, "default": false,
+     "help": ["Also run a Greptile review, which can cost credits.", "Default: {default}."]},
+    {"name": "copilot", "skills": ["prep-pr", "merge-pr"], "type": "boolean",
+     "sets": {"reviews.copilot.request": "$value"}, "default": false,
+     "help": ["Request a GitHub Copilot review. Default: {default}."]},
+    {"name": "review-rounds", "skills": ["prep-pr", "merge-pr"], "type": "integer", "value": "<count>",
+     "sets": {"reviews.maxRounds": "$value"}, "default": 10,
+     "help": ["Review rounds before asking how to go on. 0: no limit.", "Default: {default}."]},
+    {"name": "review-time", "skills": ["prep-pr", "merge-pr"], "type": "integer", "value": "<minutes>",
+     "sets": {"reviews.timeLimitMinutes": "$value"}, "default": 240,
+     "help": ["Time for reviews and fixes. 0: no limit. Default: {default}."]},
+    {"name": "coverage-min", "skills": ["prep-pr", "merge-pr"], "type": "integer", "value": "<percent>",
+     "sets": {"project.coverageMinimum": "$value"}, "default": 60,
+     "help": ["Offer more tests below this. 0: off. Default: {default}."]},
+    {"name": "coverage-target", "skills": ["prep-pr", "merge-pr"], "type": "integer", "value": "<percent>",
+     "sets": {"project.coverageTarget": "$value"}, "default": 75,
+     "help": ["List what is not covered below this. Default: {default}."]},
+    {"name": "assume-relevant", "skills": ["prep-pr", "merge-pr"], "type": "boolean",
+     "sets": {"project.assumeRelevant": "$value"}, "default": false,
+     "help": ["Do not ask whether outdated work should continue.", "Default: {default}."]},
+    {"name": "help", "common": true, "type": "boolean", "help": ["Print this text and end."]},
+    {"name": "skill-version", "common": true, "type": "boolean", "help": ["Print the skill's version and end."]},
+    {"name": "install", "common": true, "type": "boolean", "help": ["Start the installation wizard."]},
+    {"name": "prefix", "common": true, "type": "string", "value": "[name]", "optional": true,
+     "help": ["With --install: call the skills <name>-prep-pr and so on.", "Without a name, it suggests yours, else ship-request."]},
+    {"name": "doctor", "common": true, "type": "boolean", "help": ["Check tools, logins, skills, settings and access."]},
+    {"name": "config", "common": true, "type": "boolean", "help": ["Show every setting, its value and its source."]},
+    {"name": "dry-run", "common": true, "type": "boolean", "help": ["Show what a real run would do. Changes nothing."]},
+    {"name": "verbose", "common": true, "type": "boolean", "sets": {"verbose": "$value"}, "default": false,
+     "help": ["Explain progress in more detail. Default: {default}."]},
+    {"name": "set", "common": true, "type": "setting", "value": "<setting>=<value>", "repeat": true,
+     "help": ["Set any setting for this run. Can be repeated."]}
+  ]
+}

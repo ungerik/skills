@@ -12,7 +12,7 @@ Flags:
                                  essential: only notes, title and description.
                                  Default: full.
 
-Flags of all three skills:
+Flags of all four skills:
   --help                         Print this text and end.
   --skill-version                Print the skill's version and end.
   --install                      Start the installation wizard.

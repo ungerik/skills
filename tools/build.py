@@ -23,11 +23,23 @@ SKILLS = {
     "merge-pr": ["checks.md", "ci.md", "copilot.md", "dependencies.md", "documentation.md", "go-modules.md", "installation.md", "recovery.md",
                  "reviews.md", "settings.md", "situation.md", "stacked.md", "t3-code.md", "versions.md"],
 }
+# A combined skill needs the shared instructions of its parts, and their steps, so that it works without them.
+COMBINED = {"prep-and-merge-pr": ("prep-pr", "merge-pr")}
+SKILLS.update({skill: sorted({name for part in parts for name in SKILLS[part]}) for skill, parts in COMBINED.items()})
 
 
 def read(path):
     with open(path, "rb") as file:
         return file.read()
+
+
+def steps(skill):
+    """The rules and steps of a skill as a file for the references folder of another one."""
+    _, separator, body = read(os.path.join(ROOT, "skills", skill, "SKILL.md")).decode("utf-8").partition("\n## Rules\n")
+    if not separator:
+        raise SystemExit(f"skills/{skill}/SKILL.md has no section Rules.")
+    body = body.replace("[references/", "[").replace("](references/", "](")
+    return f"# The rules and steps of {skill}\n\n`SKILL.md` says when to follow them, and what is different.\n\n## Rules\n{body}".encode()
 
 
 def expected():
@@ -53,6 +65,8 @@ def expected():
             files[f"skills/{skill}/{name}"] = content
         for name in references:
             files[f"skills/{skill}/references/{name}"] = read(os.path.join(ROOT, "shared/references", name))
+        for part in COMBINED.get(skill, ()):
+            files[f"skills/{skill}/references/{part}.md"] = steps(part)
         files[f"skills/{skill}/usage.txt"] = flags.usage(skill, commands, version).encode()
     return files
 

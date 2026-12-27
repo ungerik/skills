@@ -30,7 +30,7 @@ Flags:
   --assume-relevant              Do not ask whether outdated work should continue.
                                  Default: off.
 
-Flags of all three skills:
+Flags of all four skills:
   --help                         Print this text and end.
   --skill-version                Print the skill's version and end.
   --install                      Start the installation wizard.

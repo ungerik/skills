@@ -129,6 +129,25 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
    version, changelog and any fixes. In a Go workspace, expect [one tag per
    released module](../shared/references/go-modules.md).
 
+## Publish and merge in one run
+
+1. Check out the branch with your work and preview the run.
+
+   ```text
+   /prep-and-merge-pr --dry-run
+   ```
+
+2. **The following command authorizes a merge.** Answer the questions about
+   version, method, tag and release at the start.
+
+   ```text
+   /prep-and-merge-pr
+   ```
+
+3. Read the report. It says whether the PR was merged. If a check failed, no
+   code review succeeded or a finding is open, the PR stays open. Fix what the
+   report names and repeat the command.
+
 ## Resume an interrupted run
 
 Repeat the original command with the same options. For a merge, give the
