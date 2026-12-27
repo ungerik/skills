@@ -90,6 +90,7 @@ manual conflict resolutions and CI fixes.
 | `--security` | Off | Enable the configured security reviews. For merge fixes, Claude’s whole-branch review is reported as unavailable. The gstack specialist can review the patch. |
 | `--adversarial REVIEWER` | Risky changes only | Request a review looking for failure cases. Choose `auto`, `codex` or `claude`. |
 | `--copilot` | Off | Request a GitHub Copilot review. Existing feedback gets handled even without this flag. |
+| `--review-rounds COUNT` | 10 | Review rounds before asking how to go on. The first review counts as one, and so does each review of the fixes. Zero removes the limit. |
 | `--review-time MINUTES` | 240 | Whole minutes for review, fixes and rechecks, excluding waits for people or CI. Zero removes the overall limit. |
 | `--coverage-min PERCENT` | 60 | Offer more tests below this percentage of changed code. Zero disables the offer. |
 | `--coverage-target PERCENT` | 75 | List gaps below this percentage. Both coverage flags take integers from 0 to 100. The effective target is at least the minimum. |

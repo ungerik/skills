@@ -99,7 +99,7 @@ The current model writes directly if it appears anywhere in [the configured list
 
 **What repeats?** For fixes, a fresh reader reviews only the new patch. New risks can trigger another adversarial review. Initial security and adversarial requests do not automatically repeat. On a merge patch, `--security` can use the gstack specialist. Claude’s security review compares the whole branch, so the agent reports it as unavailable for that patch.
 
-**When does it stop?** The skills set no fixed round count. The default budget is 240 minutes of review, fixes and checks, excluding waits for people or CI. The agent keeps successful peer results when another reader fails and reports missing coverage. A failed review attempt says nothing about whether the code has defects.
+**When does it stop?** When a review finds nothing that must be fixed. Before that, the agent asks how to go on after 10 [rounds](settings.md#reviewers) or 240 minutes of review, fixes and checks, excluding waits for people or CI. You can change or turn off both limits. The agent also asks if a fixed problem returns or a round makes no progress. The agent keeps successful peer results when another reader fails and reports missing coverage. A failed review attempt says nothing about whether the code has defects.
 
 [Queue and stopping rules](../shared/references/reviews.md) · [Scheduler](../shared/prw_lib/scheduling.py) · [Back to prep-pr](#prep-pr) · [Back to merge-pr](#merge-pr)
 

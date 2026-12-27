@@ -1,4 +1,4 @@
-document-pr 0.9.0 - keep documentation, release notes, and the title and description
+document-pr 0.10.0 - keep documentation, release notes, and the title and description
 of a pull request correct.
 
 Usage:

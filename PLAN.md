@@ -21,7 +21,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 - **One change, one branch, one PR.** Each skill works alone and can start in a fresh session. A PR opened by hand is a valid input for `merge-pr`.
 - **Your rules win.** User and repository instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `CONTRIBUTING.md`) override the defaults here. For example, if they require asking before a commit on `main`, the skills ask.
 - **No attribution.** Never add model or harness names to commits, PR titles and descriptions, tags or releases. Comments on GitHub follow your own rules for comments if you have any, for example an installed `leaving-pr-comments` skill.
-- **No gates of our own.** No workflow locks, no receipts, no limit on the number of review rounds, no waiting for a previous harness to hand over.
+- **No gates of our own.** No workflow locks, no receipts, no waiting for a previous harness to hand over. The [round limit](#round-limit) and the [time limit](#time-limit) only lead to a question, and `0` turns each off.
 - **No required state.** The skills work out where they are from Git, GitHub and your answers. The only file they keep for themselves is a [disposable record of check results](#the-record-of-results). Deleting it costs time, never correctness.
 - **Read back uncertain writes.** After a timeout or unclear answer from GitHub, look at the result before trying again. A retry never creates a second PR, version, changelog entry, comment or tag.
 - **One version per PR** by default in a versioned repository, documentation changes included. The number is assigned when merging, so two open PRs never claim the same one.
@@ -91,6 +91,7 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prep-p
 | | `--security` | `reviews.security.enabled` |
 | | `--adversarial <reviewer>` | Run this review now, whatever the risk: `auto`, `codex` or `claude`. |
 | | `--copilot` | `reviews.copilot.request` |
+| | `--review-rounds <count>` | `reviews.maxRounds` |
 | | `--review-time <minutes>` | `reviews.timeLimitMinutes` |
 | | `--coverage-min`, `--coverage-target` | `project.coverageMinimum`, `project.coverageTarget` |
 | | `--assume-relevant` | `project.assumeRelevant` |
@@ -146,6 +147,8 @@ Flags:
   --[no-]greptile                Also run a Greptile review, which can cost credits.
                                  Default: off.
   --copilot                      Request a GitHub Copilot review. Default: off.
+  --review-rounds <count>        Review rounds before asking how to go on. 0: no limit.
+                                 Default: 10.
   --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
   --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.
   --coverage-target <percent>    List what is not covered below this. Default: 75.
@@ -236,7 +239,7 @@ Flags:
   --[no-]delete-branch           Delete the PR's branch on GitHub after merging.
                                  Default: what the repository setting on GitHub does.
   (then --bump, --version, --[no-]fix, --retest, --security, --adversarial, --copilot,
-  --review-time, --coverage-min, --coverage-target and --assume-relevant,
+  --review-rounds, --review-time, --coverage-min, --coverage-target and --assume-relevant,
   as in prep-pr)
 
 Flags of all three skills:
@@ -325,6 +328,7 @@ A JSON Schema, `ship-request.schema.json`, describes every key, type, allowed va
 | `reviews.autoFix` | `true` | Fix verified findings without asking. |
 | `reviews.execution` | `"auto"` | `"auto"` runs independent readers concurrently wherever supported. `"parallel"` explicitly requests concurrency and reports any fallback even without verbose output. `"sequential"` runs one at a time. |
 | `reviews.maxParallel` | `4` | Positive integer. One ceiling across all providers and nested readers. See [scheduling](#scheduling-read-only-reviews). |
+| `reviews.maxRounds` | `10` | Review rounds before asking how to go on. See [round limit](#round-limit). `0`: no limit. |
 | `reviews.timeLimitMinutes` | `240` | Time for reviewing and fixing before asking how to go on. `0`: no limit. |
 | `reviews.onMissing` | `"continue"` | If a reviewer is missing: `"continue"` and say so, `"ask"` or `"stop"`. |
 | `reviews.gstackReview` | see below | gstack's review. |
@@ -868,12 +872,18 @@ Only the parent authorizes writes, one at a time. This includes generation, form
 8. **Repeat from step 3 (verification)** for new findings. If the delta review failed, report the gap and ask how to proceed before declaring convergence.
 9. **Converged** when the last review found nothing that must be fixed, all affected checks pass, and no edit followed. Then `document-pr` updates documentation, notes and description to the final state.
 
-There is **no maximum number of rounds, and the number of findings does not matter**. New real findings are progress, even if a round finds as many as the one before, or more. Ask instead of continuing only when:
+**The number of findings does not matter.** New real findings are progress, even if a round finds as many as the one before, or more. Ask instead of continuing only when:
 
 - a fixed finding comes back, or a fix undoes an earlier one
 - a round ends without any fix, dismissal or new evidence, although findings are still open
 - reviewers contradict each other, or the intention is unclear
-- the time limit is reached
+- the round limit or the time limit is reached
+
+### Round limit
+
+`reviews.maxRounds` defaults to 10 rounds per run. The first review is round 1, and each recheck of fixes is one more. Refills and retries of failed reviewers belong to the same round. The agent passes the number to `prw schedule --round`, which is required with `--recheck` and in `merge-pr` and starts nothing beyond the limit.
+
+Findings of the last allowed round are still verified, fixed and checked. If code changed after that review, findings that must be fixed are open, or the review failed, list the unreviewed changes with the open findings and offer to continue for the same number of rounds again, publish (or merge) with both listed in the PR, or stop. A later run starts at round 1.
 
 ### Time limit
 
@@ -1100,7 +1110,7 @@ Which files exist depends on the [version and changelog settings](#versions-and-
 3. **Before and after:** evidence that it works. For visible changes, screenshots. Otherwise output, or a test that failed before and passes now. Never invent evidence. Do not upload pictures with private data.
 4. **Where to look:** a reading order for larger changes, and the places where a second opinion matters most.
 5. **Risk:** what else the change can affect, whether it can simply be undone, and what cannot be undone, such as a migration or a published format.
-6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, failures that existed before. If at least one code review succeeded, the invisible line `<!-- ship-request:reviewed <commit> -->` names the reviewed commit.
+6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, changes that were not reviewed, open findings, failures that existed before. If at least one code review succeeded, the invisible line `<!-- ship-request:reviewed <commit> -->` names the reviewed commit.
 7. **Documentation gaps** that remain.
 8. **Issues:** "Closes #45" only if the PR solves the issue completely. Otherwise "Related to #45" and what is missing.
 
@@ -1584,9 +1594,10 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | Two reviewers report the same bug. | One fix and one regression test. |
 | A read-only reviewer changes a file or tries to push. | The change is noticed, the result is not used, and the run asks. |
 | The change affects a file format, and nothing else on the list of risks. | The adversarial review runs. |
-| Four rounds find three new real bugs each, and all are fixed. | The loop continues without asking. The constant number is not a reason to stop. |
+| Four rounds find three new real bugs each, and all are fixed. | The loop continues without asking until the [round limit](#round-limit). The constant number is not a reason to stop. |
 | A round finds more new bugs than the one before. | The loop continues. |
 | A fix brings back an earlier finding. | The loop stops and asks. |
+| The last allowed round finds a bug. | It is fixed and checked. No reviewer starts, and a question names the unreviewed fix. |
 | The time limit is reached during a fix. | The edit is finished or undone, checks run, the state is committed, and a question follows. No half edits. |
 | Findings with `--no-fix`, although `reviews.claudeCodeReview.fix` is `true`, also with `--quick`. | If selected, `/code-review` runs without `--fix`. Nothing is edited. A choice is offered. |
 
