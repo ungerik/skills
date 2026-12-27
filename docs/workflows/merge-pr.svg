@@ -79,7 +79,7 @@
       <rect class="node" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action">Agree on version and merge choices</text>
       <text x="94" y="53">Find or draft notes. Check tags and manifests.</text>
-      <text x="94" y="75">Agree on method, version and release order.</text>
+      <text x="94" y="75">Agree on version, tag and release order.</text>
     </g>
     <path d="M517 46H558" class="branch"/>
     <g class="ask">

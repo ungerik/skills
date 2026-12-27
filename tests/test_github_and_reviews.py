@@ -39,7 +39,7 @@ def pull_request(**changes):
     nodes = {key: {"totalCount": len(changes.get(key, [])), "nodes": changes.pop(key, [])} for key in ("reviews", "reviewThreads", "files", "reviewRequests")}
     contexts = changes.pop("contexts", [])
     authors = changes.pop("authors", [])
-    pr = {"authorCommits": {"totalCount": len(authors), "nodes": [{"commit": {"authors": {"nodes": people}}} for people in authors]},
+    pr = {"authorCommits": {"totalCount": len(authors), "nodes": [{"commit": {"authors": {"totalCount": len(people), "nodes": people}}} for people in authors]},
           "id": "PR_1", "number": 7, "url": "u", "title": "Feature", "body": "", "state": "OPEN", "isDraft": False, "merged": False, "mergedAt": None,
           "mergeCommit": None, "baseRefName": "main", "baseRefOid": OLD, "headRefName": "feature", "headRefOid": HEAD, "isCrossRepository": False,
           "maintainerCanModify": False, "author": {"login": "me"}, "headRepository": {"nameWithOwner": "o/r"}, "mergeable": "MERGEABLE",
@@ -155,10 +155,29 @@ class PullRequest(RepositoryTest):
         # The account of the PR's author can be deleted.
         self.assertEqual(self.read_pr(author=None, authors=[[person("Ann", "ann@example.com")]])["squashMessage"]["coAuthors"],
                          ["Co-authored-by: Ann <ann@example.com>"])
-        many = pull_request()
-        many["data"]["repository"]["pullRequest"]["authorCommits"]["totalCount"] = 101
-        self.fake_gh([["repo view", "o/r\n"], ["api graphql", many]])
-        self.assertEqual(self.prw("github", "pr", "--pr", "7")["incomplete"], ["co-authors"])
+
+        def co_authors(*people, **changes):
+            return [line[len("Co-authored-by: "):] for line in self.read_pr(authors=[[item] for item in people], **changes)["squashMessage"]["coAuthors"]]
+
+        # Another account with the same name is another person.
+        self.assertEqual(co_authors(person("Sam", "sam@a.example", "me"), person("Sam", "sam@b.example", "sam2")), ["Sam <sam@b.example>"])
+        # GitHub knows none of the author's addresses, but the name in the profile.
+        self.assertEqual(co_authors(person("My Name", "me@laptop.local"), author={"login": "me", "name": "My Name"}), [])
+        # One person with a known and an unknown address, in any order.
+        self.assertEqual(co_authors(person("Ann", "ann@laptop.local"), person("Ann", "ann@example.com", "ann")), ["Ann <ann@example.com>"])
+        # The address made by GitHub keeps the private one out of the target branch.
+        self.assertEqual(co_authors(person("Ann", "ann@example.com", "ann"), person("Ann", "1+ann@users.noreply.github.com", "ann")),
+                         ["Ann <1+ann@users.noreply.github.com>"])
+
+    def test_missing_co_authors_are_reported(self):
+        for path in ([], ["nodes", 0, "commit", "authors"]):
+            many = pull_request(authors=[[{"name": "Me", "email": "me@example.com", "user": {"login": "me"}}]])
+            part = many["data"]["repository"]["pullRequest"]["authorCommits"]
+            for key in path:
+                part = part[key]
+            part["totalCount"] = 101
+            self.fake_gh([["repo view", "o/r\n"], ["api graphql", many]])
+            self.assertEqual(self.prw("github", "pr", "--pr", "7")["incomplete"], ["co-authors"])
 
     def test_replies_and_own_comments_are_not_reviews(self):
         def reply(name, author, **more):
@@ -191,6 +210,10 @@ class PullRequest(RepositoryTest):
         answer = self.protection(rules, none)
         self.assertEqual((answer["race"], answer["requiredChecks"], answer["requiredApprovals"], answer["pushDismissesApprovals"]), ("protected", ["test"], 1, True))
         self.assertEqual(self.protection(json.dumps([{"type": "merge_queue"}]), none)["race"], "queue")
+        # A rule of the branch can forbid a merge method that the repository allows.
+        self.assertEqual(answer["methods"], ["squash", "merge", "rebase"])
+        rules = [{"type": "pull_request", "parameters": {"allowed_merge_methods": ["merge", "rebase"]}}, {"type": "required_linear_history"}]
+        self.assertEqual(self.protection(json.dumps(rules), none)["methods"], ["rebase"])
         # Classic protection does not bind administrators, who are the only ones that can read it, unless it says so.
         classic = {"required_status_checks": {"strict": True, "contexts": ["test"]}, "enforce_admins": {"enabled": False}}
         self.assertEqual(self.protection("[]", {"out": classic})["race"], "gap")

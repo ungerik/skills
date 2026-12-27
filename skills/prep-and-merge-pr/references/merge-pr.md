@@ -66,7 +66,9 @@ Agree on the order. Normally merge and verify before tagging. If the project nee
 
 Clear up contradictions here. A release without a tag needs an existing matching tag, else ask whether to allow the tag or skip the release. If versions come only from tags, a declined tag needs one more decision ([versions.md](versions.md)).
 
-**Say in one line what happens without a question:** the merge method, who writes the message, and what happens to the branch. Do not ask about these: `mergePr.method`, `message`, `deleteBranch`, `versionPerPr` and `confirmVersion` always have a value. Only if `repositorySettings.methods` does not contain the method, use the one that is allowed, or ask if there are several.
+**Say in one line what happens without a question:** the merge method, who writes the message, and what happens to the branch. Do not ask about these: `mergePr.method`, `message`, `deleteBranch`, `versionPerPr` and `confirmVersion` always have a value. With a required merge queue, say instead that the queue decides the method and the message.
+
+**If the method is not allowed:** a method must be in `repositorySettings.methods` and in `methods` of `prw github protection`. If the configured one is not, use the only allowed one and say so in this line. Ask if several are allowed, or if the method came from a flag or the repository file (`sources`).
 
 ## 3. Bring the PR up to date
 
@@ -141,7 +143,7 @@ If `pushDismissesApprovals` removed approvals, say who needs to approve again, a
    **Your message** describes the whole change to a reader of the history. Read the PR again with `prw github pr`, because its title can have changed:
 
    - **Title:** `squashMessage.title`. It is the PR's title with its number, such as `v1.3.0: Serve Markdown documents (#123)`. Write it to a temporary file with your file tool, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
-   - **Text:** this PR's release notes without the version heading: `prw release text --version v1.3.0 --commit <sha>`. Without a version, take them from the notes file before the release commit (`git show <release commit>^:_PR123_CHANGELOG.md`), without its heading and invisible line. If there are no notes, or they only say that the change is internal, write a few lines about what changed and why. Leave out check results, review reports, lists of commits and hidden comments.
+   - **Text:** this PR's release notes without the version heading: `prw release text --version v1.3.0 --commit <sha>`. Without a version or without a changelog, take them from the notes file before the release commit (`git show <release commit>^:_PR123_CHANGELOG.md`), without its heading and invisible line. If there are no notes, or they only say that the change is internal, write a few lines about what changed and why. Leave out check results, review reports, lists of commits and hidden comments.
    - **Co-authors:** the lines in `squashMessage.coAuthors` at the end, after one empty line. They name the other people who wrote commits, whom GitHub would leave out otherwise. Remove a line that names a model or harness. If `incomplete` contains `co-authors`, read the remaining authors from the commits.
 
 5. Read back that GitHub reports the PR as merged, and get the actual commit (`mergeCommit`). In T3 Code, use `pull_request_read`, so that the thread shows the merge.

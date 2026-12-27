@@ -53,7 +53,9 @@
       ],
       "usage": "/merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)",
       "pr": ["The PR. Default: the only open PR of the current branch."],
-      "notes": ["It asks about the version, tag and release until your settings decide them.",
+      "notes": ["It confirms the version. It asks about tag and release until the repository's",
+                ".ship-request.json decides them, and about a merge of another PR in the last",
+                "seconds until that file or the one in your home folder does.",
                 "Tagging before merge needs explicit approval and a merge commit."],
       "examples": [
         "/merge-pr 123",

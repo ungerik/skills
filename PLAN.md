@@ -254,7 +254,9 @@ Flags of all four skills:
   (the same list as in prep-pr)
 
 Defaults are the built-in ones. Your settings can change them: see --config.
-It asks about the version, tag and release until your settings decide them.
+It confirms the version. It asks about tag and release until the repository's
+.ship-request.json decides them, and about a merge of another PR in the last
+seconds until that file or the one in your home folder does.
 Tagging before merge needs explicit approval and a merge commit.
 
 Examples:
@@ -475,8 +477,8 @@ Commands are lists of arguments and run without a shell. A plain string is also 
 ### When the skills ask about settings
 
 - **`prep-pr` and `document-pr`** use defaults silently. They ask only when something is unclear, plus once each for a [missing version or changelog](#missing-version-or-changelog).
-- **`merge-pr` and `prep-and-merge-pr`** ask about `mergePr.tag` and `mergePr.release` if they are missing in the repository file, **even if your home file has a value**, because they publish something. They ask about `mergePr.targetRace` if neither file has a value. They show the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*, and `targetRace` also *for all repositories*, saved in the home file.
-  - All other `mergePr` settings are used without a question, also from the home file. One line in the summary names the method, the message and what happens to the branch. The method is asked about only if the repository does not allow the configured one and allows several others.
+- **`merge-pr` and `prep-and-merge-pr`** ask about `mergePr.tag` and `mergePr.release` if they are missing in the repository file, **even if your home file has a value**, because they publish something. They ask about `mergePr.targetRace` if neither file nor a flag has a value. They show the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*, and `targetRace` also *for all repositories*, saved in the home file.
+  - All other `mergePr` settings are used without a question, also from the home file. One line in the summary names the method, the message and what happens to the branch. If the repository or a rule of the target branch does not allow the configured method, the only allowed one takes its place. They ask if several are allowed, or if the method came from a flag or the repository file.
   - A saved `"ask"` asks on every run. Any other saved value ends the question.
   - `"targetRace"` is asked only when it matters for the target branch.
 - Only the settings you chose to save are written. Other content of the file stays as it is. The change is a separate commit on the PR branch, before the final CI run.
@@ -1051,7 +1053,8 @@ Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible 
 | Reply to and resolve a thread | `pull_request_respond` | `gh api graphql` |
 | Read logs, repeat a check | `ci_logs`, `ci_rerun` | `gh run view --log-failed`, `gh run rerun` |
 | Wait | `watch_pull_request`, then end the turn. T3 Code wakes the thread. | `gh pr checks --watch`, limited by the timeout |
-| Merge | `pull_request_merge` with `expectedHeadSha` and the method, never with `auto`. See [step 7](#7-merge) for the commit message. | `gh pr merge` |
+| Merge with GitHub's message | `pull_request_merge` with `expectedHeadSha` and the method, never with `auto` | `gh pr merge` |
+| Squash with the title and release notes as message | No field for the message: `gh pr merge`, without asking. See [step 7](#7-merge). | `gh pr merge` |
 | Request Copilot, turn off auto-merge, use a merge queue | No tool for it: ask before using the command line | `gh pr edit`, `gh api graphql` |
 
 - Recover the thread’s PR links and existing watches with `list_thread_pull_requests`. Read the current head, checks and threads with `pull_request_read`. Separate runs such as deployments need their own completion event or an explicit handoff.
@@ -1298,14 +1301,16 @@ It also warns if code changed after the last review, other than through a rebase
 
 ### 2. Ask everything at once
 
-Ask about missing settings, a missing version or changelog, and the version number in one batch, before changing anything. For example:
+Ask about tag, release and `targetRace` if they are [still open](#when-the-skills-ask-about-settings), a missing version or changelog, and the version number in one batch, before changing anything. For example:
 
 > **PR #123 "Serve Markdown documents" can be prepared for merging.** It adds a feature. No review has run on it.
 >
 > 1. **Version:** it is v1.2.3 now. Use **v1.3.0** (recommended, because it adds a feature), v1.2.4, or another?
 > 2. **Tag v1.3.0 after merging?** Once · not this time · always, and save · never, and save
 > 3. **Publish a GitHub release?** The same choices.
-> 4. **GitHub cannot stop another PR from being merged in the last seconds before this one.** Merge anyway and check the result before tagging (recommended), or do not merge? For this time, or save.
+> 4. **GitHub cannot stop another PR from being merged in the last seconds before this one.** Merge anyway and check the result before tagging (recommended), or do not merge? For this time · always in this repository, and save · always in all my repositories, and save.
+>
+> Without a question: one squash commit with the title and release notes as its message, and GitHub deletes the branch.
 
 Clear up contradictions here. If you want a release but no tag, use an existing matching tag, or ask whether to allow the tag or skip the release. If versions come only from tags, a declined tag needs [one more decision](#missing-version-or-changelog).
 
@@ -1366,7 +1371,7 @@ Do not merge into the gap without this decision, and check the result afterwards
 2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. Do this once for each time the target moves. If it keeps moving faster than CI, say so and ask.
 3. If explicitly approved, [tag the tested PR commit](shared/references/ci.md#when-the-project-needs-a-tag-before-merge) after all checks pass, even with `--force`. Verify the build and any required publication. Recheck readiness and stop on any drift. Only a merge commit preserves this route.
 4. Merge with the method and the expected commit. For a squash, `mergePr.message` decides who writes the message:
-   - **`"notes"` (default):** the title with the PR's number, this PR's release notes or a short summary if there are none, and a `Co-authored-by` line for each other person who wrote commits. Never for models or harnesses. GitHub adds such lines only to its own message. This needs `gh`, also in T3 Code, because `pull_request_merge` cannot set a message. Do not ask: this question used to come at every merge, and the answer was always the same.
+   - **`"notes"` (default):** the title with the PR's number, this PR's release notes or a short summary if there are none, and a `Co-authored-by` line for each other person who wrote commits, with the address GitHub made for them if a commit has it. Never for models or harnesses. GitHub adds such lines only to its own message. This needs `gh`, also in T3 Code, because `pull_request_merge` cannot set a message. Do not ask: this question used to come at every merge, and the answer was always the same.
    - **`"github"`:** the repository setting on GitHub (`squash_merge_commit_title`, `squash_merge_commit_message`). By default it joins all commit messages. With title and description, it copies the whole description, including hidden comments and check results.
    - Merge commits and rebases always keep GitHub's message.
    - **In T3 Code,** `pull_request_merge` with `expectedHeadSha` does every merge that keeps GitHub's message.
@@ -1383,7 +1388,7 @@ A failed required check, an unexpected commit on the PR, or a refused merge stop
 
 **With a required merge queue:** add the PR only after all questions are answered and all required checks have passed. Use the explicit GraphQL call `enqueuePullRequest` with `expectedHeadOid`, so that a changed PR is refused. In T3 Code, ask before using it, because there is no tool for it. **Never use `gh pr merge` here:** if required checks are not finished, it turns on auto-merge. If the explicit call is not available, stop and let you add the PR on GitHub.
 
-The queue decides the method and ignores a given commit message, so title and description must be final before. Read back that the PR is in the queue and that auto-merge is off. Do not push while it is queued. If the queue removes the PR, find out why and return to step 3.
+The queue decides the method and ignores a given commit message and `mergePr.message`, so title and description must be final before. Read back that the PR is in the queue and that auto-merge is off. Do not push while it is queued. If the queue removes the PR, find out why and return to step 3.
 
 ### 8. Check the result
 

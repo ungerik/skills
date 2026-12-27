@@ -43,7 +43,9 @@ Flags of all four skills:
   --set <setting>=<value>        Set any setting for this run. Can be repeated.
 
 Defaults are the built-in ones. Your settings can change them: see --config.
-It asks about the version, tag and release until your settings decide them.
+It confirms the version. It asks about tag and release until the repository's
+.ship-request.json decides them, and about a merge of another PR in the last
+seconds until that file or the one in your home folder does.
 Tagging before merge needs explicit approval and a merge commit.
 
 Examples:

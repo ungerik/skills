@@ -274,12 +274,12 @@ you save an answer, and uses the others without asking, also from your home file
 - **`targetRace`** can be answered once for all repositories in your home file.
   It is asked only where GitHub does not protect the target branch.
 
-A saved `ask` prompts each time unless you give a concrete override. The
-version number itself is always confirmed, unless you turn off `confirmVersion`.
+A saved `ask` prompts each time unless you give a concrete override. By default
+the version number is confirmed too, see `confirmVersion` below.
 
 | Key | Default | Accepted values and effect |
 | --- | --- | --- |
-| `method` | `"squash"` | `squash`, `merge`, `rebase`, subject to repository rules. |
+| `method` | `"squash"` | `squash`, `merge`, `rebase`. If GitHub's rules forbid it, the only allowed method is used, or the skill asks. |
 | `message` | `"notes"` | Who writes the message of a squash commit. See below. |
 | `versionPerPr` | `true` | Boolean. With `false`, collect notes under Unreleased if a changelog exists and skip the version, tag and release. |
 | `confirmVersion` | `true` | Boolean. Ask before assigning a number. Even when off, first versions, automatic major increases, exact numbers from notes and conflicting sources can require confirmation. |

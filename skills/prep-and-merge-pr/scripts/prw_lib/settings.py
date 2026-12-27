@@ -336,7 +336,7 @@ def config_text(loaded, extra=(), merge_name="merge-pr"):
 
 
 def _merge_question_open(loaded, path):
-    """Whether merge-pr asks about this setting because nobody has decided it yet."""
+    """Whether merge-pr asks about this setting because the repository file does not have it, and nothing else that counts decides it."""
     if path not in [f"mergePr.{key}" for key in MERGE_QUESTIONS] or get(loaded["repository"], path, _NOTHING) is not _NOTHING:
         return False
     # The home file or a flag can also decide what to do about another merge in the last seconds.

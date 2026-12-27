@@ -9,6 +9,7 @@ from .util import DATA, Problem, git_out, run
 COPILOT = re.compile(r"(?i)copilot")
 # Bots and the addresses that coding agents put into their commits. They are never named as co-authors.
 TOOL_AUTHOR = re.compile(r"(?i)\[bot\]|<(noreply@anthropic\.com|cursoragent@cursor\.com|(noreply|codex)@openai\.com|(\d+\+)?copilot@users\.noreply\.github\.com)>")
+NO_REPLY = "@users.noreply.github.com>"
 
 
 def gh(*args, cwd=None, timeout=60):
@@ -140,24 +141,28 @@ def default_message(repo, method):
 
 def _co_authors(pr):
     """Trailers for the other people who wrote commits. GitHub adds them only to its own message, so ours has to name them."""
-    people = [person for node in pr["authorCommits"]["nodes"] for person in node["commit"]["authors"]["nodes"]]
-    author = _login(pr["author"]) if pr["author"] else None
+    people = [person for node in pr["authorCommits"]["nodes"] for person in node["commit"]["authors"]["nodes"] if person["name"] and person["email"]]
+    author = pr["author"] or {}
 
     def login(person):
         return (person.get("user") or {}).get("login")
 
-    # Somebody can also commit with an address that GitHub does not know.
-    own_names = {person["name"] for person in people if author and login(person) == author}
-    seen, trailers = set(), []
+    # Somebody can also commit with an address that GitHub does not know. Then only the name says who it is.
+    accounts = {person["name"]: login(person) for person in people if login(person)}
+    accounts.update({person["name"]: author["login"] for person in people if author and login(person) == author["login"]})
+    if author.get("name"):
+        accounts[author["name"]] = author["login"]
+    found = {}
     for person in people:
-        name, email = person["name"], person["email"]
-        if not name or not email or name in own_names or (author and login(person) == author) or TOOL_AUTHOR.search(f"{name} <{email}>"):
+        line = f"{person['name']} <{person['email']}>"
+        key = login(person) or accounts.get(person["name"]) or person["email"].lower()
+        if TOOL_AUTHOR.search(line) or (author and key == author["login"]):
             continue
-        key = login(person) or email.lower()
-        if key not in seen:
-            seen.add(key)
-            trailers.append(f"Co-authored-by: {name} <{email}>")
-    return trailers
+        # The address that GitHub made for this person keeps their own one out of the target branch. An unknown one gives no credit.
+        rank = 2 if line.endswith(NO_REPLY) else 1 if login(person) else 0
+        if key not in found or rank > found[key][0]:
+            found[key] = (rank, line)
+    return [f"Co-authored-by: {line}" for _, line in found.values()]
 
 
 def _squash_message(pr):
@@ -185,8 +190,9 @@ def read_pr(root, number, repo=None):
     commit = pr["commits"]["nodes"][0]["commit"] if pr["commits"]["nodes"] else {}
     contexts = (commit.get("statusCheckRollup") or {}).get("contexts") or {"totalCount": 0, "nodes": []}
     incomplete = [title for title, part in (("reviews", pr["reviews"]), ("review threads", pr["reviewThreads"]),
-                                            ("checks", contexts), ("files", pr["files"]),
-                                            ("co-authors", pr["authorCommits"])) if part["totalCount"] > len(part["nodes"])]
+                                            ("checks", contexts), ("files", pr["files"])) if part["totalCount"] > len(part["nodes"])]
+    if any(part["totalCount"] > len(part["nodes"]) for part in [pr["authorCommits"], *(node["commit"]["authors"] for node in pr["authorCommits"]["nodes"])]):
+        incomplete.append("co-authors")
     if answer.get("errors"):
         incomplete.append("GitHub errors: " + "; ".join(item.get("message", "") for item in answer["errors"]))
     auto = pr["autoMergeRequest"]
@@ -232,6 +238,7 @@ def protection(root, branch, repo=None):
     classic, classic_error = _api(root, f"repos/{repo}/branches/{name}/protection")
     unreadable = [text for text in (rules_error, None if classic_error == "Branch not protected" else classic_error) if text]
     queue, current, required, approvals, dismiss = False, False, set(), 0, False
+    methods = ["squash", "merge", "rebase"]
     for rule in rules or []:
         parameters = rule.get("parameters") or {}
         if rule["type"] == "merge_queue":
@@ -242,6 +249,9 @@ def protection(root, branch, repo=None):
         elif rule["type"] == "pull_request":
             approvals = max(approvals, parameters.get("required_approving_review_count") or 0)
             dismiss = dismiss or bool(parameters.get("dismiss_stale_reviews_on_push"))
+            methods = [method for method in methods if method in (parameters.get("allowed_merge_methods") or methods)]
+        elif rule["type"] == "required_linear_history":
+            methods = [method for method in methods if method != "merge"]
     by_rules = current
     if classic:
         checks = classic.get("required_status_checks") or {}
@@ -255,7 +265,7 @@ def protection(root, branch, repo=None):
     # "Up to date" protects only if at least one check is required: GitHub ignores it otherwise.
     kind = "queue" if queue else "protected" if current and required else "gap"
     return {"branch": branch, "race": kind, "mergeQueue": queue, "mustBeUpToDate": current, "requiredChecks": sorted(required),
-            "requiredApprovals": approvals, "pushDismissesApprovals": dismiss, "unreadable": unreadable}
+            "requiredApprovals": approvals, "pushDismissesApprovals": dismiss, "methods": methods, "unreadable": unreadable}
 
 
 def merged_titles(root, repo=None, limit=100, without=None):
