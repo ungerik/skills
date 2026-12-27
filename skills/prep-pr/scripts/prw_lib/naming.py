@@ -54,11 +54,11 @@ def identify(folder):
 
 
 def inside(folder):
-    """The copies of each of the three skills in a folder of skills."""
+    """The copies of each of the three skills in a folder of skills. A folder with another name than its skill, such as a backup, is none."""
     found = {name: [] for name in NAMES}
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
         copy = identify(os.path.join(folder, name))
-        if copy:
+        if copy and copy["name"] == name:
             found[copy["skill"]].append(copy)
     return found
 
@@ -67,21 +67,37 @@ def own_prefix():
     return (identify(own_folder()) or {"prefix": ""})["prefix"]
 
 
+def own_name(skill):
+    """The name of the running skill, for messages to the user."""
+    return with_prefix(skill, own_prefix())
+
+
+def suggested_prefix():
+    """For a user who wants a prefix but names none: the one this skill already has, else the default."""
+    return own_prefix() or PROPOSED_PREFIX
+
+
 def beside():
-    """The copies next to this one, for each skill the one with the same prefix first."""
-    prefix = own_prefix()
-    return {name: sorted(copies, key=lambda copy: copy["prefix"] != prefix) for name, copies in inside(os.path.dirname(own_folder())).items()}
+    """This copy and those next to it, for each skill the one with the same prefix first."""
+    own, copies = identify(own_folder()), inside(os.path.dirname(own_folder()))
+    if own and own["path"] not in [copy["path"] for copy in copies[own["skill"]]]:
+        copies[own["skill"]].append(own)
+    return {name: sorted(found, key=lambda copy: (copy["path"] != own_folder(), copy["prefix"] != own_prefix())) for name, found in copies.items()}
 
 
-def called(name):
-    """The name for messages to the user."""
-    copies = beside()[name]
-    return copies[0]["name"] if copies else name
+def _plugin(folder):
+    """The name of the plugin that contains a folder, which is part of the names of its skills, or None."""
+    for harness in ("claude", "codex"):
+        parts = os.path.relpath(folder, os.path.expanduser(skills.PLUGINS[harness])).split(os.sep)
+        if parts[0] != os.pardir and len(parts) > 2:
+            return parts[1]
+    return None
 
 
 def names(harness=None, root=None):
     """The name of each skill here, or None. Looks next to this skill, then where the harness finds its skills."""
-    result = {name: copies[0]["name"] if copies else None for name, copies in beside().items()}
+    own = _plugin(own_folder())
+    result = {name: (f"{own}:" if own else "") + copies[0]["name"] if copies else None for name, copies in beside().items()}
     if harness and None in result.values():
         found = {name: [] for name in NAMES}
         for path, place, plugin in skills._candidates(harness, root):

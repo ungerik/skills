@@ -9,6 +9,7 @@ GSTACK = "https://github.com/garrytan/gstack"
 MATT = "https://github.com/mattpocock/skills"
 GUIDE = "https://github.com/ungerik/skills/blob/main/docs/review-skills.md"
 RENAMED = {"SKILL.md": naming.rename_head, "usage.txt": naming.rename}  # files of a skill that say its name to the user
+IGNORED = ("__pycache__", ".DS_Store")
 
 
 def _gstack_checkout():
@@ -37,25 +38,25 @@ def missing(harness, values, root=None, loaded=None):
         for name, item in found.items() if need[name] and item["state"] == "missing"]
 
 
-def _content(folder, prefix):
-    """All files of a skill as they are in a copy with this prefix."""
+def _content(folder, prefix=None):
+    """All files of a skill, as they are, or as they would be in a copy with this prefix."""
     files = {}
     for path, folders, names in os.walk(folder):
-        folders[:] = [name for name in folders if name != "__pycache__"]
+        folders[:] = [name for name in folders if name not in IGNORED]
         for name in names:
-            if name != ".DS_Store":
+            if name not in IGNORED:
                 full = os.path.join(path, name)
                 with open(full, "rb") as file:
                     files[os.path.relpath(full, folder)] = file.read()
     for name, rename in RENAMED.items():
-        if name in files:
+        if name in files and prefix is not None:
             files[name] = rename(files[name].decode("utf-8", "surrogateescape"), prefix).encode("utf-8", "surrogateescape")
     return files
 
 
 def _same(source, target, prefix):
     try:
-        return _content(source, prefix) == _content(target, prefix)
+        return _content(source, prefix) == _content(target)
     except OSError:
         return False
 
@@ -109,25 +110,47 @@ def _kept_prefix(name, installed):
     return naming.own_prefix()
 
 
-def _plan(name, folder, replace, prefix):
-    """What copying one skill means. Raises a problem if something is in the way."""
+def _version(folder):
+    try:
+        with open(os.path.join(folder, "scripts/prw_lib/data/VERSION"), encoding="utf-8") as file:
+            return file.read().strip()
+    except (OSError, UnicodeError):
+        return "of unknown version"
+
+
+def _links_to(path, root):
+    """Links in the folders of the harnesses that would lead nowhere without this folder."""
+    folders = {folder for place in targets(root).values() for folder in place.values()}
+    folders.update(os.path.expanduser(folder) for places in skills.FOLDERS.values() for folder in places)
+    found = []
+    for folder in sorted(folders):
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
+            link = os.path.join(folder, name)
+            if os.path.islink(link) and os.path.realpath(link) == os.path.realpath(path):
+                found.append(link)
+    return found
+
+
+def _plan(name, folder, prefix, root):
+    """What copying one skill means. Raises a problem if something is in the way that `replace` does not cover."""
     sources, installed = naming.beside()[name], naming.inside(folder)
     if not sources:
         raise Problem(f"{name} is not next to this skill, so it cannot be copied from here.")
-    if prefix is None:
-        prefix = _kept_prefix(name, installed)
+    if prefix is None or prefix is True:
+        prefix = _kept_prefix(name, installed) or (naming.PROPOSED_PREFIX if prefix else "")
     called = naming.with_prefix(name, prefix)
     source, target = sources[0]["path"], os.path.join(folder, called)
     state = _state(source, target, prefix)
-    others = [copy["path"] for copy in installed[name] if copy["path"] != target]
     if state == "taken by something else":
         raise Problem(f"{target} contains something else. Nothing was changed.", target=target)
-    if not replace and state == "another version":
-        raise Problem(f"{target} contains another version of {name}. Ask, then use --replace.", target=target)
-    if not replace and others:
-        raise Problem(f"{name} is already there under another name: {', '.join(others)}. Ask, then use --replace to have only {called}.",
-                      target=target, others=others)
-    return {"skill": name, "name": called, "prefix": prefix, "source": source, "target": target, "state": state, "others": others}
+    others = [copy["path"] for copy in installed[name] if copy["path"] != target]
+    for path in others:
+        links = [] if os.path.islink(path) else [link for link in _links_to(path, root) if link not in others]
+        if links or os.path.realpath(path) == os.path.realpath(target):
+            raise Problem(f"{path} cannot be removed, because a link leads to it: {', '.join(links or [target])}. Nothing was changed. "
+                          "Install into the folder of the link first.", links=links or [target])
+    return {"skill": name, "name": called, "prefix": prefix, "source": source, "target": target, "others": others,
+            "write": state in ("not installed", "another version"), "replaces": state == "another version", "linked": state == "linked to this one"}
 
 
 def _write(plan):
@@ -136,13 +159,13 @@ def _write(plan):
     os.makedirs(os.path.dirname(target), exist_ok=True)
     temporary, old = f"{target}.new-{os.getpid()}", f"{target}.old-{os.getpid()}"
     try:
-        shutil.copytree(source, temporary, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
+        shutil.copytree(source, temporary, ignore=shutil.ignore_patterns(*IGNORED))
         content = _content(source, plan["prefix"])
         for name in RENAMED:
             if name in content:
                 with open(os.path.join(temporary, name), "wb") as file:
                     file.write(content[name])
-        if plan["state"] == "another version":
+        if plan["replaces"]:
             os.rename(target, old)
         os.rename(temporary, target)
     except BaseException:
@@ -154,25 +177,38 @@ def _write(plan):
     shutil.rmtree(old, ignore_errors=True)
 
 
-def copy(folder, name=None, replace=False, prefix=None):
-    """Copy one skill or all three, with the names they have in the folder, or with another prefix ("" for none).
-
-    Anything else with this name stays. Another version, or a copy under another name, only goes after `replace`.
-    """
-    if name and name not in naming.NAMES:
-        raise Problem(f"Unknown skill {name}.")
-    folder = os.path.abspath(os.path.expanduser(folder))
-    prefix = naming.check_prefix(prefix) if prefix else prefix
-    plans = [_plan(each, folder, replace, prefix) for each in ([name] if name else naming.NAMES)]
-    for plan in plans:
-        if plan["state"] in ("not installed", "another version"):
-            _write(plan)
-    # Only now, because the old copies can be the sources, and contain this program.
-    for path in (path for plan in plans for path in plan["others"]):
+def _remove(plan):
+    """Remove the copies under other names, but only while the new one is really there."""
+    for path in plan["others"]:
+        if not naming.identify(plan["target"]):
+            raise Problem(f"{plan['target']} has disappeared. {path} was kept. Is another installation running?", target=plan["target"])
         if os.path.islink(path):
             os.unlink(path)
         else:
             shutil.rmtree(path)
+
+
+def copy(folder, name=None, replace=False, prefix=None, root=None):
+    """Copy one skill or all three, with the names they have in the folder, or with another prefix: "" for none, True for the
+    one already used or, if there is none, the suggested one.
+
+    Anything else with this name stays. Another version, or a copy under another name, only goes after `replace`.
+    """
+    if name is not None and name not in naming.NAMES:
+        raise Problem(f"Unknown skill {name!r}. Use {', '.join(naming.NAMES)}.")
+    folder = os.path.abspath(os.path.expanduser(folder))
+    prefix = naming.check_prefix(prefix) if isinstance(prefix, str) and prefix else prefix
+    plans = [_plan(each, folder, prefix, root) for each in ([name] if name else naming.NAMES)]
+    # Name everything that would go in one message, because the user agrees to all of it.
+    gone = [f"{plan['target']} contains another version of {plan['skill']} ({_version(plan['target'])}) and would be overwritten" for plan in plans if plan["replaces"]]
+    gone += [f"{path} ({_version(path)}) would be removed, because {plan['name']} replaces it" for plan in plans for path in plan["others"]]
+    if gone and not replace:
+        raise Problem(f"The version to install is {_version(plans[0]['source'])}. {'; '.join(gone)}. Nothing was changed. Ask, then use --replace.",
+                      overwritten=[plan["target"] for plan in plans if plan["replaces"]], removed=[path for plan in plans for path in plan["others"]])
+    for plan in plans:
+        if plan["write"]:
+            _write(plan)
+    for plan in plans:  # only now, because the old copies can be the sources, and contain this program
+        _remove(plan)
     return {"skills": [{"skill": plan["skill"], "name": plan["name"], "target": plan["target"], "removed": plan["others"],
-                        "changed": bool(plan["others"]) or plan["state"] in ("not installed", "another version"),
-                        "state": "linked to this one" if plan["state"] == "linked to this one" else "installed"} for plan in plans]}
+                        "changed": plan["write"] or bool(plan["others"]), "state": "linked to this one" if plan["linked"] else "installed"} for plan in plans]}

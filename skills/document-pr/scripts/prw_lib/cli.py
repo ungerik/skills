@@ -96,7 +96,7 @@ def cmd_config(options):
         extra += ["", f"Reviewer skills in {harness}"]
         for item in skills.find(harness, root, doctor.chosen_skills(loaded["values"])).values():
             extra.append(f"  {item['title'].ljust(35)}{item['skill']['name'] if item['skill'] else item['state']}")
-    return settings.config_text(loaded, extra)
+    return settings.config_text(loaded, extra, naming.names(harness, root)["merge-pr"] or "merge-pr")
 
 
 def cmd_save(options):
@@ -437,12 +437,15 @@ def cmd_document(options):
 
 def cmd_install(options):
     if options.action == "copy":
-        return install.copy(options.folder, options.name, options.replace, options.prefix)
+        if options.prefix == "":
+            raise Problem("--prefix is empty. Use --no-prefix for the names without a prefix.")
+        prefix = "" if options.no_prefix else options.prefix
+        return install.copy(options.folder, options.name, options.replace, prefix, skills.current_root())
     _, loaded = _context(options)
     found = doctor.harnesses()
     present = [name for name, item in found.items() if item["state"] != "not installed"]
     return {"harnesses": found, "missingSkills": {name: install.missing(name, loaded["values"], loaded["root"]) for name in present},
-            "ownSkills": install.status(loaded["root"]), "ownPrefix": naming.own_prefix() or None, "proposedPrefix": naming.PROPOSED_PREFIX}
+            "ownSkills": install.status(loaded["root"]), "proposedPrefix": naming.suggested_prefix()}
 
 
 def cmd_target(options):
@@ -572,8 +575,9 @@ def _parser():
     command.add_argument("--name", help="copy only this skill, named without a prefix")
     command.add_argument("--folder")
     command.add_argument("--replace", action="store_true", help="the user agreed to replace another version, or a copy under another name")
-    command.add_argument("--prefix", nargs="?", const=naming.PROPOSED_PREFIX, help=f"put this in front of the names, {naming.PROPOSED_PREFIX} if no prefix is given")
-    command.add_argument("--no-prefix", dest="prefix", action="store_const", const="", help="use the names without a prefix")
+    choice = command.add_mutually_exclusive_group()
+    choice.add_argument("--prefix", nargs="?", const=True, help=f"put this in front of the names. Without a value, the one already used, else {naming.PROPOSED_PREFIX}")
+    choice.add_argument("--no-prefix", action="store_true", help="use the names without a prefix")
     add("record", cmd_record, "show the stored check results")
     return parser
 
