@@ -212,6 +212,26 @@ class Writers(RepositoryTest):
         self.write(".agents/skills/x/SKILL.md", "")  # skills run nothing by themselves
         self.assertEqual(self.document()["writer"]["harness"], "antigravity")
 
+    def test_a_list_of_plugins_for_codex_does_not_stop_antigravity(self):
+        listing = ".agents/plugins/marketplace.json"
+        self.write(listing, "{}")
+        self.assertEqual(self.document()["writer"]["harness"], "antigravity")
+        for name, found in ((".agents/plugins/x/plugin.json", ".agents/plugins"), (".agents/plugins/x/marketplace.json", ".agents/plugins"),
+                            (".agents/plugins.json", ".agents/plugins.json"), (".agents/hooks.json", ".agents/hooks.json")):
+            with self.subTest(name):  # the list does not hide what is beside it
+                self.write(name, "{}")
+                answer = self.document()
+                self.assertEqual(answer["writer"]["harness"], "codex")
+                self.assertIn(found, answer["skipped"][0]["reason"])
+                os.unlink(os.path.join(self.root, name))
+        os.unlink(os.path.join(self.root, listing))
+        self.write("tools/x/plugin.json", "{}")
+        os.symlink("../../tools/x", os.path.join(self.root, listing))  # a plugin with the name of the list
+        self.assertEqual(self.document()["writer"]["harness"], "codex")
+        os.unlink(os.path.join(self.root, listing))
+        self.write(listing + "/plugin.json", "{}")
+        self.assertEqual(self.document()["writer"]["harness"], "codex")
+
     def test_a_writer_that_commits_stops_everything(self):
         commit = EDIT + '; import subprocess; subprocess.run(["git", "commit", "-qam", "x"])'
         self.agy(action=commit, result={"status": "ERROR"}, code=1)

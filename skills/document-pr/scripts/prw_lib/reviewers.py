@@ -33,6 +33,8 @@ CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.
 # A `.agents` or `.gemini` that is a link can lead to them, too.
 ANTIGRAVITY_CONFIGURATION = re.compile(
     r"(.*?/)?([._]agents?($|/(hooks|mcp|mcp_config|plugins|agents)\.json$|/(plugins|agents)(?=/|$))|\.gemini($|/config\.json$))", re.I | re.S)
+# Codex reads this list of plugins. Antigravity loads plugins only from the folders beside it and from `plugins.json`.
+CODEX_MARKETPLACE = re.compile(r"(.*/)?\.agents/plugins/marketplace\.json", re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -57,6 +59,8 @@ def repository_configuration(root, pattern=CONFIGURATION):
         folders[:] = [name for name in folders if name != ".git"]
         links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
         names += [os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/") for name in files + links]
+    # Only a real file: a link with this name can lead to the folder of a plugin.
+    names = [name for name in names if not CODEX_MARKETPLACE.fullmatch(name) or os.path.islink(os.path.join(root, name))]
     # Some file systems ignore case, and `.claude` can also be a link.
     return sorted({match.group() for name in names for match in [pattern.match(name)] if match})
 
