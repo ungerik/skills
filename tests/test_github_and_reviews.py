@@ -165,11 +165,14 @@ class PullRequest(RepositoryTest):
         self.assertEqual(co_authors(person("Sam", "sam@a.example", "me"), person("Sam", "sam@b.example", "sam2")), ["Sam <sam@b.example>"])
         # GitHub knows none of the author's addresses, but the name in the profile.
         self.assertEqual(co_authors(person("My Name", "me@laptop.local"), author={"login": "me", "name": "My Name"}), [])
+        # A login as the name in Git.
+        self.assertEqual(co_authors(person("me", "me@laptop.local"), author={"login": "me", "name": "My Name"}), [])
         # One person with a known and an unknown address, in any order.
         self.assertEqual(co_authors(person("Ann", "ann@laptop.local"), person("Ann", "ann@example.com", "ann")), ["Ann <ann@example.com>"])
         # The address made by GitHub keeps the private one out of the target branch.
         self.assertEqual(co_authors(person("Ann", "ann@example.com", "ann"), person("Ann", "1+ann@users.noreply.github.com", "ann")),
                          ["Ann <1+ann@users.noreply.github.com>"])
+        self.assertEqual(co_authors(person("Ann", "ann@example.com", "ann"), person("Ann", "ann-old@users.noreply.github.com")), ["Ann <ann@example.com>"])
 
     def test_missing_co_authors_are_reported(self):
         for path in ([], ["nodes", 0, "commit", "authors"]):

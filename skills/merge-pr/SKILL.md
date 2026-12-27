@@ -81,7 +81,7 @@ Clear up contradictions here. A release without a tag needs an existing matching
 
 **Say in one line what happens without a question:** the merge method, who writes the message, and what happens to the branch. Do not ask about these: `mergePr.method`, `message`, `deleteBranch`, `versionPerPr` and `confirmVersion` always have a value. With a required merge queue, say instead that the queue decides the method and the message.
 
-**If the method is not allowed** (without a required merge queue): a method must be in `repositorySettings.methods` and in `methods` of `prw github protection`. If the configured one is not, use the only allowed one and say so in this line. Ask if several are allowed, or if the method came from a flag or the repository file (`sources`). If none is allowed, name the rules that contradict each other and stop.
+**If the method is not allowed** (without a required merge queue): a method must be in `repositorySettings.methods` and in `methods` of `prw github protection`. If the configured one is not, use the only allowed one and say so in this line. Ask if several are allowed, or if the method came from a flag or the repository file (`sources`). If none is allowed, name the rules that contradict each other and stop. If `unreadable` is not empty, say that a rule of the branch could still forbid the method.
 
 ## 3. Bring the PR up to date
 

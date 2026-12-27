@@ -149,10 +149,9 @@ def _co_authors(pr):
         return (person.get("user") or {}).get("login")
 
     # Somebody can also commit with an address that GitHub does not know. Then only the name says who it is.
-    accounts = {person["name"]: login(person) for person in people if login(person)}
+    accounts = {name: login(person) for person in people if login(person) for name in (person["name"], login(person))}
     accounts.update({person["name"]: author["login"] for person in people if author and login(person) == author["login"]})
-    if author.get("name"):
-        accounts[author["name"]] = author["login"]
+    accounts.update({name: author["login"] for name in (author.get("name"), author.get("login")) if name})
     found = {}
     for person in people:
         line = f"{person['name']} <{person['email']}>"
@@ -160,7 +159,7 @@ def _co_authors(pr):
         if TOOL_AUTHOR.search(line) or (author and key == author["login"]):
             continue
         # The address that GitHub made for this person keeps their own one out of the target branch. An unknown one gives no credit.
-        rank = 2 if line.endswith(NO_REPLY) else 1 if login(person) else 0
+        rank = (1 + line.endswith(NO_REPLY)) if login(person) else 0
         if key not in found or rank > found[key][0]:
             found[key] = (rank, line)
     return [f"Co-authored-by: {line}" for _, line in found.values()]
