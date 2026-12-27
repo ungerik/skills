@@ -118,7 +118,7 @@ def writer(item, row=None, root=None):
     row = row or tool(program)
     if row["state"] != "ready":
         return f"{program} {row['state']}. {row.get('fix', '')}".strip()
-    found = reviewer_tools.repository_configuration(root, reviewer_tools.ANTIGRAVITY_CONFIGURATION) if root and program == "agy" else []
+    found = reviewer_tools.repository_configuration(root, reviewer_tools.ANTIGRAVITY_CONFIGURATION, reviewer_tools.PLUGIN_LIST) if root and program == "agy" else []
     if found:
         return f"Antigravity would run configuration of this repository without asking: {', '.join(found)}."
     family = "gemini-" if item["model"].lower().startswith("gemini") else "3p-"

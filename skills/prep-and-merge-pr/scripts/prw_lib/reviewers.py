@@ -33,6 +33,9 @@ CONFIGURATION = re.compile(r"(.*?/)?(\.(claude|codex)(?=/|$)|\.mcp\.json$)", re.
 # A `.agents` or `.gemini` that is a link can lead to them, too.
 ANTIGRAVITY_CONFIGURATION = re.compile(
     r"(.*?/)?([._]agents?($|/(hooks|mcp|mcp_config|plugins|agents)\.json$|/(plugins|agents)(?=/|$))|\.gemini($|/config\.json$))", re.I | re.S)
+# A list of plugins to install, such as for Codex. In a repository that it opens, Antigravity loads plugins only from the
+# folders beside this file and from `plugins.json`. In any other spelling, the file still counts as configuration.
+PLUGIN_LIST = re.compile(r"(.*/)?\.agents/plugins/marketplace\.json", re.S)
 PROXIES = re.compile(r"^(https?|all)_proxy$", re.I)
 LOCAL = re.compile(r"^\w+://([^@/]*@)?(localhost|127\.|\[::1\])")
 
@@ -46,10 +49,11 @@ def clean_environment():
     return {name: value for name, value in os.environ.items() if name not in removed}, removed
 
 
-def repository_configuration(root, pattern=CONFIGURATION):
+def repository_configuration(root, pattern=CONFIGURATION, harmless=None):
     """Files and folders of the repository that could make a started program run commands: hooks, plugins, MCP servers and the like.
 
     It does not matter whether the PR changes them or git ignores them, because an unchanged hook can run a changed script.
+    Real files that match `harmless` do not count.
     """
     names = []
     # Not with git, which does not look into other repositories inside this one.
@@ -57,6 +61,8 @@ def repository_configuration(root, pattern=CONFIGURATION):
         folders[:] = [name for name in folders if name != ".git"]
         links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
         names += [os.path.relpath(os.path.join(folder, name), root).replace(os.sep, "/") for name in files + links]
+    if harmless:  # but a link with such a name can lead to the folder of a plugin
+        names = [name for name in names if not harmless.fullmatch(name) or os.path.islink(os.path.join(root, name))]
     # Some file systems ignore case, and `.claude` can also be a link.
     return sorted({match.group() for name in names for match in [pattern.match(name)] if match})
 

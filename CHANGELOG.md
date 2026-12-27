@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.15.1] - 2026-12-27
+
+### Fixed
+
+- **Allow Antigravity to write documentation in repositories with `.agents/plugins/marketplace.json`.** A regular `.agents/plugins/marketplace.json` plugin listing (such as for Codex) no longer counts as runnable repository configuration, while links, folders with that name, real plugin folders beside it and other configuration files still skip Antigravity.
+
 ## [0.15.0] - 2026-12-27
 
 ### Added
