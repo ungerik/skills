@@ -546,6 +546,19 @@ class Prefixes(RepositoryTest):
         self.assertIn("  /erik-prep-and-merge-pr --dry-run\n", self.text("erik-prep-and-merge-pr", "usage.txt"))
         for prefix in ("prep-and", "erik-prep-and"):
             self.assertIn("name of another", self.prw_error("install", "copy", "--folder", self.folder, "--prefix", prefix))
+        self.assertIn("erik-prep-and-merge-pr will ask", self.installed("erik-prep-and-merge-pr", "config", "--skill", "prep-and-merge-pr").stdout)
+
+    def test_a_prefix_of_an_older_version_can_be_too_long_for_a_new_skill(self):
+        prefix = "x" * 50  # allowed when merge-pr and document-pr were the longest names
+        self.copy("--name", "prep-pr")
+        path = os.path.join(self.folder, prefix + "-prep-pr")
+        os.rename(os.path.join(self.folder, "prep-pr"), path)
+        text = self.text(prefix + "-prep-pr", "SKILL.md")
+        with open(os.path.join(path, "SKILL.md"), "w", encoding="utf-8") as file:
+            file.write(text.replace("name: prep-pr", f"name: {prefix}-prep-pr", 1))
+        self.assertIn("more than 64 characters", self.prw_error("install", "copy", "--folder", self.folder, "--replace"))
+        self.assertEqual(os.listdir(self.folder), [prefix + "-prep-pr"])
+        self.copy("--name", "prep-pr", "--replace")  # its own name still fits
 
     def test_skills_with_different_prefixes_find_each_other(self):
         self.copy("--name", "prep-pr", "--prefix", "erik")

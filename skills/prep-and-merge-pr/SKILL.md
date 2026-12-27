@@ -13,7 +13,7 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 
 1. Check the arguments: `prw args --skill prep-and-merge-pr --harness claude|codex|antigravity|grok -- <arguments>`. Show an `error` as it is, and stop.
    `names` in the answer says what `prep-pr`, `document-pr`, `merge-pr` and `prep-and-merge-pr` are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
-2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). A dry run covers both parts and the condition between them. Then end.
+2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). A dry run covers both parts, each with its own name and flags, and the condition between them. Then end.
 
 ## How the two parts fit together
 
@@ -30,22 +30,35 @@ This skill runs all of `prep-pr` and then all of `merge-pr`. Their instructions 
 
 ## Before part 1
 
-**Continue an earlier run where it stopped.** Find the PR of this branch and check it before any edit, with [references/recovery.md](references/recovery.md) and "Before the first push" in [references/ci.md](references/ci.md):
+**Continue an earlier run where it stopped.** Find the PR of this branch and check it before any edit, with [references/recovery.md](references/recovery.md) and "Before the first push" in [references/ci.md](references/ci.md). If `--base` names another branch than the PR's target, first ask as step 1 of part 1 says, whatever the table says. The first row that fits counts:
 
 | Situation | Action |
 | --- | --- |
 | The PR is merged | Uncommitted changes, or commits that are not in the PR: say so and stop, because new work needs a new branch. Otherwise go to part 2, which completes what is missing. |
 | It is in a merge queue because of an earlier run, or a tag or publication for it has started | Go to part 2. Never rebase or edit here. |
-| Its latest commit is the release commit (`prw release find --pr <number> --base <target>`), and nothing here is uncommitted or unpushed | Go to part 2, but only if a review covers this change (`reviews` in `prw github pr`). Otherwise ask whether to merge without one. |
+| It has a release commit (`prw release find --pr <number> --base <target>`), even if newer commits or local changes follow it | [Complete the preparation](#after-a-release-commit) instead of running part 1. |
 | Anything else | Start with part 1. |
 
-**Ask at the start,** together with the questions of step 1 of part 1, so that the rest can run through:
+### After a release commit
 
-- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Calculate it with `prw version --github --change <kind>` from the change as it is now.
+The release commit has moved the notes into the changelog and set the version. Part 1 would miss the notes and must not touch the version, so do only this:
+
+1. Look at the situation as in step 1 of part 1. Commit local changes that belong to the PR, and ask about others.
+2. Run the checks, and review and fix as in step 4 of part 1, points 1 and 2. The commit in the invisible line `<!-- ship-request:reviewed <commit> -->` of the PR's description says what was reviewed. Without this line, review the whole change. Otherwise review only what changed after that commit, with `--recheck`. If the branch was rebased since, find that out with `git range-diff`. If only the release commit follows it, no review is needed.
+3. If the new changes make this version's changelog entry, the documentation or the description wrong, correct them.
+4. Push, update the invisible line after a new review, and continue with [the condition between the parts](#between-the-parts). It also counts for failures and open findings that the PR's description names from the earlier run.
+
+In part 2, use the prepared release as [references/recovery.md](references/recovery.md) says. Take its version from `prw release find`, and calculate a new one only if it no longer fits.
+
+### Questions at the start
+
+**Ask now,** together with the questions of step 1 of part 1, so that the rest can run through:
+
+- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Calculate it with `prw version --github --change <kind>` from the change as it is now, unless a release is already prepared.
 - If the PR is a draft: whether to mark it ready before merging.
 - If the target is the branch of another open PR, that one has to be merged first. Ask whether to do only part 1, or to stop.
 
-Save chosen answers only in part 2, as its step 5 says.
+Save answers about `mergePr` settings only in part 2, as its step 5 says. Save those about a missing version source or changelog in part 1, because it needs them.
 
 ## Part 1: prepare
 
@@ -57,10 +70,12 @@ Follow [references/prep-pr.md](references/prep-pr.md) from its step 1 to its ste
 
 ## Between the parts
 
+If the user agreed to mark an existing draft as ready, do it now and read it back.
+
 Go on to part 2 only if **all** of this is true. Check it, and do not go by memory:
 
 - The PR is open, not a draft, and GitHub shows the expected commit.
-- Every check that part 1 required has passed on the final state. None failed, timed out or could not run, not even if the user agreed to publish anyway. That was permission to publish, not to merge.
+- Every check that part 1 required has passed on the final state. None failed, timed out or could not run, not even if it fails on the target branch too, or if the user agreed to publish anyway. That was permission to publish, not to merge.
 - At least one review that counts as a code review succeeded ([references/reviews.md](references/reviews.md)), no code changed after the last review of it, and no finding that must be fixed is open. A single reviewer that was missing or failed does not prevent the merge, but the report names it.
 - No Copilot comment is unanswered, and nobody requested changes or waits for an answer.
 - `prw writers compare` shows nothing unexpected, and no question is open.
@@ -72,9 +87,9 @@ Go on to part 2 only if **all** of this is true. Check it, and do not go by memo
 Follow [references/merge-pr.md](references/merge-pr.md) from its step 1 to its step 10, with these differences:
 
 - In step 1, read the PR, the protection and the settings anew, because this part has other flags and the PR now exists. Do not repeat the check whether the work is still needed, unless the target moved. Take a new `prw writers snapshot`.
-- In step 2, ask only what is still open or has changed. Calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask.
+- In step 2, ask only what is still open or has changed. Unless a release is already prepared, calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask.
 - In step 4, continue the count of review rounds from part 1.
-- In step 10, `headCommit` for the list of changed files is the commit that part 1 published.
+- In step 5, `headCommit` for the list of changed files is the commit that was published before part 2.
 
 Failures here are handled as described there: it fixes what this PR caused, reviews the fix, and tests again. Anything it cannot solve stops the run before the merge, with the PR left open. After the merge, a problem stops only tags, releases and what follows them.
 

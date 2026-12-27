@@ -13,7 +13,8 @@ PROPOSED_PREFIX = "ship-request"
 # The shortest prefix that fits, because prep-and-merge-pr is not merge-pr with the prefix prep-and.
 _NAME = re.compile(rf"(?<![\w-])((?:[a-z0-9]+-)*?)({'|'.join(NAMES)})(?![\w-])")
 _HEAD = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n\s*# [^\n]*\s+[^\n]*", re.S)  # front matter, title and first paragraph of SKILL.md
-_LONGEST = 64 - max(map(len, NAMES)) - 1  # harnesses allow 64 characters for the whole name
+_LONGEST_NAME = 64  # what harnesses allow
+_LONGEST_PREFIX = _LONGEST_NAME - max(map(len, NAMES)) - 1
 
 
 def own_folder():
@@ -23,12 +24,20 @@ def own_folder():
 
 def check_prefix(text):
     prefix = text[:-1] if text.endswith("-") else text
-    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", prefix) or len(prefix) > _LONGEST:
-        raise Problem(f"{text!r} cannot be a prefix. Use lowercase letters a-z, digits and single hyphens, at most {_LONGEST} characters.")
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", prefix) or len(prefix) > _LONGEST_PREFIX:
+        raise Problem(f"{text!r} cannot be a prefix. Use lowercase letters a-z, digits and single hyphens, at most {_LONGEST_PREFIX} characters.")
     for name in NAMES:
-        if _NAME.fullmatch(with_prefix(name, prefix)).group(2) != name:
-            raise Problem(f"{text!r} cannot be a prefix, because {with_prefix(name, prefix)} is the name of another of these skills.")
+        check_name(name, prefix)
     return prefix
+
+
+def check_name(name, prefix):
+    """Also for the prefix of copies that are already there, because older versions allowed others."""
+    called = with_prefix(name, prefix)
+    if len(called) > _LONGEST_NAME:
+        raise Problem(f"{prefix!r} cannot be a prefix, because {called} has more than {_LONGEST_NAME} characters. Choose a shorter one with --prefix.")
+    if _NAME.fullmatch(called).group(2) != name:
+        raise Problem(f"{prefix!r} cannot be a prefix, because {called} is the name of another of these skills. Choose another one with --prefix.")
 
 
 def with_prefix(name, prefix):

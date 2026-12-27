@@ -1,6 +1,6 @@
 # Settings
 
-`prw` stands for `python3 <this skill's folder>/scripts/prw.py`. Give every call `--skill <this skill>` and, after `--`, the flags of the skill call, so that they count. `prep-and-merge-pr` gives those of the part that is running, except for the modes below.
+`prw` stands for `python3 <this skill's folder>/scripts/prw.py`. Give every call `--skill <this skill>` and, after `--`, the flags of the skill call, so that they count. `prep-and-merge-pr` gives those of the part that is running, also in a dry run. Only `--config` and `--doctor` use its own name with all flags.
 
 ```sh
 prw settings show --skill prep-pr [--base <target of the existing PR>] [--own-pr] -- <flags of the call>

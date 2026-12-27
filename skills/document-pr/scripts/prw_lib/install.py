@@ -189,6 +189,7 @@ def _plan(name, folder, prefix, root):
         raise Problem(f"{name} is not next to this skill, so it cannot be copied from here.")
     if prefix is None or prefix is True:
         prefix = _kept_prefix(name, installed, wanted=bool(prefix))
+        naming.check_name(name, prefix)
     called = naming.with_prefix(name, prefix)
     source, target = sources[0]["path"], os.path.join(folder, called)
     state = _state(source, target, prefix)

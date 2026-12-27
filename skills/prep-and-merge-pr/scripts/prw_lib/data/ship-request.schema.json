@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "properties": {
     "$schema": {"type": "string", "description": "Path to a local copy of this schema, for editors."},
-    "verbose": {"type": "boolean", "default": false, "description": "More detailed progress messages, in all three skills."},
+    "verbose": {"type": "boolean", "default": false, "description": "More detailed progress messages, in all four skills."},
     "project": {
       "type": "object",
       "additionalProperties": false,
@@ -146,7 +146,7 @@
         "coderabbit": {
           "type": "object",
           "additionalProperties": false,
-          "description": "A review by CodeRabbit's command line tool. Only used by prep-pr.",
+          "description": "A review by CodeRabbit's command line tool. Only used when preparing a PR.",
           "properties": {
             "enabled": {"type": "boolean", "default": false},
             "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30}
@@ -155,7 +155,7 @@
         "greptile": {
           "type": "object",
           "additionalProperties": false,
-          "description": "A review by Greptile's command line tool, which can cost credits. Only used by prep-pr.",
+          "description": "A review by Greptile's command line tool, which can cost credits. Only used when preparing a PR.",
           "properties": {
             "enabled": {"type": "boolean", "default": false},
             "timeoutMinutes": {"type": "number", "minimum": 1, "default": 30},

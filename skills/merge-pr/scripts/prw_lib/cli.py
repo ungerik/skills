@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from . import checks, ci, coverage, doctor, documentation, flags, github, golang, install, naming, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
-from .util import Problem, hide_secrets, inside, load_data, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
+from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
 SKILLS = naming.NAMES
 
@@ -98,7 +98,8 @@ def cmd_config(options):
         extra += ["", f"Reviewer skills in {harness}"]
         for item in skills.find(harness, root, doctor.chosen_skills(loaded["values"])).values():
             extra.append(f"  {item['title'].ljust(35)}{item['skill']['name'] if item['skill'] else item['state']}")
-    return settings.config_text(loaded, extra, naming.names(harness, root)["merge-pr"] or "merge-pr")
+    asking = options.skill if "merge-pr" in flags.parts_of(options.skill) else "merge-pr"
+    return settings.config_text(loaded, extra, naming.names(harness, root)[asking] or asking)
 
 
 def cmd_save(options):
@@ -294,15 +295,15 @@ def cmd_github(options):
     return github.read_pr(root, _need(options.pr, "pr needs --pr."), options.repo)
 
 
-def _one_part(options):
-    """The scope of a review depends on the part of a combined skill that is running."""
-    parts = load_data("commands.json")["skills"][options.skill].get("combines")
+def _refuse_combined_skill(options):
+    """Stop if the call does not name the part that is running, because the parts review different changes."""
+    parts = flags.parts_of(options.skill)
     if parts:
-        raise Problem(f"Say which part of {options.skill} is running: --skill {' or --skill '.join(parts)}, and pass only its arguments.")
+        raise Problem(f"Say which part of {naming.own_name(options.skill)} is running: --skill {' or --skill '.join(parts)}, and pass only its arguments.")
 
 
 def cmd_schedule(options):
-    _one_part(options)
+    _refuse_combined_skill(options)
     parsed, loaded = _context(options)
     if options.skill == "document-pr":
         raise Problem(f"{naming.own_name('document-pr')} does not start reviews.")
@@ -374,7 +375,7 @@ def cmd_review(options):
 
 def _review_context(options):
     """The settings, if this review may start."""
-    _one_part(options)
+    _refuse_combined_skill(options)
     parsed, loaded = _context(options)
     if parsed["mode"] != "run":
         raise Problem(f"With --{parsed['mode']}, no reviewer runs.")

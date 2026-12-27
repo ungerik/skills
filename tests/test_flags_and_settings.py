@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+import unittest.mock
 
 from helpers import ROOT, RepositoryTest
 
@@ -37,8 +38,15 @@ class GeneratedFiles(unittest.TestCase):
                     steps = file.read().split("\n## Rules\n")[1]
                 with open(os.path.join(ROOT, "skills", skill, "references", part + ".md"), encoding="utf-8") as file:
                     copy = file.read()
+                # Its own title and the heading of the rules come before the steps.
                 self.assertEqual(re.findall(r"^#+ .*", copy, re.M)[2:], re.findall(r"^#+ .*", steps, re.M))
                 self.assertNotIn("(references/", copy)
+
+    def test_steps_are_found_with_the_line_ends_of_windows(self):
+        read = build.read
+        with unittest.mock.patch.object(build, "read", lambda path: read(path).replace(b"\n", b"\r\n")):
+            changed = build.steps("prep-pr")
+        self.assertEqual(changed, build.steps("prep-pr"))
 
     def test_a_changed_default_makes_the_usage_text_outdated(self):
         with open(os.path.join(ROOT, "shared/commands.json"), encoding="utf-8") as file:
@@ -157,13 +165,16 @@ class Arguments(unittest.TestCase):
                                                    "--set", "verbose=true", "--base", "main", "--force"])
         self.assertEqual(parsed["arguments"], {
             "prep-pr": ["--deep", "--bump", "minor", "--parallel", "--set", "verbose=true", "--base", "main"],
-            "merge-pr": ["--method=squash", "--bump", "minor", "--no-delete-branch", "--set", "verbose=true", "--force"]})
-        overrides = []
+            "merge-pr": ["--method=squash", "--bump", "minor", "--set", 'reviews.execution="parallel"', "--no-delete-branch", "--set", "verbose=true", "--force"]})
         for part, arguments in parsed["arguments"].items():
-            overrides += flags.parse(part, arguments)["overrides"]  # each part accepts what it gets
-        for item in parsed["overrides"]:
-            self.assertIn(item, overrides)
+            settings._override_tree(flags.parse(part, arguments)["overrides"])  # each part accepts what it gets
         self.assertNotIn("arguments", flags.parse("prep-pr", ["--deep"]))
+
+    def test_a_limit_for_parallel_reviews_counts_in_both_parts(self):
+        for given, execution, limit in ((["--sequential"], "sequential", None), (["--parallel", "2"], "parallel", 2)):
+            for part, arguments in flags.parse("prep-and-merge-pr", given)["arguments"].items():
+                tree, _ = settings._override_tree(flags.parse(part, arguments)["overrides"])
+                self.assertEqual((settings.get(tree, "reviews.execution"), settings.get(tree, "reviews.maxParallel")), (execution, limit), part)
 
     def test_a_combined_skill_has_no_flags_that_would_prevent_the_merge(self):
         for flag in ("--draft", "--watch"):

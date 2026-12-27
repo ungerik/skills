@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Make each skill folder complete: copy shared files into it and generate usage.txt.
 
+A skill that combines others also gets their steps, from their SKILL.md.
+
     tools/build.py            write the generated files
     tools/build.py --check    only report files that are missing, different or left over
 """
@@ -23,9 +25,6 @@ SKILLS = {
     "merge-pr": ["checks.md", "ci.md", "copilot.md", "dependencies.md", "documentation.md", "go-modules.md", "installation.md", "recovery.md",
                  "reviews.md", "settings.md", "situation.md", "stacked.md", "t3-code.md", "versions.md"],
 }
-# A combined skill needs the shared instructions of its parts, and their steps, so that it works without them.
-COMBINED = {"prep-and-merge-pr": ("prep-pr", "merge-pr")}
-SKILLS.update({skill: sorted({name for part in parts for name in SKILLS[part]}) for skill, parts in COMBINED.items()})
 
 
 def read(path):
@@ -33,9 +32,15 @@ def read(path):
         return file.read()
 
 
+# A combined skill needs the shared instructions of its parts, and their steps, so that it works without them.
+COMBINED = {skill: text["combines"] for skill, text in json.loads(read(os.path.join(ROOT, "shared/commands.json")))["skills"].items() if "combines" in text}
+SKILLS.update({skill: sorted({name for part in parts for name in SKILLS[part]}) for skill, parts in COMBINED.items()})
+
+
 def steps(skill):
     """The rules and steps of a skill as a file for the references folder of another one."""
-    _, separator, body = read(os.path.join(ROOT, "skills", skill, "SKILL.md")).decode("utf-8").partition("\n## Rules\n")
+    text = read(os.path.join(ROOT, "skills", skill, "SKILL.md")).decode("utf-8").replace("\r\n", "\n")
+    _, separator, body = text.partition("\n## Rules\n")
     if not separator:
         raise SystemExit(f"skills/{skill}/SKILL.md has no section Rules.")
     body = body.replace("[references/", "[").replace("](references/", "](")
