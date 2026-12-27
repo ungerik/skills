@@ -116,7 +116,7 @@ The text has the same parts in each skill: purpose, syntax, flags with defaults,
 `/prep-pr --help` prints:
 
 ```text
-prep-pr - bring the work on your branch up to date, test, review and fix it,
+prep-pr <version> - bring the work on your branch up to date, test, review and fix it,
 and publish it as a pull request with release notes.
 
 Usage:
@@ -154,6 +154,7 @@ Flags:
 
 Flags of all three skills:
   --help                         Print this text and end.
+  --skill-version                Print the skill's version and end.
   --install                      Start the installation wizard.
   --doctor                       Check tools, logins, skills, settings and access.
   --config                       Show every setting, its value and its source.
@@ -183,7 +184,7 @@ It never merges, tags, releases or changes the version number.
 `/document-pr --help` prints:
 
 ```text
-document-pr - keep documentation, release notes, and the title and description
+document-pr <version> - keep documentation, release notes, and the title and description
 of a pull request correct.
 
 Usage:
@@ -218,7 +219,7 @@ It never commits, pushes, creates or merges PRs, tags or releases.
 `/merge-pr --help` prints:
 
 ```text
-merge-pr - bring an existing pull request up to date, give it its version number,
+merge-pr <version> - bring an existing pull request up to date, give it its version number,
 wait for CI, verify the merge and handle optional tags and releases.
 
 Usage:

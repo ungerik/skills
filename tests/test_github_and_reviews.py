@@ -236,7 +236,7 @@ class Reviewers(RepositoryTest):
     def test_preview_never_calls_a_provider(self):
         self.fake_claude()
         candidate = self.prw("schedule", "--harness", "codex", "--", "--dry-run")["candidate"]
-        for mode in ("--dry-run", "--doctor", "--config", "--help"):
+        for mode in ("--dry-run", "--doctor", "--config", "--help", "--skill-version"):
             self.assertIn(mode, self.prw_error("review", "code-review", "--candidate", candidate, "--", mode))
         self.assertFalse(os.path.exists(os.path.join(self.temporary, "claude.json")))
 

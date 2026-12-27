@@ -35,12 +35,15 @@ def expected():
     from prw_lib import flags
 
     commands = json.loads(read(os.path.join(ROOT, "shared/commands.json")))
+    version_bytes = read(os.path.join(ROOT, "VERSION"))
+    version = version_bytes.decode("utf-8").strip()
     library = {}
     folder = os.path.join(ROOT, "shared/prw_lib")
     for name in sorted(os.listdir(folder)):
         if name.endswith(".py"):
             library[f"scripts/prw_lib/{name}"] = read(os.path.join(folder, name))
     library["scripts/prw.py"] = read(os.path.join(ROOT, "shared/prw.py"))
+    library["scripts/prw_lib/data/VERSION"] = version_bytes
     library["scripts/prw_lib/data/commands.json"] = read(os.path.join(ROOT, "shared/commands.json"))
     library["scripts/prw_lib/data/pr.graphql"] = read(os.path.join(ROOT, "shared/pr.graphql"))
     library["scripts/prw_lib/data/ship-request.schema.json"] = read(os.path.join(ROOT, "schema/ship-request.schema.json"))
@@ -50,7 +53,7 @@ def expected():
             files[f"skills/{skill}/{name}"] = content
         for name in references:
             files[f"skills/{skill}/references/{name}"] = read(os.path.join(ROOT, "shared/references", name))
-        files[f"skills/{skill}/usage.txt"] = flags.usage(skill, commands).encode()
+        files[f"skills/{skill}/usage.txt"] = flags.usage(skill, commands, version).encode()
     return files
 
 

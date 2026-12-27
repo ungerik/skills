@@ -1,10 +1,11 @@
-"""Command-line flags of the three skills, and the text that --help prints."""
+"""Command-line flags of the three skills, and the text that --help and --skill-version print."""
+import os
 import re
 
 from . import settings
-from .util import Problem, did_you_mean, load_data
+from .util import DATA, Problem, did_you_mean, load_data, read_text
 
-MODES = ("help", "install", "doctor", "config", "dry-run")
+MODES = ("help", "skill-version", "install", "doctor", "config", "dry-run")
 
 
 def _words(value):
@@ -21,11 +22,23 @@ def flags_of(skill, commands=None):
     return own, [flag for flag in commands["flags"] if flag.get("common")]
 
 
-def usage(skill, commands=None):
+def skill_version():
+    """The bundled version of the skills."""
+    return read_text(os.path.join(DATA, "VERSION")).strip()
+
+
+def version_text(skill):
+    """The text that --skill-version prints."""
+    flags_of(skill)
+    return f"{skill} {skill_version()}\n"
+
+
+def usage(skill, commands=None, version=None):
     """The complete text of --help. Built-in defaults only, no settings are read."""
     commands = commands or load_data("commands.json")
     own, common = flags_of(skill, commands)
     text = commands["skills"][skill]
+    ver = version if version is not None else skill_version()
     column = 33
 
     def entry(label, lines):
@@ -39,7 +52,10 @@ def usage(skill, commands=None):
         default = _words(flag.get("default"))
         return entry(label, [line.replace("{default}", default) for line in flag["help"]])
 
-    lines = [*text["summary"], "", "Usage:", "  " + text["usage"], ""]
+    summary = list(text["summary"])
+    if ver and summary and summary[0].startswith(skill + " - "):
+        summary[0] = f"{skill} {ver}" + summary[0][len(skill):]
+    lines = [*summary, "", "Usage:", "  " + text["usage"], ""]
     if text["pr"]:
         lines += [*entry("<number>|<url>", text["pr"]), ""]
     lines.append("Flags:")
@@ -92,11 +108,14 @@ def _settings_for(flag, value):
 
 
 def parse(skill, arguments):
-    """Read the arguments of a skill call. --help wins over everything, valid or not."""
+    """Read the arguments of a skill call. --help and --skill-version win over everything, valid or not."""
     own, common = flags_of(skill)
     result = {"skill": skill, "mode": "run", "pr": None, "options": {}, "overrides": [], "given": []}
     if "--help" in arguments:
         result["mode"] = "help"
+        return result
+    if "--skill-version" in arguments:
+        result["mode"] = "skill-version"
         return result
 
     known = {}
