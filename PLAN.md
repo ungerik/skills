@@ -858,7 +858,7 @@ It runs if the change touches one of these. The size of a change alone is not a 
 - communication between processes
 - CI, versioning, release scripts, or rules that block or allow merges
 
-Codex is called with `codex exec --sandbox read-only --ephemeral`, Claude with `claude -p --permission-mode plan --permission-prompts none --no-session-persistence`. The request contains the diff range, the original request, the risks found, and the task: find concrete ways in which this change fails, with file, line, trigger and consequence. The rules for login and provider above apply to both.
+Codex is called with `codex exec --sandbox read-only --ephemeral --json -c 'approval_policy="never"'`, Claude with `claude -p --permission-mode plan --permission-prompts none --no-session-persistence`. The request contains the diff range, the original request, the risks found, and the task: find concrete ways in which this change fails, with file, line, trigger and consequence. The rules for login and provider above apply to both. An answer from Codex only counts if at least one of its commands ran, because it also answers when its sandbox blocks all of them. Without any attempt, it counts only if the prompt contained the change (`merge-pr`).
 
 ### Scheduling read-only reviews
 
@@ -1039,7 +1039,7 @@ Called directly, it describes in the PR only what is already pushed. If its own 
 Models differ in how clearly they write. `documentation.models` names who writes documentation, release notes, title and description, whatever harness runs the skill (including quick mode, at level `essential`):
 
 1. If `documentation.models` is empty, or the current model is in the list, the current model writes.
-2. Otherwise, `prw document` tries the listed models in order and uses the first one that is available and has usage left. It moves on to the next model if a program is missing, not logged in, out of usage, fails, times out or gives no answer. Antigravity reports its remaining usage in advance; Codex and Claude Code only report it when they refuse.
+2. Otherwise, `prw document` tries the listed models in order and uses the first one that is available and has usage left. It moves on to the next model if a program is missing, not logged in, out of usage, fails, times out, gives no answer or (Codex) could not run any of its commands. Antigravity reports its remaining usage in advance; Codex and Claude Code only report it when they refuse.
 3. If none of them can write, the current model writes, and the report names who wrote and which preferred models could not.
 
 The writer can edit files, but not commit or push. With `--commit <commit>`, `prw document` runs the writer in a temporary copy of that commit and returns its file edits as a proposal without touching the current checkout (used by `document-pr` when another branch is checked out, and by `merge-pr` after the final push). The calling agent checks the writer's text against the code and handles all GitHub actions.

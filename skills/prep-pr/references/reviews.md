@@ -95,7 +95,7 @@ prw review adversarial --harness <harness> --base <target> --request <file with 
   --risk "login: auth/session.go" --risk "…" -- <flags of the call>
 ```
 
-From Claude Code, Codex reviews. From Codex, Antigravity and Grok Build, Claude does. The program reads the setting `reviewer` and the flag `--adversarial`. `usable`, `problem` and `ignoredConfiguration` mean the same as above.
+From Claude Code, Codex reviews. From Codex, Antigravity and Grok Build, Claude does. The program reads the setting `reviewer` and the flag `--adversarial`. `ran`, `reason`, `usable`, `problem` and `ignoredConfiguration` mean the same as above. `ran` is also false if Codex answered without being able to read the repository.
 
 ### CodeRabbit and Greptile
 

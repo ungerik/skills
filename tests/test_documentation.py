@@ -9,7 +9,7 @@ import sys
 import time
 import unittest.mock
 
-from helpers import PRW, SCRIPTS, RepositoryTest
+from helpers import PRW, SCRIPTS, RepositoryTest, codex_ran
 from prw_lib import documentation, util
 
 # Simulated writers. Each logs its call, then does what the test asks for.
@@ -119,6 +119,13 @@ class Writers(RepositoryTest):
         self.assertIn('approval_policy="never"', call["arguments"])
         self.assertIn("git diff " + self.git("rev-parse", "origin/main"), call["stdin"])
         self.assertNotIn("Run no commands except", call["stdin"])  # Codex reads files with commands
+
+    def test_codex_that_could_not_run_any_command_did_not_write(self):
+        self.agy(left=usage(0))
+        self.codex(action=codex_ran(None))
+        answer = self.document()
+        self.assertEqual((answer["written"], answer["result"]), (False, None))
+        self.assertIn("could not read the repository", answer["skipped"][1]["reason"])
 
     def test_the_limit_of_other_models_does_not_count(self):
         self.agy(left=usage(0.5, others=0))

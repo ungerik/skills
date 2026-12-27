@@ -230,22 +230,49 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
     return answer
 
 
-def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False):
-    """An adversarial review by Codex in a read-only sandbox. With `edit`, a task that may write files, but not into .git."""
+# The programs that build the sandbox of Codex name themselves at the start of a line. bwrap (Linux) ends with 1, like a search without matches.
+SANDBOX_FAILURE = re.compile(r"^(bwrap|sandbox-exec): ", re.M)
+
+
+def _codex_events(output):
+    """How many commands Codex tried and how many of them ran, and its last error, from the output of `codex exec --json`."""
+    tried, ran, failure = 0, 0, None
+    for message in json_messages(output):
+        item, error = message.get("item"), message.get("error")
+        if message.get("type") == "item.completed" and isinstance(item, dict) and item.get("type") == "command_execution":
+            tried += 1
+            # A rejected command has no exit code. If the sandbox blocks something, Codex can replace the output by this text.
+            # 1 is also the normal end of a search without matches, and of `git diff --exit-code`.
+            code, said = item.get("exit_code"), str(item.get("aggregated_output"))
+            ran += said.strip() != "Command denied by sandbox" and (code == 0 or (code == 1 and not SANDBOX_FAILURE.search(said)))
+        elif message.get("type") in ("error", "turn.failed"):
+            failure = (error.get("message") if isinstance(error, dict) else message.get("message")) or failure
+    return tried, ran, failure
+
+
+def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False, change_in_prompt=False):
+    """An adversarial review by Codex in a read-only sandbox. With `edit`, a task that may write files, but not into .git.
+
+    With `change_in_prompt`, an answer counts even if Codex did not try to read anything.
+    """
     env, removed = clean_environment()
     untrusted = repository_configuration(root)
     before = _state(root)
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
-        output, errors = os.path.join(folder, "answer.md"), os.path.join(folder, "log")
-        argv = ["codex", "exec", "--sandbox", "workspace-write" if edit else "read-only", "--ephemeral", "--color", "never", "-C", root, "-o", output,
+        output, events, errors = (os.path.join(folder, name) for name in ("answer.md", "events", "errors"))
+        argv = ["codex", "exec", "--sandbox", "workspace-write" if edit else "read-only", "--ephemeral", "--json", "-C", root, "-o", output,
+                # Nobody can approve anything here. In an untrusted repository, Codex would otherwise ask before each command, even `git diff`,
+                # and then reject it. The sandbox stays the limit: a command that it blocks fails.
+                "-c", 'approval_policy="never"',
                 # Codex starts MCP servers that a trusted repository names.
                 *(["-c", f'projects={{{json.dumps(root)}={{trust_level="untrusted"}}}}'] if untrusted else []),
-                *(["-c", 'approval_policy="never"'] if edit else ["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]),
+                *([] if edit else ["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]),
                 *(["-m", model] if model else []), *(["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []), "-"]
         reason, code = None, None
         try:
-            with open(errors, "wb") as log:
-                process = start(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=log, stderr=log)
+            # Files, because something that Codex started could keep a pipe open after its end.
+            with open(events, "wb") as out, open(errors, "wb") as err:
+                process = start(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=out, stderr=err)
                 try:
                     ready_to_stop(process)
                     process.communicate(prompt.encode(), timeout=timeout_minutes * 60)
@@ -261,12 +288,20 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False)
                 code = process.returncode
         except OSError as error:
             reason = f"codex cannot start: {error}"
-        text = open(output, encoding="utf-8").read().strip() if os.path.isfile(output) else ""
-        log = open(errors, encoding="utf-8", errors="replace").read() if os.path.isfile(errors) else ""
-    if not reason and code != 0:
-        reason = f"Codex failed (exit code {code}): {log.strip()[-500:]}"
-    elif not reason and not text:
-        reason = "Codex gave no answer."
+        text, said, log = (open(name, encoding="utf-8", errors="replace").read().strip() if os.path.isfile(name) else "" for name in (output, events, errors))
+    tried, ran, failure = _codex_events(said)
+    # Both, because the last error can be one that Codex recovered from, such as a lost connection.
+    details = "\n".join(filter(None, (str(failure or "")[-500:], log[-500:])))
+    if not reason:
+        if code != 0:
+            reason = f"Codex failed (exit code {code}): {details}"
+        elif not text:
+            reason = f"Codex gave no answer. {details}".rstrip()
+        elif tried and not ran:
+            # Codex reads files only with commands. It answers and ends with 0 even if it could not run any.
+            reason = f"Codex could not read the repository, because it could not run any command (tried: {tried}). Its answer: {text[:500]}"
+        elif not tried and not edit and not change_in_prompt:
+            reason = f"Codex answered without looking at the change, because it ran no command. Its answer: {text[:500]}"
     changed, problem = _judge_changes(before, _state(root), edit)
     return {"reviewer": "Codex adversarial review", "ran": not reason, "reason": reason, "removedVariables": removed, "changedFiles": changed,
             "problem": problem, "usable": not reason and not problem, "result": text if not reason else None,

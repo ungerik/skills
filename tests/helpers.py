@@ -32,6 +32,16 @@ sys.exit(1)
 '''
 
 
+def codex_ran(*commands):
+    """Python code that reports commands like `codex exec --json`: each an exit code, None for a rejected one, or an exit code with its output."""
+    lines = []
+    for command in commands:
+        code, output = command if isinstance(command, tuple) else (command, "")
+        item = {"type": "command_execution", "command": "git diff", "aggregated_output": output, "exit_code": code, "status": "completed" if code == 0 else "failed"}
+        lines.append(f"print({json.dumps({'type': 'item.completed', 'item': item})!r})")
+    return "; ".join(lines)
+
+
 class RepositoryTest(unittest.TestCase):
     """A repository `work` with a bare remote, a target branch `main`, and an empty home folder."""
 
