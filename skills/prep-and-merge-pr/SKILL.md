@@ -55,7 +55,8 @@ The release commit has moved the notes into the changelog and set the version. I
 
 Take it back with a new commit. Never remove or rewrite the release commit, because other changes can be in it or build on it:
 
-- Move the changelog lines that belong to this PR back into its notes file, as they are now. Entries of other PRs stay, even under the same version number.
+- Restore this PR's notes file from the commit before the release commit, and carry over later edits of its changelog lines. If it did not exist there, build it from these lines, without the version heading.
+- Remove these lines from the changelog, and the version heading if nothing else is under it. Entries of other PRs stay, even under the same version number.
 - Set the version number back to that of the target branch, everywhere the release commit changed it. Change nothing else.
 - Show the user the diff, including the notes file, and commit after they agree. Local changes that belong to the PR get their own commit.
 
