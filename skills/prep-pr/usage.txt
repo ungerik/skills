@@ -1,4 +1,4 @@
-prep-pr 0.12.1 - bring the work on your branch up to date, test, review and fix it,
+prep-pr 0.13.0 - bring the work on your branch up to date, test, review and fix it,
 and publish it as a pull request with release notes.
 
 Usage:
@@ -36,7 +36,7 @@ Flags:
   --assume-relevant              Do not ask whether outdated work should continue.
                                  Default: off.
 
-Flags of all three skills:
+Flags of all four skills:
   --help                         Print this text and end.
   --skill-version                Print the skill's version and end.
   --install                      Start the installation wizard.

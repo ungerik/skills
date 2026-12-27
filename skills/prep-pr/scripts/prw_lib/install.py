@@ -83,7 +83,7 @@ def _state(source, target, prefix):
 
 
 def targets(root=None):
-    """Where the three skills can go: into the repository, or for the user."""
+    """Where these skills can go: into the repository, or for the user."""
     home = os.path.expanduser("~")
     result = {"personal": {"claude": os.path.join(home, ".claude/skills"), "codex": os.path.join(home, ".agents/skills"),
                            "antigravity": os.path.join(home, ".gemini/config/skills"),
@@ -96,7 +96,7 @@ def targets(root=None):
 
 
 def status(root=None):
-    """Where the three skills are, under whatever name, and where they could go."""
+    """Where these skills are, under whatever name, and where they could go."""
     sources, rows = naming.beside(), []
     for place, folders in targets(root).items():
         for folder in sorted(set(folders.values())):
@@ -116,7 +116,7 @@ def status(root=None):
 
 
 def _kept_prefix(name, installed, wanted=False):
-    """Without a choice, names stay: that of this skill in the folder, else that of the other two, else that of the running one.
+    """Without a choice, names stay: that of this skill in the folder, else that of the others, else that of the running one.
 
     If a prefix is `wanted`, names without one do not count, and there is a default.
     """
@@ -124,7 +124,7 @@ def _kept_prefix(name, installed, wanted=False):
         prefixes = sorted({copy["prefix"] for copy in copies} - {""})
         if len(prefixes) > 1:
             raise Problem(f"The folder contains skills with the prefixes {', '.join(prefixes)}. Ask which one {name} should have, then use "
-                          f"--name {name} --prefix. Without --name, all three get the prefix. To update a skill under its present name, use only --name.")
+                          f"--name {name} --prefix. Without --name, all of them get the prefix. To update a skill under its present name, use only --name.")
         if prefixes:
             return prefixes[0]
         if copies and not wanted:
@@ -189,6 +189,7 @@ def _plan(name, folder, prefix, root):
         raise Problem(f"{name} is not next to this skill, so it cannot be copied from here.")
     if prefix is None or prefix is True:
         prefix = _kept_prefix(name, installed, wanted=bool(prefix))
+        naming.check_name(name, prefix)
     called = naming.with_prefix(name, prefix)
     source, target = sources[0]["path"], os.path.join(folder, called)
     state = _state(source, target, prefix)
@@ -258,7 +259,7 @@ def _alone(folder):
 
 
 def copy(folder, name=None, replace=False, prefix=None, root=None):
-    """Copy one skill or all three, with the names they have in the folder, or with another prefix: "" for none, True for the
+    """Copy one skill or all of them, with the names they have in the folder, or with another prefix: "" for none, True for the
     one already used or, if there is none, the suggested one.
 
     Anything else with this name stays. Another version, or a copy under another name, only goes after `replace`.

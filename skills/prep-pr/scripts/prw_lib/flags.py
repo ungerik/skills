@@ -1,4 +1,5 @@
-"""Command-line flags of the three skills, and the text that --help and --skill-version print."""
+"""Command-line flags of the skills, and the text that --help and --skill-version print."""
+import json
 import os
 import re
 
@@ -6,6 +7,7 @@ from . import naming, settings
 from .util import DATA, Problem, did_you_mean, load_data, read_text
 
 MODES = ("help", "skill-version", "install", "doctor", "config", "dry-run")
+SCHEDULING = ("reviews.execution", "reviews.maxParallel")  # a limit for the whole run, also in a part that has no flag for it
 
 
 def _words(value):
@@ -14,11 +16,18 @@ def _words(value):
     return str(value)
 
 
+def parts_of(skill, commands=None):
+    """The skills that a combined skill runs one after the other. Empty for any other skill."""
+    return (commands or load_data("commands.json"))["skills"][skill].get("combines", [])
+
+
 def flags_of(skill, commands=None):
     commands = commands or load_data("commands.json")
     if skill not in commands["skills"]:
         raise Problem(f"Unknown skill {skill}." + did_you_mean(skill, commands["skills"]))
-    own = [flag for flag in commands["flags"] if skill in flag.get("skills", [])]
+    # A skill that combines others has their flags, except those that make no sense in it.
+    names, without = {skill, *parts_of(skill, commands)}, commands["skills"][skill].get("without", [])
+    own = [flag for flag in commands["flags"] if names & set(flag.get("skills", [])) and flag["name"] not in without]
     return own, [flag for flag in commands["flags"] if flag.get("common")]
 
 
@@ -61,7 +70,7 @@ def usage(skill, commands=None, version=None):
     lines.append("Flags:")
     for flag in own:
         lines += flag_lines(flag)
-    lines += ["", "Flags of all three skills:"]
+    lines += ["", "Flags of all four skills:"]
     for flag in common:
         lines += flag_lines(flag)
     lines += ["", "Defaults are the built-in ones. Your settings can change them: see --config.", *text.get("notes", [])]
@@ -109,8 +118,12 @@ def _settings_for(flag, value):
 
 def parse(skill, arguments):
     """Read the arguments of a skill call. --help and --skill-version win over everything, valid or not."""
-    own, common = flags_of(skill)
+    commands = load_data("commands.json")
+    own, common = flags_of(skill, commands)
+    takes_pr, parts = bool(commands["skills"][skill]["pr"]), parts_of(skill, commands)
     result = {"skill": skill, "mode": "run", "pr": None, "options": {}, "overrides": [], "given": []}
+    if parts:
+        result["arguments"] = {part: [] for part in parts}  # what each part of a combined skill gets
     if "--help" in arguments:
         result["mode"] = "help"
         return result
@@ -124,16 +137,16 @@ def parse(skill, arguments):
         if flag.get("negatable"):
             known["--no-" + flag["name"]] = (flag, False)
 
-    modes, index = [], 0
+    modes, index, limits = [], 0, {part: [] for part in parts}
     while index < len(arguments):
-        argument = arguments[index]
+        start, argument = index, arguments[index]
         index += 1
         if not argument.startswith("--"):
             pr = parse_pr(argument)
             if not pr:
                 raise Problem(f"Unexpected argument {argument!r}. " + (
-                    "Expected a PR number, a PR URL or a flag." if skill != "prep-pr" else "Expected a flag."))
-            if skill == "prep-pr":
+                    "Expected a PR number, a PR URL or a flag." if takes_pr else "Expected a flag."))
+            if not takes_pr:
                 raise Problem(f"{naming.own_name(skill)} works on the current branch and takes no PR number.")
             if result["pr"]:
                 raise Problem("Give only one PR.")
@@ -164,6 +177,13 @@ def parse(skill, arguments):
             if other in result["given"]:
                 raise Problem(f"--{flag['name']} and --{other} cannot be used together.")
         result["given"].append(flag["name"])
+        for part in parts:
+            if flag.get("common") or part in flag["skills"]:
+                result["arguments"][part] += arguments[start:index]
+            else:
+                for path, setting in _settings_for(flag, value):
+                    if path in SCHEDULING:
+                        limits[part] += ["--set", f"{path}={json.dumps(setting)}"]
 
         if flag["name"] in MODES:
             modes.append(flag["name"])
@@ -177,6 +197,8 @@ def parse(skill, arguments):
                 result["overrides"].append({"path": path, "value": setting, "flag": name})
         else:
             result["options"][flag["name"]] = value
+    for part in parts:
+        result["arguments"][part] += limits[part]  # last, so that they win over --set there too, like the flags they stand for
     if len(modes) > 1:
         raise Problem("Use only one of " + ", ".join("--" + mode for mode in modes) + ".")
     if modes:

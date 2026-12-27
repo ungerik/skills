@@ -1,10 +1,11 @@
-# Three portable skills for preparing, documenting and merging pull requests
+# Four portable skills for preparing, documenting and merging pull requests
 
 Implemented in this repository: [how to install and use the skills](README.md)
 
 - **`prep-pr`** takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a pull request (PR) with release notes. It never assigns a version number.
-- **`document-pr`** keeps documentation, release notes, and the PR's title and description correct. The other two skills use it, and it also works alone.
+- **`document-pr`** keeps documentation, release notes, and the PR's title and description correct. The other skills use it, and it also works alone.
 - **`merge-pr`** takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want.
+- **`prep-and-merge-pr`** does what `prep-pr` and `merge-pr` do in one run. It merges only if the preparation finished without errors.
 
 **Who this plan is for.** An agent should be able to build the skills from this file alone. Names, defaults and steps are to be implemented as written. The few points that may still change are listed under [Open points](#open-points). Facts about other tools were checked on 2026-12-22 with Claude Code 2.1.354, Codex CLI 0.179.0, Antigravity CLI 1.6.1, Grok Build 2.0.25 (on 2026-12-27), `gh` 2.107.0 and gstack 1.113.1.0. Check them again when building.
 
@@ -12,7 +13,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 
 1. Foundations: [Principles](#principles) · [Modes and flags](#modes-and-flags) · [Settings](#settings) · [Progress messages](#progress-messages) · [Dependencies](#dependencies) · [Installation](#installation)
 2. Shared behavior: [Is the work still needed?](#is-the-work-still-needed) · [Other active writers](#other-active-writers) · [Automatic merging](#automatic-merging) · [Checks and reuse of results](#checks-and-reuse-of-results) · [Reviews](#reviews) · [Copilot reviews](#copilot-reviews) · [Timing pushes and CI](#timing-pushes-and-ci) · [T3 Code](#t3-code)
-3. The skills: [document-pr](#document-pr) · [prep-pr](#prep-pr-step-by-step) · [Quick mode](#quick-mode) · [merge-pr](#merge-pr-step-by-step) · [Force mode](#force-mode)
+3. The skills: [document-pr](#document-pr) · [prep-pr](#prep-pr-step-by-step) · [Quick mode](#quick-mode) · [merge-pr](#merge-pr-step-by-step) · [Force mode](#force-mode) · [prep-and-merge-pr](#prep-and-merge-pr)
 4. Versions: [Versions and changelog](#versions-and-changelog) · [Go submodule tags](#go-submodule-tags) · [Stacked pull requests](#stacked-pull-requests)
 5. Building it: [Adding parallel reviews to an existing implementation](#adding-parallel-reviews-to-an-existing-implementation) · [Recovery](#recovery) · [Packaging](#packaging) · [Acceptance scenarios](#acceptance-scenarios) · [Open points](#open-points)
 
@@ -21,7 +22,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 - **One change, one branch, one PR.** Each skill works alone and can start in a fresh session. A PR opened by hand is a valid input for `merge-pr`.
 - **Your rules win.** User and repository instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `CONTRIBUTING.md`) override the defaults here. For example, if they require asking before a commit on `main`, the skills ask.
 - **No attribution.** Never add model or harness names to commits, PR titles and descriptions, tags or releases. Comments on GitHub follow your own rules for comments if you have any, for example an installed `leaving-pr-comments` skill.
-- **No gates of our own.** No workflow locks, no receipts, no waiting for a previous harness to hand over. The [round limit](#round-limit) and the [time limit](#time-limit) only lead to a question, and `0` turns each off.
+- **No gates of our own.** No workflow locks, no receipts, no waiting for a previous harness to hand over. The [round limit](#round-limit) and the [time limit](#time-limit) only lead to a question, and `0` turns each off. The one exception is the condition between the two parts of `prep-and-merge-pr`: it stops before merging unless preparation finished cleanly, leaving `/merge-pr` as the separate step without that gate.
 - **No required state.** The skills work out where they are from Git, GitHub and your answers. The only file they keep for themselves is a [disposable record of check results](#the-record-of-results). Deleting it costs time, never correctness.
 - **Read back uncertain writes.** After a timeout or unclear answer from GitHub, look at the result before trying again. A retry never creates a second PR, version, changelog entry, comment or tag.
 - **One version per PR** by default in a versioned repository, documentation changes included. The number is assigned when merging, so two open PRs never claim the same one.
@@ -47,6 +48,9 @@ Implemented in this repository: [how to install and use the skills](README.md)
 /merge-pr 123
 /merge-pr 123 --method squash --tag always --release ask
 /merge-pr 123 --force
+/prep-and-merge-pr
+/prep-and-merge-pr --bump minor --tag always --release never
+/prep-and-merge-pr --deep --security --method squash
 /prep-pr --install
 /merge-pr 123 --dry-run
 /prep-pr --config
@@ -55,7 +59,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 
 The slash is the Claude Code spelling. In Codex, skills are called with `$prep-pr`.
 
-### Flags of all three skills
+### Flags of all four skills
 
 | Flag | Meaning |
 | --- | --- |
@@ -96,6 +100,7 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prep-p
 | | `--review-time <minutes>` | `reviews.timeLimitMinutes` |
 | | `--coverage-min`, `--coverage-target` | `project.coverageMinimum`, `project.coverageTarget` |
 | | `--assume-relevant` | `project.assumeRelevant` |
+| `prep-and-merge-pr` | All flags of `prep-pr` and `merge-pr`, except `--draft` and `--watch` | The same. `prw args` returns what belongs to each part. |
 
 An unknown flag is an error that names the closest known one, unless `--help` is given too. A direct request in words, such as "also run the security review", counts like the flag.
 
@@ -113,7 +118,7 @@ An unknown flag is an error that names the closest known one, unless `--help` is
 
 The text has the same parts in each skill: purpose, syntax, flags with defaults, examples, and what a normal run changes. The defaults are the built-in ones, because settings are not read. The text says so and points to `--config`.
 
-**Keeping it correct:** flags, their defaults and descriptions are defined once, in `shared/commands.json`. The helper program reads flags according to this file, and a script generates the three `usage.txt` files from it. A test fails if a `usage.txt` is out of date, or if a default differs from the JSON Schema.
+**Keeping it correct:** flags, their defaults and descriptions are defined once, in `shared/commands.json`. The helper program reads flags according to this file, and a script generates the four `usage.txt` files from it. A test fails if a `usage.txt` is out of date, or if a default differs from the JSON Schema.
 
 `/prep-pr --help` prints:
 
@@ -156,7 +161,7 @@ Flags:
   --assume-relevant              Do not ask whether outdated work should continue.
                                  Default: off.
 
-Flags of all three skills:
+Flags of all four skills:
   --help                         Print this text and end.
   --skill-version                Print the skill's version and end.
   --install                      Start the installation wizard.
@@ -204,7 +209,7 @@ Flags:
                                  essential: only notes, title and description.
                                  Default: full.
 
-Flags of all three skills:
+Flags of all four skills:
   (the same list as in prep-pr)
 
 Defaults are the built-in ones. Your settings can change them: see --config.
@@ -245,7 +250,7 @@ Flags:
   --review-rounds, --review-time, --coverage-min, --coverage-target and --assume-relevant,
   as in prep-pr)
 
-Flags of all three skills:
+Flags of all four skills:
   (the same list as in prep-pr)
 
 Defaults are the built-in ones. Your settings can change them: see --config.
@@ -270,7 +275,45 @@ A normal run can:
 It asks about everything that is still open before it merges.
 ```
 
-The lines in parentheses that refer to `prep-pr` only shorten this plan. The printed texts contain those flags in full.
+`/prep-and-merge-pr --help` prints:
+
+```text
+prep-and-merge-pr <version> - prepare and publish the work on your branch as a pull request,
+and merge it in the same run if nothing went wrong.
+
+Usage:
+  /prep-and-merge-pr [flags]  (in Codex: $prep-and-merge-pr [flags])
+
+Flags:
+  (all flags of prep-pr and merge-pr except --draft and --watch)
+
+Flags of all four skills:
+  (the same list as in prep-pr)
+
+Defaults are the built-in ones. Your settings can change them: see --config.
+It works on the current branch and asks its questions at the start where it can.
+Tagging before merge needs explicit approval and a merge commit.
+
+Examples:
+  /prep-and-merge-pr
+  /prep-and-merge-pr --bump minor --tag always --release never
+  /prep-and-merge-pr --deep --security --method squash
+  /prep-and-merge-pr --dry-run
+
+A normal run can:
+  - rebase, rename and commit to your branch, and edit files to fix findings
+  - run the project's checks, and send the code to the AI providers of the reviewers
+    and of the models that write the documentation
+  - push the branch, create or update the PR, answer Copilot comments
+  - commit the version number and the changelog entry
+  - merge the PR, and delete its branch on GitHub
+  - push tags and publish a GitHub release, if you agree or your settings say so
+  - save your answers in .ship-request.json
+If a check fails, no code review succeeds or a finding stays open, it does not
+merge. The PR then stays open, and the report says what is in the way.
+```
+
+The lines in parentheses that refer to `prep-pr` and `merge-pr` only shorten this plan. The printed texts contain those flags in full.
 
 ### What `--dry-run` does
 
@@ -306,7 +349,7 @@ A JSON Schema, `ship-request.schema.json`, describes every key, type, allowed va
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `verbose` | `false` | More detailed progress messages, in all three skills. |
+| `verbose` | `false` | More detailed progress messages, in all four skills. |
 | `project.base` | `"auto"` | Target branch. Auto: the existing PR's target, else the default branch. |
 | `project.branchPrefix` | `"auto"` | Auto: from your rules or your recent branches, such as `ungerik/`. |
 | `project.assumeRelevant` | `false` | Skip only the question whether outdated work should continue. The check still runs and is reported. |
@@ -318,8 +361,8 @@ A JSON Schema, `ship-request.schema.json`, describes every key, type, allowed va
 | `project.versionSource` | `"auto"` | `"auto"`: `VERSION` if it exists, else ask once. Also `"VERSION"`, `"tag"`, `"manifest:<path>"` or `"none"`. |
 | `project.changelog` | `"auto"` | `"auto"`: `CHANGELOG.md` if it exists, else ask once. Also a path, or `"none"`. |
 | `project.manifests` | `"auto"` | Further files that repeat the version, such as `package.json`. Auto: files that contain the current version in their version field. |
-| `project.prepareCommand` | `null` | Used by `merge-pr`: runs after the new version is written, as the last edit before the release commit. |
-| `project.tagCommand` | `null` | Used by `merge-pr`: the repository's own tag or release script, instead of the built-in steps. |
+| `project.prepareCommand` | `null` | Used by `merge-pr` and `prep-and-merge-pr`: runs after the new version is written, as the last edit before the release commit. |
+| `project.tagCommand` | `null` | Used by `merge-pr` and `prep-and-merge-pr`: the repository's own tag or release script, instead of the built-in steps. |
 | `documentation.level` | `"full"` | `"full"`, or `"essential"` for only the notes, title and description. |
 | `documentation.models` | Gemini 4 Neon (`high` effort) in Antigravity, then Astra 6.3 in Codex | Who writes, see [Who writes](#who-writes). A list of `harness` (`"antigravity"`, `"codex"` or `"claude"`), `model`, and optionally `effort` (`null` uses the program's default). An empty list means the current model. |
 | `documentation.timeoutMinutes` | `30` | Time limit per model, in minutes. |
@@ -340,7 +383,7 @@ A JSON Schema, `ship-request.schema.json`, describes every key, type, allowed va
 | `reviews.claudeCodeReview` | see below | Claude Code's built-in `/code-review`. |
 | `reviews.security` | see below | Security reviews. |
 | `reviews.adversarial` | see below | Review by another vendor's model. |
-| `reviews.coderabbit`, `reviews.greptile` | see below | Reviews by these services, through their command line tools. Only in `prep-pr`. |
+| `reviews.coderabbit`, `reviews.greptile` | see below | Reviews by these services, through their command line tools. Only when preparing a PR (`prep-pr` and part 1 of `prep-and-merge-pr`). |
 | `reviews.copilot` | see below | Requesting a GitHub Copilot review. |
 
 Every reviewer except CodeRabbit, Greptile and Copilot has these keys: `enabled`, `model` (`null`: the tool's default), `effort` (`null`, or a level the tool knows, such as `"high"`) and `timeoutMinutes`. Reviewers that are skills also have `skill`: `"auto"`, or the exact name if discovery cannot decide. Defaults and additional keys:
@@ -365,8 +408,8 @@ Every reviewer except CodeRabbit, Greptile and Copilot has these keys: `enabled`
 | --- | --- | --- |
 | `prepPr.rebase` | `true` | Rebase onto the target first. |
 | `prepPr.bump` | `"auto"` | `"auto"`: from the type of change. `"smallest"`: always the smallest step. Or a fixed step: `"major"`, `"minor"`, `"patch"`, `"micro"`. See [Versions](#versions-and-changelog). |
-| `prepPr.draft` | `false` | Open new PRs as drafts. |
-| `prepPr.watch` | `false` | After publishing, stay for CI and feedback. |
+| `prepPr.draft` | `false` | Open new PRs as drafts. Ignored by `prep-and-merge-pr`. |
+| `prepPr.watch` | `false` | After publishing, stay for CI and feedback. Ignored by `prep-and-merge-pr`. |
 | `mergePr.method` | `"squash"` | `"squash"`, `"merge"` or `"rebase"`. |
 | `mergePr.versionPerPr` | `true` | One version per PR. `prep-pr` reads it too. |
 | `mergePr.confirmVersion` | `true` | Confirm the actual number before using it. |
@@ -431,7 +474,7 @@ Commands are lists of arguments and run without a shell. A plain string is also 
 ### When the skills ask about settings
 
 - **`prep-pr` and `document-pr`** use defaults silently. They ask only when something is unclear, plus once each for a [missing version or changelog](#missing-version-or-changelog).
-- **`merge-pr`** looks at every `mergePr` setting in the repository file. For each one missing there, it asks, **even if your home file has a value**. It shows the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*.
+- **`merge-pr` and `prep-and-merge-pr`** look at every `mergePr` setting in the repository file. For each one missing there, they ask, **even if your home file has a value**. They show the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*.
   - A saved `"ask"` asks on every run. Any other saved value ends the question.
   - `"targetRace"` is asked only when it matters for the target branch.
 - Only the settings you chose to save are written. Other content of the file stays as it is. The change is a separate commit on the PR branch, before the final CI run.
@@ -526,25 +569,26 @@ A skill with a matching name but another content or origin is not used. Report i
 
 ## Installation
 
-`--install` starts the same wizard in all three skills. It is the only place where anything is installed, and it shows and confirms every change. Skills by other authors are the exception: you install them yourself.
+`--install` starts the same wizard in all four skills. It is the only place where anything is installed, and it shows and confirms every change. Skills by other authors are the exception: you install them yourself.
 
 1. **Look.** Run everything `--doctor` runs: harnesses present, skills, tools, logins, GitHub access. Detect target branch, branch prefix, checks, version source, changelog, manifests, merge methods and branch protection.
 2. **Name missing third-party skills** that an enabled setting needs. Show source, side effects and the [guide with the commands](docs/review-skills.md), then wait for the user or continue without them.
 3. **Tools and logins.** For a missing tool, show the official installation instructions and offer to run them. Logins are always done by you: the wizard names the command, such as `codex login`, and waits. It never asks for, reads, copies or stores passwords or tokens.
 4. **Settings.** Go through every setting, including `verbose`, with its detected or recommended value. Ask whether each group belongs in the repository or in your home file. Show the resulting files before writing them.
-5. **These three skills.** Ask whether to copy them into the repository, for yourself, or not at all, and whether their names get [a prefix](#names-with-a-prefix).
+5. **These four skills.** Ask whether to copy them into the repository, for yourself, or not at all, and whether their names get [a prefix](#names-with-a-prefix).
 6. **Verify.** Check that each new skill is found, is the right one, and is loaded. If the harness loads skills only at the start of a session, say that a new session is needed and what to run there. In Claude Code, a short headless call lists the loaded skills, see [below](#calling-claude-code-from-any-harness).
 
 On a feature branch, the wizard offers to commit files it added to the repository. On the default branch, it leaves them uncommitted.
 
-**Rules:** Running it again changes nothing that is already right. Existing files, folders, links, skill selections and settings are never overwritten or removed, except copies of these three skills after you agree. If a target name is taken by something else, show both and let you decide. Do not switch an existing gstack installation between long and short names.
+**Rules:** Running it again changes nothing that is already right. Existing files, folders, links, skill selections and settings are never overwritten or removed, except copies of these four skills after you agree. If a target name is taken by something else, show both and let you decide. Do not switch an existing gstack installation between long and short names.
 
 ### Names with a prefix
 
 A copy can have a prefix, such as `erik-prep-pr`, so that it does not collide with another skill. Names in a plugin are fixed.
 
-- **Choosing it.** `--install --prefix erik` sets it. `--install --prefix` without a name suggests the one already used, else `ship-request`, and you can change it. Lowercase letters, digits and single hyphens are allowed.
-- **What changes in the copy:** the folder, the name, description, title and first paragraph (the text for `--skill-version`) in `SKILL.md`, and `usage.txt`. Settings, flags of the helper program and all other files keep the names without a prefix. The descriptions in `SKILL.md` do not name the other two skills, because those can have another prefix.
+- **Choosing it.** `--install --prefix erik` sets it. `--install --prefix` without a name suggests the one already used, else `ship-request`, and you can change it. Lowercase letters, digits and single hyphens are allowed, and a prefixed skill name may be at most 64 characters long.
+- **What changes in the copy:** the folder, the name, description, title and first paragraph (the text for `--skill-version`) in `SKILL.md`, and `usage.txt`. Settings, flags of the helper program and all other files keep the names without a prefix. The descriptions in `SKILL.md` do not name the other skills, because those can have another prefix.
+- **A name that contains another one:** `prep-and-merge-pr` is never read as `merge-pr` with the prefix `prep-and`, so prefixes that end in `prep-and` are refused.
 - **Finding each other.** The name in a copy's `SKILL.md` is the only place that stores the prefix. The helper program recognizes the skills by this name and their program, looks next to the running skill and then in the harness's folders and plugins, and tells the agent the names at the start of each run. So skills with different prefixes, or some with and some without, still name each other correctly.
 - **Updating and safety.** Updating keeps the names, and changing them removes the copy under the old name after you agree, so that no skill appears twice. Before overwriting or removing anything, the installer lists every affected copy with its version and stops until you agree (`--replace`). It refuses if a link in another folder leads to a copy that would be removed, allows only one installation per folder at a time, and leaves untouched any folder whose name differs from its skill's name, such as a backup.
 
@@ -603,7 +647,7 @@ If something changed unexpectedly, stop writing, show what changed and ask wheth
 
 ## Automatic merging
 
-The skills never turn on GitHub's auto-merge, and never use `--auto`, `--admin` or the `auto` option of a tool. A merge happens only through `/merge-pr`, after all its questions are answered.
+The skills never turn on GitHub's auto-merge, and never use `--auto`, `--admin` or the `auto` option of a tool. A merge happens only through `/merge-pr` or `/prep-and-merge-pr`, after all its questions are answered.
 
 A PR may already be set to merge by itself. Then a push, a finished check or an approval could trigger the merge of unfinished work. Read `autoMergeRequest` and `isInMergeQueue` **when finding the PR, before every push, before waiting, and before handing back to you**, even if nothing was pushed:
 
@@ -1375,6 +1419,23 @@ Tagging before merge requires all checks to pass even with `--force`. Otherwise,
 
 Without protection rules, GitHub requires nothing, so every check is optional and `--force` skips waiting for all unfinished CI. Say this before merging. If a required check is what takes long, explain that `--force` cannot help, and who could change the rule.
 
+## prep-and-merge-pr
+
+`/prep-and-merge-pr` runs [prep-pr](#prep-pr-step-by-step) and then [merge-pr](#merge-pr-step-by-step) on the current branch. It combines their steps and adds its own rules before part 1 (continuing an earlier run), questions at the start, and the condition between the two parts.
+
+- **It works alone.** The build script copies the steps of both skills into its `references/` folder, so that they are written only once and neither skill has to be installed.
+- **How `prw` handles it.** `prw args --skill prep-and-merge-pr` splits the arguments into `arguments.prep-pr` and `arguments.merge-pr`, and each part calls `prw` with its own `--skill` name. `prw schedule` and `prw review` refuse `--skill prep-and-merge-pr`, because each part reviews different changes.
+- **Ignored preparation settings.** It ignores `prepPr.draft` and `prepPr.watch`. A new PR always opens as ready for review, and it waits for CI once, for the release commit in part 2, not for the commit that part 1 pushed.
+- **It asks early.** Together with step 1 of part 1, it asks the questions of step 2 of `merge-pr` that can be answered now (merge settings, release order, and version calculated from the current change unless going straight to part 2 with a prepared release). It also asks: if `prepPr.rebase` is false, whether part 2 may still rebase if the target moves or the PR is behind it (otherwise stop there); if the PR is a draft, whether to mark it ready before merging; and if the target is the branch of another open PR, whether to run only part 1 or stop because the parent PR must be merged first. A later question comes only if an answer no longer fits.
+- **The condition between the parts.** It goes on to part 2 only if all of this is true: the PR is open on the expected commit (and if it is a draft, the user agreed to mark it ready, which happens only now); every check required by part 1 passed on the final state (even if a failure also exists on the target branch or the user agreed to publish anyway); at least one code review succeeded, no code changed after the last review, and no finding that must be fixed is open; no Copilot comment is unanswered and nobody requested changes or waits for an answer; `prw writers compare` shows nothing unexpected and no question is open. With `--quick`, what it skipped on purpose does not prevent the merge, and there is no later run to make up for it (say so before starting and in the final report).
+- **Otherwise the PR stays open,** and the report says what is in the way, what would fix it, and how to continue (repeat this skill after the fix, or run `/merge-pr <number>` to merge regardless). It does not offer to merge anyway.
+- **One run:** the round and time limits cover both parts, Copilot is requested at most once (in part 1), and there is one final report.
+- **Resuming.** Before part 1, check the PR:
+  - If the PR is already merged, stop if there are uncommitted changes or commits not in the PR (new work needs a new branch); otherwise go to part 2 to complete what is missing.
+  - If it is in a merge queue from an earlier run, or a tag or publication for it has started, go to part 2, never rebase or edit, and stop if `--base` names another branch than the PR's target.
+  - If `prw release find` finds a release commit that has not been taken back since (asking first when `needsConfirmation` is true), go straight to part 2 only if it is the latest commit locally and on GitHub with nothing uncommitted and no notes file of this PR, its diff has only the version, changelog entry, deleted notes file and `prepareCommand` output, only documentation, release notes and the release commit changed after the reviewed commit in `<!-- ship-request:reviewed <commit> -->`, this call asks for nothing new (no unrun review, no full run after `--quick`, no different `--base`, no `--bump` or `--version` leading to another version), and the condition between the parts is met.
+  - Otherwise stop before any change, say what is new, and offer to take the release back with a new commit before starting part 1, or to stop. Taking it back never rewrites the release commit: it restores this PR's notes file with any later edits of its changelog lines carried over, removes those lines (and the version heading if empty) from the changelog while keeping other PRs' entries, resets the version to the target branch's, shows the full diff including the notes file, and commits only after the user agrees. Local changes for the PR get their own commit. A release taken back this way does not count as prepared.
+
 ## Versions and changelog
 
 ### Missing version or changelog
@@ -1485,7 +1546,7 @@ Repeat the same command. Before applying the table, [check for early tags](share
 | --- | --- |
 | The branch already has a PR | Updates it. Never creates a second one. |
 | A PR and still an unnumbered notes file | Finishes the rename. If both files exist and differ, asks. |
-| A commit that sets the version and deletes this PR's notes file | The release was already prepared. If it still fits the target, uses it. If not, creates it anew from the commit before. Never adds a second version. |
+| A commit that sets the version and deletes this PR's notes file | The release was already prepared, unless a later commit took it back (its changelog lines are gone and the notes file exists again, in which case ignore it and prepare a new one). Otherwise, if it still fits the target, uses it. If not, creates it anew from the commit before. Never adds a second version. |
 | A refused push | Someone else pushed. Fetches and looks at the new commits. Never overwrites them. |
 | A fix was pushed, but the Copilot thread is still open | Replies with the existing commit and resolves it. No second fix. |
 | A reply was posted, but the thread was not resolved | Resolves it. No second reply. |
@@ -1517,6 +1578,11 @@ skills/
     usage.txt
     references/
     scripts/
+  prep-and-merge-pr/
+    SKILL.md
+    usage.txt
+    references/     also the steps of prep-pr and merge-pr, generated
+    scripts/
 shared/             source of everything that more than one skill needs
   commands.json     all flags with defaults and descriptions
 schema/
@@ -1524,14 +1590,14 @@ schema/
 tests/
 ```
 
-- **Each skill folder is complete.** `prep-pr` and `merge-pr` contain a copy of the documentation instructions, so they work without `document-pr` being installed. Shared files are copied from `shared/` by a script, and a test fails if the copies differ.
+- **Each skill folder is complete.** `prep-pr`, `merge-pr` and `prep-and-merge-pr` contain a copy of the documentation instructions, and `prep-and-merge-pr` also contains the steps of `prep-pr` and `merge-pr`, so each skill works without the others being installed. A script (`tools/build.py`) copies shared files from `shared/` and `schema/` and extracts those steps from the `SKILL.md` of `prep-pr` and `merge-pr`, so it has to run again after changing any of them. A test fails if the generated files are out of date.
 - **`SKILL.md` stays short:** first the rule for [`--help`](#what---help-does), then the steps, decisions and safety rules. Details such as calling reviewers, Copilot, versions and settings are in `references/` and are read when that step comes.
 - **The helper program does what must be exact:** reading, merging and explaining settings, checking them against the schema, finding and identifying skills, measuring inputs and keeping the record of results, calculating versions, reading the notes file, inserting the changelog entry, and listing Go modules and tags. It uses only the Python 3 standard library, prints JSON, and never writes to GitHub.
 - **The agent does what needs judgment:** whether work is outdated, conflicts, notes, checking findings, fixes, questions, and all writes to GitHub.
 - `--install` copies the skills to `.claude/skills` for Claude Code and `.agents/skills` for Codex, Antigravity and Grok Build, or to your personal folders.
-- The descriptions in `SKILL.md` make sure that the skills start only on request. "Prepare a PR" must not start `merge-pr`.
+- The descriptions in `SKILL.md` make sure that the skills start only on request. "Prepare a PR" must not start `merge-pr` or `prep-and-merge-pr`.
 
-**Order of building:** flags with `--help`, settings, schema and `--config` first. Then finding dependencies and `--doctor`. Then checks and the record of results, `document-pr`, `prep-pr`, `merge-pr`, and `--install` last. Each part gets its acceptance scenarios before the next one starts.
+**Order of building:** flags with `--help`, settings, schema and `--config` first. Then finding dependencies and `--doctor`. Then checks and the record of results, `document-pr`, `prep-pr`, `merge-pr`, `prep-and-merge-pr`, and `--install` last. Each part gets its acceptance scenarios before the next one starts.
 
 ## Acceptance scenarios
 
@@ -1542,7 +1608,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | Situation | Expected result |
 | --- | --- |
 | Home file turns fixes on and selects squash. Repository file turns fixes off and has no merge method. | No automatic edits. `merge-pr` asks about the method and recommends squash. Saving adds only that setting. |
-| `--help` for each of the three skills. | The skill's own usage text: purpose, syntax, all of its flags with defaults, examples, and what a normal run changes. Nothing before or after it. |
+| `--help` for each of the four skills. | The skill's own usage text: purpose, syntax, all of its flags with defaults, examples, and what a normal run changes. Nothing before or after it. |
 | `--help` together with `--force`, `--install`, a PR number, an unknown flag or an invalid value, in any order. | Only the usage text. No error, and nothing else happens. |
 | `--help` outside a repository, offline, without `gh`, without a login, or with a broken `.ship-request.json`. | The same text. No program is started, nothing is asked, and no file or record is written. |
 | A flag or default is changed in `shared/commands.json`, but the usage texts are not generated again. | A test fails and names the skill. |
@@ -1567,7 +1633,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | A repository contains its own skill named `review`. | It is not used as a reviewer. |
 | `--install` with everything missing, then a second time. | The first run shows the guide for each missing review skill, confirms every change of its own and verifies the result. The second changes nothing. |
 | The target folder of a skill contains something else. | Nothing is overwritten. The wizard asks. |
-| `--install --prefix` without a name, and no prefix is used yet. | The wizard suggests `ship-request-prep-pr`, `ship-request-document-pr` and `ship-request-merge-pr`, and you can choose another prefix. |
+| `--install --prefix` without a name, and no prefix is used yet. | The wizard suggests `ship-request-prep-pr`, `ship-request-document-pr`, `ship-request-merge-pr` and `ship-request-prep-and-merge-pr`, and you can choose another prefix. |
 | `erik-prep-pr` and `my-team-merge-pr` are installed. | Each names the other correctly, and `document-pr` is reported as not found. |
 
 ### Start, resume and other writers
@@ -1692,6 +1758,9 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 | The target is unprotected, and `targetRace` is not saved. | A question before merging. |
 | `targetRace` is `"merge"`, and another change is merged in the last seconds. | The check in step 8 finds it. Stop further publication and report any existing tag or release. |
 | The target requires a merge queue. | The PR enters it with the explicit call and the expected commit, only after all answers and passed checks. `gh pr merge` is not used, and auto-merge is never on. |
+| `prep-and-merge-pr` runs, and everything passes. | One run publishes the PR, adds the release commit, waits for CI and merges. |
+| `prep-and-merge-pr` runs, a test fails, and the user agrees to publish anyway. | The PR is published and stays open. The report names the test and how to continue. |
+| `prep-and-merge-pr` is repeated after CI timed out on the release commit. | It continues with the merge part and does not prepare again. |
 | `merge-pr` is called while another branch is checked out. | It asks before creating a temporary worktree. |
 | The change adds a feature to v1.2.3. | v1.3.0 is suggested. With `"smallest"`, v1.2.4. |
 | The project is on `v1.0.0-beta.5`. | `v1.0.0-beta.6` is suggested. |

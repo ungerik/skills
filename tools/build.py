@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Make each skill folder complete: copy shared files into it and generate usage.txt.
 
+A skill that combines others also gets their steps, from their SKILL.md.
+
     tools/build.py            write the generated files
     tools/build.py --check    only report files that are missing, different or left over
 """
@@ -30,6 +32,20 @@ def read(path):
         return file.read()
 
 
+# A combined skill needs the shared instructions of its parts, and their steps, so that it works without them.
+COMBINED = {skill: text["combines"] for skill, text in json.loads(read(os.path.join(ROOT, "shared/commands.json")))["skills"].items() if "combines" in text}
+SKILLS.update({skill: sorted({name for part in parts for name in SKILLS[part]}) for skill, parts in COMBINED.items()})
+
+
+def steps(skill, content):
+    """The rules and steps from the SKILL.md of a skill as a file for the references folder of another one."""
+    _, separator, body = content.decode("utf-8").replace("\r\n", "\n").partition("\n## Rules\n")
+    if not separator:
+        raise SystemExit(f"skills/{skill}/SKILL.md has no section Rules.")
+    body = body.replace("[references/", "[").replace("](references/", "](")
+    return f"# The rules and steps of {skill}\n\n`SKILL.md` says when to follow them, and what is different.\n\n## Rules\n{body}".encode()
+
+
 def expected():
     """Every generated file as {path relative to the repository: content}."""
     from prw_lib import flags
@@ -53,6 +69,8 @@ def expected():
             files[f"skills/{skill}/{name}"] = content
         for name in references:
             files[f"skills/{skill}/references/{name}"] = read(os.path.join(ROOT, "shared/references", name))
+        for part in COMBINED.get(skill, ()):
+            files[f"skills/{skill}/references/{part}.md"] = steps(part, read(os.path.join(ROOT, "skills", part, "SKILL.md")))
         files[f"skills/{skill}/usage.txt"] = flags.usage(skill, commands, version).encode()
     return files
 

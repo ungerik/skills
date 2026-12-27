@@ -1,4 +1,4 @@
-"""What these three skills are called here. A copy can have a prefix, such as erik-prep-pr.
+"""What these skills are called here. A copy can have a prefix, such as erik-prep-pr.
 
 The name in a copy's SKILL.md is the only place that says so. Commands and settings use the names without a prefix.
 """
@@ -8,11 +8,13 @@ import re
 from . import skills
 from .util import Problem
 
-NAMES = ("prep-pr", "document-pr", "merge-pr")
+NAMES = ("prep-pr", "document-pr", "merge-pr", "prep-and-merge-pr")
 PROPOSED_PREFIX = "ship-request"
-_NAME = re.compile(rf"(?<![\w-])((?:[a-z0-9]+-)*)({'|'.join(NAMES)})(?![\w-])")
+# The shortest prefix that fits, because prep-and-merge-pr is not merge-pr with the prefix prep-and.
+_NAME = re.compile(rf"(?<![\w-])((?:[a-z0-9]+-)*?)({'|'.join(NAMES)})(?![\w-])")
 _HEAD = re.compile(r"\A---\r?\n.*?\r?\n---\r?\n\s*# [^\n]*\s+[^\n]*", re.S)  # front matter, title and first paragraph of SKILL.md
-_LONGEST = 64 - max(map(len, NAMES)) - 1  # harnesses allow 64 characters for the whole name
+_LONGEST_NAME = 64  # what harnesses allow
+_LONGEST_PREFIX = _LONGEST_NAME - max(map(len, NAMES)) - 1
 
 
 def own_folder():
@@ -22,9 +24,20 @@ def own_folder():
 
 def check_prefix(text):
     prefix = text[:-1] if text.endswith("-") else text
-    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", prefix) or len(prefix) > _LONGEST:
-        raise Problem(f"{text!r} cannot be a prefix. Use lowercase letters a-z, digits and single hyphens, at most {_LONGEST} characters.")
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", prefix) or len(prefix) > _LONGEST_PREFIX:
+        raise Problem(f"{text!r} cannot be a prefix. Use lowercase letters a-z, digits and single hyphens, at most {_LONGEST_PREFIX} characters.")
+    for name in NAMES:
+        check_name(name, prefix)
     return prefix
+
+
+def check_name(name, prefix):
+    """Also for the prefix of copies that are already there, because older versions allowed others."""
+    called = with_prefix(name, prefix)
+    if len(called) > _LONGEST_NAME:
+        raise Problem(f"{prefix!r} cannot be a prefix, because {called} has more than {_LONGEST_NAME} characters. Choose a shorter one with --prefix.")
+    if _NAME.fullmatch(called).group(2) != name:
+        raise Problem(f"{prefix!r} cannot be a prefix, because {called} is the name of another of these skills. Choose another one with --prefix.")
 
 
 def with_prefix(name, prefix):
@@ -32,7 +45,7 @@ def with_prefix(name, prefix):
 
 
 def rename(text, prefix):
-    """Give the three skills this prefix wherever a text names them, instead of the one they have there."""
+    """Give these skills this prefix wherever a text names them, instead of the one they have there."""
     return _NAME.sub(lambda match: with_prefix(match.group(2), prefix), text)
 
 
@@ -42,7 +55,7 @@ def rename_head(text, prefix):
 
 
 def identify(folder):
-    """Which of the three skills a folder contains, whatever it is called, or None."""
+    """Which of these skills a folder contains, whatever it is called, or None."""
     if not os.path.isfile(os.path.join(folder, "scripts", "prw.py")):
         return None
     try:
@@ -54,7 +67,7 @@ def identify(folder):
 
 
 def inside(folder):
-    """The copies of each of the three skills in a folder of skills. A folder with another name than its skill, such as a backup, is none."""
+    """The copies of each of these skills in a folder of skills. A folder with another name than its skill, such as a backup, is none."""
     found = {name: [] for name in NAMES}
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
         copy = identify(os.path.join(folder, name))

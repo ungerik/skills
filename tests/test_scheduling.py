@@ -262,6 +262,9 @@ class InstalledScheduler(RepositoryTest):
         self.assertEqual(self.prw(*args, "--round", "2")["start"], ["recheck"])
         self.assertEqual(self.prw(*args, "--round", "3")["start"], [])
         self.assertEqual(self.prw(*args, "--round", "3", "--", "--review-rounds", "3")["start"], ["recheck"])
+        # The parts of a combined skill review different things, so the call has to name the part.
+        for command in (["schedule", "--harness", "codex"], ["review", "adversarial"]):
+            self.assertIn("--skill prep-pr or --skill merge-pr", self.prw_error(*command, "--skill", "prep-and-merge-pr"))
         merging = ["schedule", "--skill", "merge-pr", "--harness", "codex"]
         self.assertIn("--round", self.prw_error(*merging))
         self.assertEqual(self.prw(*merging, "--round", "2")["start"], ["recheck"])

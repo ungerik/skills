@@ -467,7 +467,7 @@ class Prefixes(RepositoryTest):
         return subprocess.run([sys.executable, program, *arguments], env=self.env, cwd=self.root, capture_output=True, text=True)
 
     def names(self, name, *arguments):
-        skill = next(skill for skill in ("prep-pr", "document-pr", "merge-pr") if name.endswith(skill))
+        skill = max((skill for skill in naming.NAMES if name.endswith(skill)), key=len)
         return json.loads(self.installed(name, "args", "--skill", skill, *arguments).stdout)["names"]
 
     def text(self, *path):
@@ -475,7 +475,7 @@ class Prefixes(RepositoryTest):
             return file.read()
 
     def test_a_copy_uses_its_name_wherever_the_user_sees_it(self):
-        self.assertEqual([item["name"] for item in self.copy("--prefix", "erik-")["skills"]], ["erik-prep-pr", "erik-document-pr", "erik-merge-pr"])
+        self.assertEqual([item["name"] for item in self.copy("--prefix", "erik-")["skills"]], ["erik-prep-pr", "erik-document-pr", "erik-merge-pr", "erik-prep-and-merge-pr"])
         skill, usage = self.text("erik-merge-pr", "SKILL.md"), self.text("erik-merge-pr", "usage.txt")
         self.assertTrue(skill.startswith("---\nname: erik-merge-pr\n"))
         self.assertIn("calls erik-merge-pr", skill)
@@ -495,8 +495,8 @@ class Prefixes(RepositoryTest):
     def test_texts_with_a_fixed_name_do_not_name_the_other_skills(self):
         # The others can have another prefix, or get one later, and nothing would correct these texts.
         self.copy("--prefix", "erik")
-        for skill in ("prep-pr", "document-pr", "merge-pr"):
-            others = "|".join({"prep-pr", "document-pr", "merge-pr"} - {skill})
+        for skill in naming.NAMES:
+            others = rf"(?<!prep-and-)({'|'.join(set(naming.NAMES) - {skill})})"
             self.assertNotRegex(self.text("erik-" + skill, "SKILL.md").split("Otherwise, `prw`")[0], others)
             self.assertNotRegex(self.text("erik-" + skill, "usage.txt").replace("<name>-prep-pr", ""), others)
 
@@ -512,11 +512,11 @@ class Prefixes(RepositoryTest):
         shutil.copytree(os.path.join(ROOT, "skills/merge-pr"), os.path.join(self.folder, "merge-pr"))
         self.assertEqual(self.prw("args", "--skill", "prep-pr", "--", "--install", "--prefix")["options"], {"prefix": "erik"})
         self.copy("--prefix", "--replace")
-        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-pr"])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-and-merge-pr", "erik-prep-pr"])
 
     def test_a_prefix_that_is_already_used_is_suggested_first(self):
         self.copy("--prefix", "erik")
-        self.assertEqual([item["changed"] for item in self.copy("--prefix")["skills"]], [False, False, False])
+        self.assertEqual([item["changed"] for item in self.copy("--prefix")["skills"]], [False] * 4)
         answer = json.loads(self.installed("erik-prep-pr", "args", "--skill", "prep-pr", "--", "--install", "--prefix").stdout)
         self.assertEqual(answer["options"], {"prefix": "erik"})
         self.assertEqual(json.loads(self.installed("erik-prep-pr", "install", "status").stdout)["proposedPrefix"], "erik")
@@ -535,11 +535,36 @@ class Prefixes(RepositoryTest):
         self.assertIn("--no-prefix", self.prw_error("install", "copy", "--folder", self.folder, "--prefix", ""))
         self.assertFalse(os.path.exists(self.folder))
 
+    def test_a_name_that_contains_another_one_is_not_a_prefix(self):
+        """prep-and-merge-pr is not merge-pr with the prefix prep-and."""
+        self.copy("--name", "prep-and-merge-pr")
+        self.assertEqual(self.names("prep-and-merge-pr"),
+                         {"prep-pr": None, "document-pr": None, "merge-pr": None, "prep-and-merge-pr": "prep-and-merge-pr"})
+        self.assertEqual([item["name"] for item in self.copy()["skills"]], list(naming.NAMES))
+        self.copy("--prefix", "erik", "--replace")
+        self.assertIn("\n# erik-prep-and-merge-pr\n", self.text("erik-prep-and-merge-pr", "SKILL.md"))
+        self.assertIn("  /erik-prep-and-merge-pr --dry-run\n", self.text("erik-prep-and-merge-pr", "usage.txt"))
+        for prefix in ("prep-and", "erik-prep-and"):
+            self.assertIn("name of another", self.prw_error("install", "copy", "--folder", self.folder, "--prefix", prefix))
+        self.assertIn("erik-prep-and-merge-pr will ask", self.installed("erik-prep-and-merge-pr", "config", "--skill", "prep-and-merge-pr").stdout)
+
+    def test_a_prefix_of_an_older_version_can_be_too_long_for_a_new_skill(self):
+        prefix = "x" * 50  # allowed when merge-pr and document-pr were the longest names
+        self.copy("--name", "prep-pr")
+        path = os.path.join(self.folder, prefix + "-prep-pr")
+        os.rename(os.path.join(self.folder, "prep-pr"), path)
+        text = self.text(prefix + "-prep-pr", "SKILL.md")
+        with open(os.path.join(path, "SKILL.md"), "w", encoding="utf-8") as file:
+            file.write(text.replace("name: prep-pr", f"name: {prefix}-prep-pr", 1))
+        self.assertIn("more than 64 characters", self.prw_error("install", "copy", "--folder", self.folder, "--replace"))
+        self.assertEqual(os.listdir(self.folder), [prefix + "-prep-pr"])
+        self.copy("--name", "prep-pr", "--replace")  # its own name still fits
+
     def test_skills_with_different_prefixes_find_each_other(self):
         self.copy("--name", "prep-pr", "--prefix", "erik")
         self.copy("--name", "merge-pr", "--prefix", "my-team")
         for name in ("erik-prep-pr", "my-team-merge-pr"):
-            self.assertEqual(self.names(name), {"prep-pr": "erik-prep-pr", "document-pr": None, "merge-pr": "my-team-merge-pr"})
+            self.assertEqual(self.names(name), {"prep-pr": "erik-prep-pr", "document-pr": None, "merge-pr": "my-team-merge-pr", "prep-and-merge-pr": None})
 
     def test_skills_in_other_folders_of_the_harness_are_found(self):
         self.copy("--name", "prep-pr", "--prefix", "erik")
@@ -547,7 +572,8 @@ class Prefixes(RepositoryTest):
             self.prw("install", "copy", "--folder", os.path.join(self.home, folder), "--name", "merge-pr", "--no-prefix")
         self.prw("install", "copy", "--folder", os.path.join(self.root, ".claude/skills"), "--prefix", "repo")
         self.assertEqual(self.names("erik-prep-pr", "--harness", "claude"),
-                         {"prep-pr": "erik-prep-pr", "document-pr": "repo-document-pr", "merge-pr": "ship-request:merge-pr"})
+                         {"prep-pr": "erik-prep-pr", "document-pr": "repo-document-pr", "merge-pr": "ship-request:merge-pr",
+                          "prep-and-merge-pr": "repo-prep-and-merge-pr"})
         self.assertIsNone(self.names("erik-prep-pr", "--harness", "codex")["merge-pr"])
         self.assertIn("ship-request:merge-pr will ask", self.installed("erik-prep-pr", "config", "--harness", "claude").stdout)
 
@@ -555,7 +581,7 @@ class Prefixes(RepositoryTest):
         folder = os.path.join(self.home, ".claude/plugins/cache/ungerik/ship-request/0.9.0/skills")
         self.prw("install", "copy", "--folder", folder)
         self.folder = folder
-        self.assertEqual(self.names("prep-pr"), {name: "ship-request:" + name for name in ("prep-pr", "document-pr", "merge-pr")})
+        self.assertEqual(self.names("prep-pr"), {name: "ship-request:" + name for name in naming.NAMES})
         for loaded, state in (("ship-request:merge-pr", "ready"), ("merge-pr", "ready"), ("other:merge-pr", "installed, not loaded")):
             self.assertRegex(self.installed("prep-pr", "doctor", "--harness", "claude", "--loaded", loaded).stdout, rf"\n  merge-pr +{state} ")
 
@@ -567,9 +593,10 @@ class Prefixes(RepositoryTest):
         self.prw("install", "copy", "--folder", os.path.join(self.home, ".cursor/skills"), "--name", "prep-pr", "--prefix", "erik")
         self.folder = os.path.join(self.home, ".cursor/skills")
         self.assertEqual(self.names("erik-prep-pr", "--harness", "grok"),
-                         {"prep-pr": "erik-prep-pr", "document-pr": "ship-request:document-pr", "merge-pr": "ship-request:merge-pr"})
+                         {"prep-pr": "erik-prep-pr", "document-pr": "ship-request:document-pr", "merge-pr": "ship-request:merge-pr",
+                          "prep-and-merge-pr": "ship-request:prep-and-merge-pr"})
         self.folder = os.path.join(self.home, plugin, "skills")
-        self.assertEqual(self.names("prep-pr"), {name: "ship-request:" + name for name in ("prep-pr", "document-pr", "merge-pr")})
+        self.assertEqual(self.names("prep-pr"), {name: "ship-request:" + name for name in naming.NAMES})
 
     def test_a_backup_is_not_named_as_an_installed_skill(self):
         self.copy("--name", "prep-pr")
@@ -582,24 +609,24 @@ class Prefixes(RepositoryTest):
         with open(path, "a", encoding="utf-8") as file:
             file.write("\nmy change\n")
         states = {row["name"]: row["state"] for row in self.prw("install", "status")["ownSkills"] if row["target"].startswith(self.folder)}
-        self.assertEqual(states, {"erik-prep-pr": "another version", "erik-document-pr": "installed", "erik-merge-pr": "installed"})
+        self.assertEqual(states, {"erik-prep-pr": "another version", "erik-document-pr": "installed", "erik-merge-pr": "installed", "erik-prep-and-merge-pr": "installed"})
         self.assertIn("erik-prep-pr contains another version", self.prw_error("install", "copy", "--folder", self.folder))
-        self.assertEqual([item["changed"] for item in self.copy("--replace")["skills"]], [True, False, False])
-        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-pr"])
+        self.assertEqual([item["changed"] for item in self.copy("--replace")["skills"]], [True, False, False, False])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-and-merge-pr", "erik-prep-pr"])
         self.assertNotIn("my change", self.text("erik-prep-pr", "SKILL.md"))
 
     def test_an_installed_copy_can_rename_itself(self):
         self.copy()
         arguments = ("install", "copy", "--folder", self.folder, "--prefix", "erik")
         self.assertEqual(json.loads(self.installed("prep-pr", *arguments).stdout)["removed"],
-                         [os.path.join(self.folder, name) for name in ("prep-pr", "document-pr", "merge-pr")])
-        self.assertEqual(sorted(os.listdir(self.folder)), ["document-pr", "merge-pr", "prep-pr"])
+                         [os.path.join(self.folder, name) for name in naming.NAMES])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["document-pr", "merge-pr", "prep-and-merge-pr", "prep-pr"])
         answer = json.loads(self.installed("prep-pr", *arguments, "--replace").stdout)
         self.assertEqual(answer["skills"][0]["removed"], [os.path.join(self.folder, "prep-pr")])
-        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-pr"])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-and-merge-pr", "erik-prep-pr"])
         # Back again: the result is the original, byte for byte.
         self.installed("erik-merge-pr", "install", "copy", "--folder", self.folder, "--no-prefix", "--replace")
-        self.assertEqual(sorted(os.listdir(self.folder)), ["document-pr", "merge-pr", "prep-pr"])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["document-pr", "merge-pr", "prep-and-merge-pr", "prep-pr"])
         states = {row["state"] for row in self.prw("install", "status")["ownSkills"] if row["target"].startswith(self.folder)}
         self.assertEqual(states, {"installed"})
 
@@ -634,7 +661,7 @@ class Prefixes(RepositoryTest):
         self.installed("prep-pr", "install", "copy", "--folder", self.folder, "--name", "prep-pr", "--replace")
         self.assertTrue(os.path.isfile(os.path.join(self.folder, "prep-pr/SKILL.md")))
         self.copy("--prefix", "erik", "--replace")
-        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-pr", "prep-pr.backup", "saved"])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-and-merge-pr", "erik-prep-pr", "prep-pr.backup", "saved"])
 
     def test_a_folder_in_capitals_is_replaced_and_not_removed(self):
         self.copy("--name", "prep-pr")
@@ -663,7 +690,7 @@ class Prefixes(RepositoryTest):
         message = self.prw_error("install", "copy", "--folder", os.path.join(project, ".agents/skills"), "--prefix", "erik", "--replace")
         self.assertIn(".claude/skills/merge-pr", message)
         self.assertTrue(os.path.isfile(os.path.join(project, ".claude/skills/merge-pr/SKILL.md")))
-        self.assertEqual(sorted(os.listdir(os.path.join(project, ".agents/skills"))), ["document-pr", "merge-pr", "prep-pr"])
+        self.assertEqual(sorted(os.listdir(os.path.join(project, ".agents/skills"))), ["document-pr", "merge-pr", "prep-and-merge-pr", "prep-pr"])
         # Grok also reads the skills in folders of Cursor.
         os.makedirs(os.path.join(project, ".cursor"))
         os.rename(os.path.join(project, ".claude/skills"), os.path.join(project, ".cursor/skills"))
@@ -738,7 +765,7 @@ class Prefixes(RepositoryTest):
         self.assertTrue(self.copy("--name", "prep-pr", "--replace")["skills"][0]["changed"])
         self.assertIn("/erik-prep-pr --quick", self.text("erik-prep-pr", "usage.txt"))
 
-    def test_nothing_changes_if_one_of_three_names_is_taken(self):
+    def test_nothing_changes_if_one_name_is_taken(self):
         self.write_home(".claude/skills/erik-merge-pr/SKILL.md", "---\nname: erik-merge-pr\n---\nSomebody else's.\n")
         self.assertIn("something else", self.prw_error("install", "copy", "--folder", self.folder, "--prefix", "erik", "--replace"))
         self.assertEqual(os.listdir(self.folder), ["erik-merge-pr"])

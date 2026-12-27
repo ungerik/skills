@@ -66,7 +66,7 @@ If `changes` says that the latest commit on GitHub could not be read, try again 
 
 ## Merging by itself
 
-Never turn on GitHub's auto-merge, and never use `--auto`, `--admin` or the `auto` option of a tool. Only `merge-pr` merges, after all its questions are answered.
+Never turn on GitHub's auto-merge, and never use `--auto`, `--admin` or the `auto` option of a tool. Only `merge-pr` merges, also as part of `prep-and-merge-pr`, after all its questions are answered.
 
 Read `mergesByItself` from `prw github pr` **when finding the PR, before every push, before waiting, and before handing back**, even if nothing was pushed. If `autoMerge` or `inQueue` is true:
 

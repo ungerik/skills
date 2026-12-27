@@ -142,7 +142,7 @@ The queue only contains them if they are turned on, with `--coderabbit`, `--grep
 
 ### Round limit
 
-`reviews.maxRounds` limits the review rounds of a run. `0` means no limit. The first review is round 1, including Claude Code's pass with `--fix`. Each later review is one more, also after Copilot comments, CI fixes or conflicts that you resolved. In `merge-pr`, the first review of its own changes is round 1. Refills and retries of failed reviewers belong to the same round.
+`reviews.maxRounds` limits the review rounds of a run. `0` means no limit. The first review is round 1, including Claude Code's pass with `--fix`. Each later review is one more, also after Copilot comments, CI fixes or conflicts that you resolved. In `merge-pr`, the first review of its own changes is round 1. In `prep-and-merge-pr`, its merge part continues the count of the preparation. Refills and retries of failed reviewers belong to the same round.
 
 Pass the number as `--round` on every queue call with `--recheck`, and on every call in `merge-pr`. `remainingRounds` is 0 in the last allowed round and `null` without a limit. Beyond the limit the queue starts nothing. `readersStopped` is then false because nothing was reviewed, not because a reader is still active.
 
@@ -152,7 +152,7 @@ Handle the findings of the last allowed round like any others: verify, fix, run 
 
 `reviews.timeLimitMinutes` limits the elapsed time of reviewing, fixing and checking. `0` means no limit. Note the start time (`date +%s`). Reviewers running in parallel count once. Waiting for the user or for CI does not count.
 
-Pass cumulative counted seconds as `--elapsed` on every queue call, including later rounds. At expiry stop dispatch, cancel and confirm exit of readers, mark unstarted jobs failed, finish or undo the edit in progress, run the fast checks, commit, and write down open findings and reviews that did not finish. Then ask: continue for the same time again, publish with the open points listed, or stop. A later run gets a new time limit.
+Pass cumulative counted seconds as `--elapsed` on every queue call, including later rounds. At expiry stop dispatch, cancel and confirm exit of readers, mark unstarted jobs failed, finish or undo the edit in progress, run the fast checks, commit, and write down open findings and reviews that did not finish. Then ask: continue for the same time again, publish with the open points listed, or stop. A later run gets a new time limit. Both parts of `prep-and-merge-pr` are one run.
 
 ### When a reviewer fails
 

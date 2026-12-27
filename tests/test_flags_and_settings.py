@@ -11,7 +11,7 @@ from helpers import ROOT, RepositoryTest
 from prw_lib import flags, settings
 import build  # after prw_lib, because it adds the source folder to the path
 
-SKILLS = ("prep-pr", "document-pr", "merge-pr")
+SKILLS = ("prep-pr", "document-pr", "merge-pr", "prep-and-merge-pr")
 
 
 class GeneratedFiles(unittest.TestCase):
@@ -29,6 +29,21 @@ class GeneratedFiles(unittest.TestCase):
 
     def test_every_skill_folder_is_up_to_date(self):
         self.assertEqual(build.differences(), [], "Run tools/build.py")
+
+    def test_a_combined_skill_contains_the_steps_of_its_parts(self):
+        for skill, parts in build.COMBINED.items():
+            for part in parts:
+                with open(os.path.join(ROOT, "skills", part, "SKILL.md"), encoding="utf-8") as file:
+                    steps = file.read().split("\n## Rules\n")[1]
+                with open(os.path.join(ROOT, "skills", skill, "references", part + ".md"), encoding="utf-8") as file:
+                    copy = file.read()
+                # Its own title and the heading of the rules come before the steps.
+                self.assertEqual(re.findall(r"^#+ .*", copy, re.M)[2:], re.findall(r"^#+ .*", steps, re.M))
+                self.assertNotIn("(references/", copy)
+
+    def test_steps_are_found_with_the_line_ends_of_windows(self):
+        unix = build.read(os.path.join(ROOT, "skills/prep-pr/SKILL.md")).replace(b"\r\n", b"\n")
+        self.assertEqual(build.steps("prep-pr", unix.replace(b"\n", b"\r\n")), build.steps("prep-pr", unix))
 
     def test_a_changed_default_makes_the_usage_text_outdated(self):
         with open(os.path.join(ROOT, "shared/commands.json"), encoding="utf-8") as file:
@@ -141,6 +156,33 @@ class Arguments(unittest.TestCase):
         self.fails("prep-pr", ["--set", "reviews.claudeCodeReview.level=ultra"], "must be")
         self.fails("prep-pr", ["--base"], "needs a value")
         self.fails("prep-pr", ["--fix", "--no-fix"], "given twice")
+
+    def test_a_combined_skill_gives_each_part_only_its_flags(self):
+        parsed = flags.parse("prep-and-merge-pr", ["--deep", "--method=squash", "--bump", "minor", "--parallel", "--no-delete-branch",
+                                                   "--set", "verbose=true", "--base", "main", "--force"])
+        self.assertEqual(parsed["arguments"], {
+            "prep-pr": ["--deep", "--bump", "minor", "--parallel", "--set", "verbose=true", "--base", "main"],
+            "merge-pr": ["--method=squash", "--bump", "minor", "--no-delete-branch", "--set", "verbose=true", "--force", "--set", 'reviews.execution="parallel"']})
+        for part, arguments in parsed["arguments"].items():
+            settings._override_tree(flags.parse(part, arguments)["overrides"])  # each part accepts what it gets
+        self.assertNotIn("arguments", flags.parse("prep-pr", ["--deep"]))
+
+    def test_a_limit_for_parallel_reviews_counts_in_both_parts(self):
+        for given, execution, limit in ((["--sequential"], "sequential", None), (["--parallel", "2"], "parallel", 2),
+                                        # A named flag wins over --set, in any order.
+                                        (["--parallel", "2", "--set", "reviews.maxParallel=8"], "parallel", 2),
+                                        (["--set", "reviews.execution=parallel", "--sequential"], "sequential", None),
+                                        (["--sequential", "--set", "reviews.execution=parallel"], "sequential", None)):
+            for part, arguments in flags.parse("prep-and-merge-pr", given)["arguments"].items():
+                tree, _ = settings._override_tree(flags.parse(part, arguments)["overrides"])
+                self.assertEqual((settings.get(tree, "reviews.execution"), settings.get(tree, "reviews.maxParallel")), (execution, limit), part)
+
+    def test_a_combined_skill_has_no_flags_that_would_prevent_the_merge(self):
+        for flag in ("--draft", "--watch"):
+            self.fails("prep-and-merge-pr", [flag], f"no flag {flag}")
+        self.fails("prep-and-merge-pr", ["123"], "takes no PR number")
+        self.fails("prep-and-merge-pr", ["--level", "full"], "no flag --level")
+        self.fails("prep-and-merge-pr", ["--quick", "--deep"], "cannot be used together")
 
     def test_values(self):
         parsed = flags.parse("merge-pr", ["https://github.com/ungerik/go-fs/pull/12/files", "--no-delete-branch", "--adversarial", "codex", "--force"])

@@ -171,7 +171,7 @@
       <rect x="562" width="396" height="92" rx="12"/>
       <text x="578" y="27" class="condition">Quick run or essential level?</text>
       <text x="578" y="53">Write notes and PR text. Skip the full docs</text>
-      <text x="578" y="75">update. Leave the version for merge-pr.</text>
+      <text x="578" y="75">update. Leave the version for merging.</text>
     </g>
     <path d="M297 93V112" class="down"/>
   </g>
@@ -273,7 +273,7 @@
       <rect x="562" width="396" height="92" rx="12"/>
       <text x="578" y="27" class="condition">Timeout or decision needed?</text>
       <text x="578" y="53">Report what remains. Rerun on this branch</text>
-      <text x="578" y="75">to continue. Only merge-pr can merge.</text>
+      <text x="578" y="75">to continue. prep-pr never merges.</text>
     </g>
   </g>
 </svg>

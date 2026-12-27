@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="980" height="1388" viewBox="0 0 980 1388"
      role="img" aria-labelledby="title description">
   <title id="title">document-pr  /  From the diff to documentation and PR text</title>
-  <desc id="description">Run alone for uncommitted edits. prep-pr and merge-pr carry the same writing instructions in their own folders. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
+  <desc id="description">Run alone for uncommitted edits. The other skills carry the same writing instructions in their own folders. Follow the left column down. Branches on the right show alternatives, questions and stops. Arrows on the left show when work repeats.</desc>
   <style>
     text { font-family: Arial, "Liberation Sans", sans-serif; font-size: 17px; fill: #31465f }
     .heading { font-size: 26px; font-weight: bold; fill: #7241ad }
@@ -32,7 +32,7 @@
   </defs>
   <rect width="980" height="1388" rx="16" fill="#f7f9fc"/>
   <text x="24" y="38" class="heading">document-pr  /  From the diff to documentation and PR text</text>
-  <text x="24" y="68">Run alone for uncommitted edits. prep-pr and merge-pr carry the same writing instructions in their own folders.</text>
+  <text x="24" y="68">Run alone for uncommitted edits. The other skills carry the same writing instructions in their own folders.</text>
   <path d="M24 86H956" stroke="#d4dfea"/>
 
   <path class="back" d="M78 730H67q-10 0 -10 -10V624q0 -10 10 -10H75"/>

@@ -1,12 +1,13 @@
 # How the pull request skills work
 
-Pick the task you want to follow. Each skill runs independently. Publishing stops with an open PR, and merging takes a separate request.
+Pick the task you want to follow. Each skill runs independently. `prep-pr` stops with an open PR, and merging takes a separate request, unless you ask for both with `prep-and-merge-pr`.
 
 | Start here | Follow the work inside the skill |
 | --- | --- |
 | [prep-pr](#prep-pr) | [Project checks](#project-checks) → [Reviewer selection](#who-reviews-the-change) → [Review and fix loop](#review-and-fix-loop) → [Documentation](#document-pr) → [Copilot feedback](#copilot-feedback) |
 | [document-pr](#document-pr) | Inspect the diff, choose a writer, check the draft and update the PR. No code reviewers run. |
 | [merge-pr](#merge-pr) | [Project checks](#project-checks) → [Copilot feedback](#copilot-feedback) → [Review of fixes](#review-and-fix-loop) → [Release notes and version](release-notes.md) → [CI and trial builds](#ci-and-trial-builds) → Merge and verification |
+| [prep-and-merge-pr](#prep-and-merge-pr) | [prep-pr](#prep-pr) → Condition for merging → [merge-pr](#merge-pr) |
 
 Read each flowchart **down the left side**. Follow a dashed arrow when the condition on the right applies. Arrows running back up the left edge show what repeats. In the merge diagram, solid arrows split into two release orders. Follow the agreed column until the paths rejoin. Open any diagram to zoom in.
 
@@ -15,7 +16,7 @@ Read each flowchart **down the left side**. Follow a dashed arrow when the condi
 Each skill ships with its own instructions, shared references and a Python helper called `prw`. The agent runs the workflow. The helper inspects GitHub, plans work and can make local edits. The agent handles GitHub writes.
 
 - **Choose a mode.** `--help` prints usage (with the skill's version) immediately, and `--skill-version` prints the skill's version immediately. Invalid arguments stop the run. [Configuration, diagnostics, preview and installation](commands.md#modes-and-overrides) each exit before the normal workflow. Only the [installation wizard](../shared/references/installation.md) installs anything.
-- **Check the project.** Read [settings](settings.md#precedence-and-scope) from the target branch. Warn about proposed changes to those settings. Check the [tools and skills needed for this run](../shared/references/dependencies.md). All three need Git. Only documentation can continue locally without GitHub access.
+- **Check the project.** Read [settings](settings.md#precedence-and-scope) from the target branch. Warn about proposed changes to those settings. Check the [tools and skills needed for this run](../shared/references/dependencies.md). All of them need Git. Only documentation can continue locally without GitHub access.
 - **Protect concurrent work.** Snapshot the checkout and remote commit, compare before edits, commits and pushes, then refresh the snapshot. Unexpected changes pause writes. Check [auto-merge and queue status](../shared/references/situation.md#merging-by-itself) before pushing, waiting or handing back. A merge queue entered by this run stays in place.
 - **Recover after interruption.** Repeat the same command. The agent checks what Git and GitHub already recorded before retrying. See [recovery cases](../shared/references/recovery.md) for missing notes, interrupted reviews, refused pushes and partially published releases.
 
@@ -33,13 +34,14 @@ Each skill ships with its own instructions, shared references and a Python helpe
 
 ### Where the writing rules run
 
-Both other skills include a copy of the [documentation rules](../shared/references/documentation.md). They work even if you have never installed `document-pr`.
+The other skills include a copy of the [documentation rules](../shared/references/documentation.md). They work even if you have never installed `document-pr`.
 
 | Caller | What the writer does | What the caller does next |
 | --- | --- | --- |
 | `document-pr` | Drafts documentation, notes and PR text. On another checkout, a temporary copy of the PR commit produces a proposed patch. | Leaves file edits uncommitted. Updates an existing PR to describe only pushed work. A numbered changelog entry requires an explicit version and date. |
 | `prep-pr` | The audit reader reports gaps. After fixes, the writer prepares the final docs, notes and PR text. | Stores the requested version step, publishes, then numbers the notes file once GitHub assigns a PR number. |
 | `merge-pr` | Writes missing notes when needed. For substantive PR text changes after the final push, the writer uses a temporary copy of that commit. | Assigns the version, moves notes into the changelog where configured and updates factual fields such as the version and commit. |
+| `prep-and-merge-pr` | Runs the writer as in `prep-pr` during preparation, and as in `merge-pr` during merging. | Publishes, then prepares the release commit and updates the PR text for the version. |
 
 The current model writes directly if it appears anywhere in [the configured list](settings.md#documentation-and-preparation) or the list is empty. Otherwise the agent tries each writer in order. **Reviewers and writers can send the change to their providers.** Use `--doctor` to see which are available.
 
@@ -63,6 +65,18 @@ The current model writes directly if it appears anywhere in [the configured list
 | Project uses a tag script or several Go modules | Check changed scripts before running them in a temporary clone. For [Go modules](../shared/references/go-modules.md), push missing tags together for all released modules, skip tools-only modules and publish one root release. |
 
 **Inside this flow** · [Checks](#project-checks) · [Feedback](#copilot-feedback) · [Patch review](#review-and-fix-loop) · [Release notes](release-notes.md) · [Full instructions](../skills/merge-pr/SKILL.md)
+
+## prep-and-merge-pr
+
+This runs [prep-pr](#prep-pr) and then [merge-pr](#merge-pr) on the current branch. It asks about method, tag, release and version at the start where it can.
+
+| After the preparation | What happens next |
+| --- | --- |
+| Every required check passed, at least one code review succeeded with no unreviewed code after it, nobody requested changes, and nothing that must be fixed or answered is open | Add the release commit, wait for its CI, merge and verify. |
+| Anything else, even if you agreed to publish anyway | Leave the PR open and report what is in the way. Fix it and repeat the command, or run `merge-pr` to merge regardless. |
+| CI fails after the release commit | As in `merge-pr`: fix what the PR caused, review the fix and test again. Otherwise stop before the merge. |
+
+[Conditions and flags](commands.md#prep-and-merge-pr) · [Full instructions](../skills/prep-and-merge-pr/SKILL.md)
 
 ## CI and trial builds
 

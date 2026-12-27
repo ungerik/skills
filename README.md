@@ -4,13 +4,14 @@ This is Erik’s collection of reusable skills for AI coding agents. They work i
 
 Here’s a typical pull request (PR) workflow for a GitHub project with a version number and a changelog.
 
-![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, handle optional tags before or after merging and verify any release and deployment. Both include the documentation steps available through document-pr.](docs/ship-request.svg)
+![prep-pr publishes a pull request and reports CI progress. Run merge-pr separately to check trials, handle optional tags before or after merging and verify any release and deployment. Or run prep-and-merge-pr to do both in one run, which merges only if the preparation finishes without errors. All of them include the documentation steps available through document-pr.](docs/ship-request.svg)
 
 | Skill | What it does |
 | --- | --- |
 | [`prep-pr`](skills/prep-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a PR with release notes. It never merges. |
-| [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other two skills include these steps, and it also works alone. |
+| [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other skills include these steps, and it also works alone. |
 | [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI and verifies the merge. It can [tag before or after merging](docs/release-notes.md#when-the-tag-starts-a-build) and check release downloads. At the end, it names every file it changed. |
+| [`prep-and-merge-pr`](skills/prep-and-merge-pr/SKILL.md) | Runs `prep-pr` and then `merge-pr` in one go, if the preparation finishes without errors. If a check fails, no review succeeds or a finding stays open, it leaves the PR open and says why. |
 
 They support GitHub only. You can install and run each skill on its own.
 
@@ -18,7 +19,7 @@ They support GitHub only. You can install and run each skill on its own.
 
 - [Follow the detailed workflow diagrams](docs/workflows.md) for each skill, including reviewer selection, fixes, [CI and trial builds](docs/workflows.md#ci-and-trial-builds), retries and recovery.
 - [Preview your first draft PR](docs/first-preview.md) without publishing it or running reviewers.
-- [Publish, document or merge a PR](docs/how-to.md) and resume an interrupted run.
+- [Publish, document or merge a PR, or publish and merge in one run](docs/how-to.md) and resume an interrupted run.
 - See [which third-party skills each command uses](#third-party-skills) and [how to install them](docs/review-skills.md).
 - Look up [commands and flags](docs/commands.md) or [settings and custom checks](docs/settings.md).
 - Learn [why the version waits until merge](docs/release-notes.md) and where each PR's notes go.
@@ -30,7 +31,7 @@ They support GitHub only. You can install and run each skill on its own.
 
 You need Git, Python 3.9 or newer, and the [GitHub CLI](https://cli.github.com) `gh`, logged in with `gh auth login`.
 
-Install all three skills as the plugin `ship-request`:
+Install all four skills as the plugin `ship-request`:
 
 | Agent | Install | Update |
 | --- | --- | --- |
@@ -109,7 +110,7 @@ If the skill is already running on one of the first two, that model writes direc
 
 ## Third-party skills
 
-`ship-request` recognizes two optional [review skills](docs/review-skills.md). By default, `prep-pr` reports and skips missing reviewers and asks before publishing if no code review succeeds. `document-pr` uses no reviewers.
+`ship-request` recognizes two optional [review skills](docs/review-skills.md). By default, `prep-pr` reports and skips missing reviewers and asks before publishing if no code review succeeds. `document-pr` uses no reviewers. `prep-and-merge-pr` uses what `prep-pr` and `merge-pr` use.
 
 | Skill or file | Used by | What it does |
 | --- | --- | --- |
@@ -117,7 +118,7 @@ If the skill is already running on one of the first two, that model writes direc
 | Optional [specialist checklists](shared/references/reviews.md#specialist-domains) in gstack’s `review` folder | `prep-pr`, `merge-pr --security` | `prep-pr` selects checklists by review depth, flags and settings. `merge-pr` uses only the security checklist, when enabled, for code it changed itself. |
 | [Matt Pocock’s](https://github.com/mattpocock/skills) `code-review` | `prep-pr` | One reader checks repository conventions (Standards). A second checks the change against the request (Spec) when one is available. |
 
-None of the three commands calls `gstack-ship`, `gstack-document-release`, `catch-up` or Matt Pocock’s `pr`. For [Copilot replies](shared/references/copilot.md#handling-the-comments), `prep-pr` and `merge-pr` follow your own comment rules, which can refer to a skill such as `leaving-pr-comments`.
+None of the four commands calls `gstack-ship`, `gstack-document-release`, `catch-up` or Matt Pocock’s `pr`. For [Copilot replies](shared/references/copilot.md#handling-the-comments), `prep-pr`, `merge-pr` and `prep-and-merge-pr` follow your own comment rules, which can refer to a skill such as `leaving-pr-comments`.
 
 ### Built-in reviews and services
 
@@ -155,9 +156,10 @@ In Claude Code, Antigravity and Grok Build, start a skill with `/`. In Codex, us
 /document-pr                      edit docs and notes locally and update an existing PR's title and description
 /merge-pr 123                     agree on any tag and release, merge and verify PR #123
 /merge-pr 123 --tag always --release never
+/prep-and-merge-pr                publish the current branch and merge it if nothing went wrong
 ```
 
-These flags work with all three skills:
+These flags work with all four skills:
 
 | Flag | Effect |
 | --- | --- |
@@ -214,7 +216,7 @@ A PR cannot give itself permissions. The skills read repository settings from th
 | `assets/` | The plugin's icon. `icon.svg` is the original, `icon.png` is made from it. |
 | `tools/`, `tests/` | The build script and the tests. |
 
-Every skill folder has its own copy of the shared files, so that it also works when copied alone. After a change in `shared/` or `schema/`, create the copies again and run the tests:
+Every skill folder has its own copy of the shared files, and `prep-and-merge-pr` also contains the steps of `prep-pr` and `merge-pr`, so that each skill works when copied alone. After a change in `shared/`, `schema/`, or the `SKILL.md` of `prep-pr` or `merge-pr`, create the copies again and run the tests:
 
 ```sh
 tools/build.py            # with --check, it only reports outdated copies
@@ -223,7 +225,7 @@ tests/run.py              # or, for example, tests/run.py tests/test_checks.py
 
 Both need only Python and Git. The tests for Go projects also need Go. GitHub runs both for every pull request.
 
-Claude Code updates an installed plugin only when its version changes. `/merge-pr` raises it in `VERSION` and in both `plugin.json` files, and a test fails if they differ.
+Claude Code updates an installed plugin only when its version changes. `/merge-pr` and `/prep-and-merge-pr` raise it in `VERSION` and in both `plugin.json` files, and a test fails if they differ.
 
 ## License
 

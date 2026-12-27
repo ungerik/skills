@@ -128,8 +128,8 @@ writing on the current model.
 | `documentation.timeoutMinutes` | `30` | Number at least 1. Time limit per model attempt. |
 | `prepPr.rebase` | `true` | Boolean. Rebase before checking the branch. |
 | `prepPr.bump` | `"auto"` | Choose by [change type](release-notes.md#choosing-the-number), use `smallest`, or choose `major`, `minor`, `patch` or `micro`. |
-| `prepPr.draft` | `false` | Boolean. Create new PRs as drafts. |
-| `prepPr.watch` | `false` | Boolean. Wait for CI and feedback after publishing. |
+| `prepPr.draft` | `false` | Boolean. Create new PRs as drafts. Ignored by `prep-and-merge-pr`. |
+| `prepPr.watch` | `false` | Boolean. Wait for CI and feedback after publishing. Ignored by `prep-and-merge-pr`. |
 
 If the skill is already running on a listed model, that model writes
 directly. Otherwise the skills try `documentation.models` in order and use
@@ -216,7 +216,8 @@ Pocock's reviewer. The first explicit name in that order wins. See the
 
 ### CodeRabbit and Greptile
 
-Both are off by default, and only `prep-pr` uses them. Turn them on for one
+Both are off by default, and only `prep-pr` and the preparation part of
+`prep-and-merge-pr` use them. Turn them on for one
 call with `--coderabbit` or `--greptile`, for a repository in its
 `.ship-request.json`, or for all your projects in the one in your home folder:
 

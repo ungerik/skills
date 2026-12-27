@@ -2,6 +2,10 @@
   "mergePr": {
     "tag": "always",
     "release": "always",
-    "targetRace": "merge"
+    "targetRace": "merge",
+    "method": "squash",
+    "versionPerPr": true,
+    "confirmVersion": true,
+    "deleteBranch": "auto"
   }
 }

@@ -71,6 +71,35 @@
         ["save your answers in .ship-request.json"]
       ],
       "limits": ["It asks about everything that is still open before it merges."]
+    },
+    "prep-and-merge-pr": {
+      "combines": ["prep-pr", "merge-pr"],
+      "without": ["draft", "watch"],
+      "summary": [
+        "prep-and-merge-pr - prepare and publish the work on your branch as a pull request,",
+        "and merge it in the same run if nothing went wrong."
+      ],
+      "usage": "/prep-and-merge-pr [flags]  (in Codex: $prep-and-merge-pr [flags])",
+      "pr": false,
+      "notes": ["It works on the current branch and asks its questions at the start where it can.",
+                "Tagging before merge needs explicit approval and a merge commit."],
+      "examples": [
+        "/prep-and-merge-pr",
+        "/prep-and-merge-pr --bump minor --tag always --release never",
+        "/prep-and-merge-pr --deep --security --method squash",
+        "/prep-and-merge-pr --dry-run"
+      ],
+      "effects": [
+        ["rebase, rename and commit to your branch, and edit files to fix findings"],
+        ["run the project's checks, and send the code to the AI providers of the reviewers", "and of the models that write the documentation"],
+        ["push the branch, create or update the PR, answer Copilot comments"],
+        ["commit the version number and the changelog entry"],
+        ["merge the PR, and delete its branch on GitHub"],
+        ["push tags and publish a GitHub release, if you agree or your settings say so"],
+        ["save your answers in .ship-request.json"]
+      ],
+      "limits": ["If a check fails, no code review succeeds or a finding stays open, it does not",
+                 "merge. The PR then stays open, and the report says what is in the way."]
     }
   },
   "flags": [
