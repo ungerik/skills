@@ -172,6 +172,7 @@ belong under `reviews`.
 | `execution` | `"auto"` | Run independent readers concurrently when supported. `parallel` also reports any fallback. `sequential` runs one at a time. |
 | `maxParallel` | `4` | Positive integer across providers and nested readers. Available capacity and provider limits may reduce it. |
 | `autoFix` | `true` | Boolean. Fix verified findings automatically. Turning this off also disables Claude Code's fixes. |
+| `maxRounds` | `10` | Nonnegative integer. Review rounds before asking how to go on. The first review is round 1, and each review of the fixes is one more. Zero removes the limit. |
 | `timeLimitMinutes` | `240` | Nonnegative number. Overall review and fix budget. Zero removes the limit. |
 | `onMissing` | `"continue"` | `continue`, `ask` or `stop` if a reviewer is missing. Preparation still asks before publishing if no code review succeeded. |
 | `copilot.request` | `false` | Boolean. Request a review during preparation. Merging requires an explicit `--copilot` request. |

@@ -301,6 +301,8 @@ def cmd_schedule(options):
         raise Problem("The candidate has uncommitted changes. Stop readers and check the working tree.")
     if (options.running or options.done) and not options.candidate:
         raise Problem("Pass --candidate with the original commit range when updating the queue.")
+    if options.recheck and options.round is None:
+        raise Problem("Pass --round with --recheck. The first review is round 1, each recheck is one more.")
     reviews = scheduling.effective_reviews(loaded["values"], parsed)
     jobs, writer, skipped = scheduling.select(
         reviews, parsed, harness, risk=options.risk, domains=options.domain, consequential=options.consequential,
@@ -325,7 +327,7 @@ def cmd_schedule(options):
     queue = scheduling.refill(reviews, jobs, running=options.running, done=options.done,
                               failed=failed | missing.keys(), capacity=options.capacity,
                               providers=options.provider_limit, workers=options.workers, opaque=options.opaque,
-                              elapsed=options.elapsed)
+                              elapsed=options.elapsed, number=1 if options.round is None else options.round)
     if unavailable_writer:
         queue["incomplete"].append("code-review")
     policy = reviews["onMissing"]
@@ -544,6 +546,7 @@ def _parser():
     command.add_argument("--recheck", action="store_true", help="only changes made by fixes")
     command.add_argument("--capacity", type=int, help="total safe reader slots, including running jobs")
     command.add_argument("--elapsed", type=int, default=0, help="seconds spent reviewing, fixing and checking")
+    command.add_argument("--round", type=int, metavar="N", help="number of this review round, required with --recheck. Default: 1, the first review")
     for option in ("running", "done", "failed", "opaque", "workers", "provider-limit"):
         command.add_argument("--" + option, action="append", default=[], metavar="NAME=N" if option in ("workers", "provider-limit") else "JOB")
     command = add("review", cmd_review, "run Claude Code, Codex, CodeRabbit or Greptile as reviewer",

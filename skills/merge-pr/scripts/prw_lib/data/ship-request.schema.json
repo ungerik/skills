@@ -68,6 +68,7 @@
         "autoFix": {"type": "boolean", "default": true, "description": "Fix verified findings without asking."},
         "execution": {"enum": ["auto", "parallel", "sequential"], "default": "auto", "description": "Run independent readers concurrently where supported, request parallel execution explicitly, or run one at a time."},
         "maxParallel": {"type": "integer", "minimum": 1, "default": 4, "description": "Limit across all concurrent read-only reviewers."},
+        "maxRounds": {"type": "integer", "minimum": 0, "default": 10, "description": "Review rounds before asking how to go on. The first review is round 1, each review of the fixes is one more. 0: no limit."},
         "timeLimitMinutes": {"type": "number", "minimum": 0, "default": 240, "description": "Time for reviewing and fixing before asking how to go on. 0: no limit."},
         "onMissing": {"enum": ["continue", "ask", "stop"], "default": "continue", "description": "What to do if a reviewer is missing."},
         "gstackReview": {

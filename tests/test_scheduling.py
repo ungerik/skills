@@ -213,6 +213,26 @@ class Queue(unittest.TestCase):
         reviews["timeLimitMinutes"] = 0
         self.assertIsNone(scheduling.refill(reviews, jobs, elapsed=14401)["remainingSeconds"])
 
+    def test_round_limit(self):
+        reviews, jobs, *_ = selection(recheck=True, risk=True)
+        last = scheduling.refill(reviews, jobs, number=10)
+        self.assertEqual((last["start"], last["round"], last["remainingRounds"]), (["recheck", "adversarial"], 10, 0))
+        over = scheduling.refill(reviews, jobs, number=11)
+        self.assertEqual((over["start"], over["remainingRounds"]), ([], 0))
+        self.assertEqual(set(over["waiting"].values()), {"Review round limit reached."})
+        self.assertFalse(over["readersStopped"])  # nothing was reviewed, so this must not look finished
+        for args, first, remaining in (([], 1, 9), (["--review-rounds", "1"], 1, 0), (["--review-rounds", "0"], 99, None)):
+            for skill in ("prep-pr", "merge-pr"):
+                reviews, jobs, *_ = selection(*args, skill=skill)
+                queue = scheduling.refill(reviews, jobs, number=first)
+                self.assertTrue(queue["start"])
+                self.assertEqual(queue["remainingRounds"], remaining)
+        with self.assertRaises(Problem):
+            scheduling.refill(reviews, jobs, number=0)
+        for value in ("-1", "2.5", "true", "null"):
+            with self.subTest(value=value), self.assertRaises(Problem):
+                selection("--set", "reviews.maxRounds=" + value)
+
     def test_audit_and_specialists_cannot_replace_code_reviews(self):
         reviews, jobs, *_ = selection("--deep")
         queue = scheduling.refill(reviews, jobs, done=["audit", "cross-cutting"], failed=["spec", "standards", "gstackReview"])
@@ -231,6 +251,16 @@ class Queue(unittest.TestCase):
 
 
 class InstalledScheduler(RepositoryTest):
+    def test_rechecks_need_their_round_and_stop_at_the_saved_limit(self):
+        self.publish_main({".ship-request.json": '{"reviews": {"maxRounds": 2}}'})
+        self.write("file", "changed")
+        self.commit()
+        args = ["schedule", "--harness", "codex", "--recheck"]
+        self.assertIn("--round", self.prw_error(*args))
+        self.assertEqual(self.prw(*args, "--round", "2")["start"], ["recheck"])
+        self.assertEqual(self.prw(*args, "--round", "3")["start"], [])
+        self.assertEqual(self.prw(*args, "--round", "3", "--", "--review-rounds", "3")["start"], ["recheck"])
+
     def test_unavailable_dependencies_match_the_jobs_in_this_round(self):
         self.publish_main({"file": "initial"})
         self.program("claude", "#!/bin/sh\nexit 1\n")
