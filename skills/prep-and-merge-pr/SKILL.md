@@ -30,32 +30,41 @@ This skill runs all of `prep-pr` and then all of `merge-pr`. Their instructions 
 
 ## Before part 1
 
-**Continue an earlier run where it stopped.** Find the PR of this branch and check it before any edit, with [references/recovery.md](references/recovery.md) and "Before the first push" in [references/ci.md](references/ci.md). If `--base` names another branch than the PR's target, first ask as step 1 of part 1 says, whatever the table says. The first row that fits counts:
+**Continue an earlier run where it stopped.** Find the PR of this branch and check it before any edit, with [references/recovery.md](references/recovery.md) and "Before the first push" in [references/ci.md](references/ci.md). The first row that fits counts:
 
 | Situation | Action |
 | --- | --- |
 | The PR is merged | Uncommitted changes, or commits that are not in the PR: say so and stop, because new work needs a new branch. Otherwise go to part 2, which completes what is missing. |
-| It is in a merge queue because of an earlier run, or a tag or publication for it has started | Go to part 2. Never rebase or edit here. |
-| It has a release commit (`prw release find --pr <number> --base <target>`), even if newer commits or local changes follow it | [Complete the preparation](#after-a-release-commit) instead of running part 1. |
+| It is in a merge queue because of an earlier run, or a tag or publication for it has started | Go to part 2. Never rebase or edit here. If `--base` names another branch than the PR's target, say so and stop. |
+| It has a release commit (`commit` in `prw release find --pr <number> --base <target>`), and `prw notes read --pr <number>` finds no notes file | See [After a release commit](#after-a-release-commit). |
 | Anything else | Start with part 1. |
 
 ### After a release commit
 
-The release commit has moved the notes into the changelog and set the version. Part 1 would miss the notes and must not touch the version, so do only this:
+The release commit has moved the notes into the changelog and set the version. If `needsConfirmation` is true, first ask whether it belongs to this PR.
 
-1. Look at the situation as in step 1 of part 1. Commit local changes that belong to the PR, and ask about others.
-2. Run the checks, and review and fix as in step 4 of part 1, points 1 and 2. The commit in the invisible line `<!-- ship-request:reviewed <commit> -->` of the PR's description says what was reviewed. Without this line, review the whole change. Otherwise review only what changed after that commit, with `--recheck`. If the branch was rebased since, find that out with `git range-diff`. If only the release commit follows it, no review is needed.
-3. If the new changes make this version's changelog entry, the documentation or the description wrong, correct them.
-4. Push as in step 5 of part 1, points 2, 3 and 6, after reading `possibleSecrets` of `prw situation` again. Then handle all Copilot comments as in its point 8.
-5. Bring "Checks and reviews" in the description to the present state, with the invisible line after a new review: remove failures and findings of the earlier run only if a check or review of this run shows that they are solved. Then continue with [the condition between the parts](#between-the-parts). What the description still names from the earlier run counts there too.
+**Go straight to part 2** if all of this is true:
 
-In part 2, use the prepared release as [references/recovery.md](references/recovery.md) says. Take its version from `prw release find`, and calculate a new one only if it no longer fits.
+- It is the latest commit, here and on GitHub, and nothing is uncommitted.
+- `prw release check --pr <number> --commit <commit>` finds nothing `unexpected`, except files of the version, the changelog and `project.prepareCommand`.
+- The description names the reviewed commit in its invisible line `<!-- ship-request:reviewed <commit> -->`, and only documentation, release notes and the release commit changed after it. A rebase without conflicts does not count as a change.
+- This call and the settings ask for no review that the description does not list as done, and `--base` does not name another target.
+- [The condition between the parts](#between-the-parts) is met. What the description names as failed, not run or open counts as not met.
+
+Part 2 then uses this release and its `version`, as [references/recovery.md](references/recovery.md) says.
+
+**Otherwise take the release commit back and start with part 1,** which then finds the notes file again and runs as usual. Part 2 creates the release commit anew.
+
+1. Commit local changes that belong to the PR. Ask about others.
+2. If the release commit contains anything that is `unexpected` as above, somebody has added it: show it, and ask how to keep it.
+3. Remove only this commit and keep all later ones: `git rebase --onto <commit>^ <commit>`. As before any rebase, ask first if others have commits here or the PR has approvals.
+4. If somebody has edited this version's entry in the changelog, carry the edits over to the notes file.
 
 ### Questions at the start
 
 **Ask now,** together with the questions of step 1 of part 1, so that the rest can run through:
 
-- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Unless a release is already prepared, calculate it with `prw version --github --change <kind>` from the change as it is now. These `prw` calls belong to part 2, so give them `--skill merge-pr`, its arguments, and always `--base <target>`: its arguments do not contain `--base`, and without a PR the program would use the default branch.
+- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Calculate it with `prw version --github --change <kind>` from the change as it is now, unless this run goes straight to part 2 with a prepared release. These `prw` calls belong to part 2, so give them `--skill merge-pr`, its arguments, and always `--base <target>`: its arguments do not contain `--base`, and without a PR the program would use the default branch.
 - If `prepPr.rebase` is false: whether part 2 may rebase if the target moves or the PR is behind it, because step 3 of `merge-pr.md` does that whatever this setting says. If not, stop there instead of rebasing.
 - If the PR is a draft: whether to mark it ready before merging.
 - If the target is the branch of another open PR, that one has to be merged first. Ask whether to do only part 1, or to stop.
@@ -89,9 +98,9 @@ If the PR is a draft, mark it as ready only now that all of this is true, and re
 Follow [references/merge-pr.md](references/merge-pr.md) from its step 1 to its step 10, with these differences:
 
 - In step 1, read the PR, the protection and the settings anew, because this part has other flags and the PR now exists. Do not repeat the check whether the work is still needed, unless the target moved. Take a new `prw writers snapshot`.
-- In step 2, ask only what is still open or has changed. Unless a release is already prepared, calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask.
+- In step 2, ask only what is still open or has changed. Unless this run came straight here with a prepared release, calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask.
 - In step 4, continue the count of review rounds from part 1.
-- In step 5, `headCommit` for the list of changed files is the commit that was published before part 2.
+- In step 5, `headCommit` for the list of changed files is the commit that part 1 published. If part 1 did not run, follow what `merge-pr.md` says about continuing an earlier run.
 
 Failures here are handled as described there: it fixes what this PR caused, reviews the fix, and tests again. Anything it cannot solve stops the run before the merge, with the PR left open. After the merge, a problem stops only tags, releases and what follows them.
 

@@ -37,10 +37,9 @@ COMBINED = {skill: text["combines"] for skill, text in json.loads(read(os.path.j
 SKILLS.update({skill: sorted({name for part in parts for name in SKILLS[part]}) for skill, parts in COMBINED.items()})
 
 
-def steps(skill):
-    """The rules and steps of a skill as a file for the references folder of another one."""
-    text = read(os.path.join(ROOT, "skills", skill, "SKILL.md")).decode("utf-8").replace("\r\n", "\n")
-    _, separator, body = text.partition("\n## Rules\n")
+def steps(skill, content):
+    """The rules and steps from the SKILL.md of a skill as a file for the references folder of another one."""
+    _, separator, body = content.decode("utf-8").replace("\r\n", "\n").partition("\n## Rules\n")
     if not separator:
         raise SystemExit(f"skills/{skill}/SKILL.md has no section Rules.")
     body = body.replace("[references/", "[").replace("](references/", "](")
@@ -71,7 +70,7 @@ def expected():
         for name in references:
             files[f"skills/{skill}/references/{name}"] = read(os.path.join(ROOT, "shared/references", name))
         for part in COMBINED.get(skill, ()):
-            files[f"skills/{skill}/references/{part}.md"] = steps(part)
+            files[f"skills/{skill}/references/{part}.md"] = steps(part, read(os.path.join(ROOT, "skills", part, "SKILL.md")))
         files[f"skills/{skill}/usage.txt"] = flags.usage(skill, commands, version).encode()
     return files
 

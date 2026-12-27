@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import sys
 import unittest
-import unittest.mock
 
 from helpers import ROOT, RepositoryTest
 
@@ -43,10 +42,8 @@ class GeneratedFiles(unittest.TestCase):
                 self.assertNotIn("(references/", copy)
 
     def test_steps_are_found_with_the_line_ends_of_windows(self):
-        read = build.read
-        with unittest.mock.patch.object(build, "read", lambda path: read(path).replace(b"\n", b"\r\n")):
-            changed = build.steps("prep-pr")
-        self.assertEqual(changed, build.steps("prep-pr"))
+        unix = build.read(os.path.join(ROOT, "skills/prep-pr/SKILL.md")).replace(b"\r\n", b"\n")
+        self.assertEqual(build.steps("prep-pr", unix.replace(b"\n", b"\r\n")), build.steps("prep-pr", unix))
 
     def test_a_changed_default_makes_the_usage_text_outdated(self):
         with open(os.path.join(ROOT, "shared/commands.json"), encoding="utf-8") as file:
