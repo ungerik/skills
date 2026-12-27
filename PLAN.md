@@ -477,9 +477,9 @@ Commands are lists of arguments and run without a shell. A plain string is also 
 ### When the skills ask about settings
 
 - **`prep-pr` and `document-pr`** use defaults silently. They ask only when something is unclear, plus once each for a [missing version or changelog](#missing-version-or-changelog).
-- **`merge-pr` and `prep-and-merge-pr`** ask about `mergePr.tag` and `mergePr.release` if they are missing in the repository file, **even if your home file has a value**, because they publish something. They ask about `mergePr.targetRace` if neither file nor a flag has a value. They show the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*, and `targetRace` also *for all repositories*, saved in the home file.
+- **`merge-pr` and `prep-and-merge-pr`** ask about `mergePr.tag` and `mergePr.release` if they are missing in the repository file, **even if your home file has a value**, because they publish something. They ask about `mergePr.targetRace` if neither file nor a flag sets it to `"merge"` or `"stop"`. They show the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*, and `targetRace` also *for all repositories*, saved in the home file.
   - All other `mergePr` settings are used without a question, also from the home file. One line in the summary names the method, the message and what happens to the branch. If the repository or a rule of the target branch does not allow the configured method, the only allowed one takes its place. They ask if several are allowed, or if the method came from a flag or the repository file.
-  - A saved `"ask"` asks on every run without a flag for it. Any other saved value ends the question.
+  - A saved `"ask"` in the repository file asks on every run without a flag for it, whatever the home file says. Any other value saved in the file that counts ends the question.
   - `"targetRace"` is asked only when it matters for the target branch.
 - Only the settings you chose to save are written. Other content of the file stays as it is. The change is a separate commit on the PR branch, before the final CI run.
 - Saved settings reach the target branch with the PR. Until then, other PRs ask again.

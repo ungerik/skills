@@ -269,12 +269,14 @@ All keys below belong under `mergePr`. The skill asks about three of them until
 you save an answer, and uses the others without asking, also from your home file:
 
 - **`tag` and `release`** publish something, so only the repository file of the
-  target branch ends the question. A value in your home file is a
-  recommendation. They are skipped if this PR gets no version.
-- **`targetRace`** can be answered once for all repositories in your home file.
-  It is asked only where GitHub does not protect the target branch.
+  target branch ends the question. A value in your home file or from a flag is a
+  recommendation until then. They are skipped if this PR gets no version.
+- **`targetRace`** can be answered once for all repositories in your home file,
+  or for one run with `--set`. It is asked only where GitHub does not protect
+  the target branch.
 
-A saved `ask` prompts each time unless you give a concrete override. By default
+A saved `ask` in the repository file prompts each time unless you give a
+concrete flag override, even if your home file has another value. By default
 the version number is confirmed too, see `confirmVersion` below.
 
 | Key | Default | Accepted values and effect |
