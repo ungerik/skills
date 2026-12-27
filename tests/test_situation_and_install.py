@@ -414,7 +414,10 @@ class Skills(RepositoryTest):
             exit 0
         """)
         start = time.monotonic()
-        result = self.prw("dependencies", "--harness", "claude")
+        report = self.run_prw("dependencies", "--harness", "claude", env={"PYTHONWARNINGS": "always"})
+        self.assertEqual(report.returncode, 0)
+        self.assertEqual(report.stderr, "")
+        result = json.loads(report.stdout)
         self.assertLess(time.monotonic() - start, 5)  # a polite shutdown would take 5 seconds longer than the timeout
         self.assertIsNone(result["updateNotice"])
         self.assertEqual(result["stop"], [])

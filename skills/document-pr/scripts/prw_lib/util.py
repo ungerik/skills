@@ -95,8 +95,8 @@ def run(argv, cwd=None, env=None, timeout=60, stdin=None, alone=False, kill_on_t
         timed_out = False
     except subprocess.TimeoutExpired:
         if kill_on_timeout:
-            end_group(process, force=True)
-            process.wait()
+            with process:  # Close the pipes and reap the child without waiting for more output.
+                end_group(process, force=True)
             return Result(124, "", "", timed_out=True)
         timed_out = True
         out, err = _stop(process)
