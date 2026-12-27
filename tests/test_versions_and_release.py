@@ -205,6 +205,41 @@ class Release(RepositoryTest):
         self.assertIn("format", self.prw_error("version", "--", "--version", "v1.4.0.1"))
         self.assertEqual(self.prw("version", "--", "--version", "1.4.0")["next"], "v1.4.0")  # in the style of the repository
 
+    def test_minor_bump_skips_a_branch_entry_before_one_point_zero(self):
+        self.start({"VERSION": "0.13.0\n", "CHANGELOG.md": "# Changelog\n\n## [0.13.0]\n"}, tag="0.13.0")
+        self.write("VERSION", "0.14.0\n")
+        self.write("CHANGELOG.md", "# Changelog\n\n## [0.14.0]\n\n## [0.13.0]\n")
+        self.commit("Include a changelog entry in the PR")
+        answer = self.prw("version", "--pr", "7")
+        self.assertEqual((answer["next"], answer["questions"], answer["confirm"]), ("0.15.0", [], False))
+
+    def test_skip_numbers_already_in_the_pr_changelog(self):
+        self.start({".ship-request.json": '{"mergePr": {"confirmVersion": true}}'})
+        self.write("VERSION", "v1.3.0\n")
+        log = "# Changelog\n\n## [1.3.0] - 2026-01-02\n\n- Earlier work.\n\n" + CHANGELOG.split("# Changelog\n", 1)[1]
+        self.write("CHANGELOG.md", log)
+        self.commit("Include an earlier entry")
+        self.assertIn("already used", self.prw_error("version", "--", "--version", "v1.3.0"))
+        for args in (("--change", "feature"), ("--pr", "7")):
+            answer = self.prw("version", *args)
+            self.assertEqual((answer["next"], answer["tag"], answer["step"]), ("v1.4.0", "v1.4.0", "minor"))
+            self.assertEqual((answer["skippedVersions"], answer["questions"], answer["confirm"]), (["v1.3.0"], [], False))
+        self.assertEqual(self.read("CHANGELOG.md"), log)
+        self.prw("release", "prepare", "--pr", "7", "--version", answer["next"], "--date", "2026-12-27")
+        self.assertEqual(self.read("VERSION"), "v1.4.0\n")
+        self.assertEqual(self.read("CHANGELOG.md").count("Earlier work."), 1)
+        self.assertEqual(self.read("CHANGELOG.md").count("## [1.4.0]"), 1)
+        self.assertFalse(self.exists("_PR7_CHANGELOG.md"))
+
+    def test_repeated_branch_collisions_keep_the_step_and_other_confirmations(self):
+        self.start()
+        self.assertTrue(self.prw("version", "--pr", "7")["confirm"])
+        self.write("CHANGELOG.md", CHANGELOG + "\n## [v1.2.4]\n\n## [v1.2.5]\n\n## [v2.0.0]\n")
+        self.commit("Record three numbers")
+        patch = self.prw("version", "--change", "fix")
+        self.assertEqual((patch["next"], patch["skippedVersions"], patch["confirm"]), ("v1.2.6", ["v1.2.4", "v1.2.5"], False))
+        self.assertTrue(self.prw("version", "--change", "breaking")["confirm"])
+
     def test_a_number_that_is_taken_elsewhere(self):
         self.start()
         answer = self.prw("version", "--change", "fix", "--title", "v1.2.4: Something else")

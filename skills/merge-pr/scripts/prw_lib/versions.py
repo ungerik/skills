@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from .util import Problem, git, git_out, markdown_headings, read_text, show_file
+from .util import Problem, git, git_out, inside, markdown_headings, read_text, show_file
 
 PATTERN = r"v?\d+\.\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?"
 STEPS = ("major", "minor", "patch", "micro")
@@ -186,8 +186,8 @@ def tag_versions(root, merged=None):
     return [Version(name) for name in names if re.fullmatch(PATTERN, name)]
 
 
-def heading_versions(text):
-    found = [re.match(rf"\[?({PATTERN})(?![\w.])", title) for _, _, level, title in markdown_headings(text or "") if level <= 3]
+def heading_versions(text, max_level=3):
+    found = [re.match(rf"\[?({PATTERN})(?![\w.])", title) for _, _, level, title in markdown_headings(text or "") if level <= max_level]
     return [Version(match.group(1)) for match in found if match]
 
 
@@ -248,6 +248,14 @@ def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None
     base = highest
     if current is not None:
         base = Version(current.prefix + highest.bare)
+    # Release preparation inserts into the working copy. A PR can already have
+    # entries there that are absent from the target and all published releases.
+    branch_numbers = set()
+    if changelog and changelog != "none":
+        path = inside(root, changelog)
+        if os.path.isfile(path):
+            branch_numbers = {item.bare for item in heading_versions(read_text(path), max_level=6)}
+    skipped = []
     if version:
         chosen = Version(version)
         if len(chosen.numbers) != len(base.numbers):
@@ -257,6 +265,8 @@ def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None
         if chosen.key <= own.key:
             raise Problem(f"{version} is not higher than {own.text}, which already exists.")
         places = [name for name, group in used.items() if any(item.key == chosen.key for item in group)]
+        if chosen.bare in branch_numbers and "changelog" not in places:
+            places.append("PR changelog")
         if places:
             raise Problem(f"{version} is already used ({', '.join(places)}).")
         step = step_between(own, chosen)
@@ -279,7 +289,11 @@ def suggest(root, ref, source, changelog=None, titles=(), change=None, bump=None
         if step is None:
             raise Problem("Give the type of change, a step, or an exact version.")
         chosen = advance(base, step)
-    return {"current": current.text if current else None, "countedFrom": base.text if not version else None, "next": chosen.text,
+        while chosen.bare in branch_numbers:
+            skipped.append(chosen.text)
+            base = chosen
+            chosen = advance(base, step)
+    return {"current": current.text if current else None, "countedFrom": base.text if not version else None, "next": chosen.text, "skippedVersions": skipped,
             "tag": _tag_name(root, chosen, found["tags"]), "step": step, "preRelease": bool(chosen.pre), "latest": chosen.key > highest.key,
             # The next pre-release has the same three numbers, whatever the step.
             "confirm": (step == "major" and not base.pre and not version) or bool(questions), "questions": questions}

@@ -16,6 +16,13 @@ For a given PR, supply one positive number such as `123`, `#123`, or a GitHub
 PR URL for the repository you have open. A closed, unmerged PR stops the
 run. For a merged PR, `merge-pr` checks the result and resumes unfinished work.
 
+If a proposed version already appears in the PR changelog, the skills keep that
+entry and pick the next free number without asking. For example, a minor bump
+from `0.13.0` skips an existing `0.14.0` and proposes `0.15.0`. Preparation
+stores the bump in the PR notes. The merge checks again before assigning the
+number. An exact version request still has to be free. [Other confirmation
+rules](settings.md) still apply.
+
 ## Modes and overrides
 
 Choose one mode per call. Without a mode the skill performs the work.
@@ -28,6 +35,12 @@ Choose one mode per call. Without a mode the skill performs the work.
 | `--config` | Show effective settings, sources, detected checks and reviewer skills. |
 | `--dry-run` | Fetch and inspect the change. Preview writes, checks, reviewers, [documentation writers](settings.md#documentation-and-preparation) and questions. Leave the working tree, check records and GitHub unchanged. Run no project commands, reviewers or documentation writers. |
 | `--install` | Start the interactive wizard. Confirm installations, settings and copies before applying them. You [install missing review skills](review-skills.md) yourself. |
+
+During a normal run, `--doctor` or `--dry-run`, each skill checks GitHub for a newer
+release of `ship-request`. If it finds one, it shows [how to update](../README.md#install)
+once and continues. If the check fails, the skill continues silently.
+The installer skips the check. So do runs where `GH_HOST` names a host other
+than `github.com`.
 
 `--prefix [name]` works only with `--install`. It copies the skills under names
 such as `/erik-prep-pr`. Without a name, it suggests the one already used, else

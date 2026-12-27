@@ -4,7 +4,7 @@ import unittest
 
 import helpers  # noqa: F401 - makes prw_lib importable
 
-from prw_lib import versions
+from prw_lib import naming, versions
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFESTS = (".claude-plugin/plugin.json", "plugin.json")
@@ -22,6 +22,10 @@ class Plugin(unittest.TestCase):
             version = file.read().strip()
         for path in MANIFESTS:
             self.assertEqual(load(path)["version"], version, path)
+
+        for skill in naming.NAMES:
+            with open(os.path.join(ROOT, "skills", skill, "scripts/prw_lib/data/VERSION"), encoding="ascii") as file:
+                self.assertEqual(file.read().strip(), version, skill)
 
     def test_merge_pr_finds_the_manifests(self):
         for path in MANIFESTS:

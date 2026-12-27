@@ -49,7 +49,7 @@ Grok Build in the terminal, this installs all skills of the plugin.
 | --- | --- |
 | Claude Code | `claude plugin install mattpocock-skills@claude-plugins-official` |
 | Codex | `codex plugin marketplace add mattpocock/skills`<br>`codex plugin add mattpocock-skills@mattpocock` |
-| Antigravity | `git clone --single-branch --depth 1 https://github.com/mattpocock/skills.git ~/mattpocock-skills`<br>`ln -s ~/mattpocock-skills/skills/engineering/code-review ~/.gemini/config/skills/mattpocock-code-review` |
+| Antigravity | `git clone --single-branch --depth 1 https://github.com/mattpocock/skills.git ~/mattpocock-skills`<br>`mkdir -p ~/.gemini/config/skills`<br>`ln -s ~/mattpocock-skills/skills/engineering/code-review ~/.gemini/config/skills/mattpocock-code-review` |
 | Grok Build in the terminal | `grok plugin install mattpocock/skills --trust` |
 | Grok Build app | `git clone --single-branch --depth 1 https://github.com/mattpocock/skills.git ~/mattpocock-skills`<br>`mkdir -p ~/.cursor/skills`<br>`ln -s ~/mattpocock-skills/skills/engineering/code-review ~/.cursor/skills/mattpocock-code-review` |
 

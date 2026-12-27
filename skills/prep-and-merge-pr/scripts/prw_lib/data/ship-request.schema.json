@@ -189,7 +189,7 @@
         "method": {"enum": ["squash", "merge", "rebase"], "default": "squash"},
         "message": {"enum": ["notes", "github"], "default": "notes", "description": "Message of a squash commit. notes: title, number, release notes and co-authors. github: what the repository setting on GitHub produces."},
         "versionPerPr": {"type": "boolean", "default": true, "description": "One version per PR. prep-pr reads it too."},
-        "confirmVersion": {"type": "boolean", "default": true, "description": "Confirm the actual number before using it."},
+        "confirmVersion": {"type": "boolean", "default": true, "description": "Confirm the number unless the PR changelog already contains the proposed version and the skill picks the next free one. Other required confirmations still apply."},
         "tag": {"enum": ["ask", "always", "never"], "default": "ask"},
         "release": {"enum": ["ask", "always", "never"], "default": "ask"},
         "deleteBranch": {"enum": ["auto", "always", "never"], "default": "auto", "description": "auto: what the repository setting on GitHub does."},

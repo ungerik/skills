@@ -51,6 +51,8 @@ Other agents, or single skills, work with either of these installers. Neither up
 
 Use only one way per agent, or the skills appear twice. If you copied the skill folders before, delete those copies first.
 
+At the start of a run and with `--doctor`, each skill checks GitHub for a newer release of `ship-request`. If one is available, you see a link to the update instructions above. The skills never install updates themselves.
+
 ### Names with your own prefix
 
 If another skill has the same name, or you want to recognize yours, give these skills a prefix, such as `/erik-prep-pr`. They still find each other, even with different prefixes.

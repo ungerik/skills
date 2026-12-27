@@ -99,7 +99,7 @@ prw notes read [--pr <number>]
 
 ## Version step
 
-Suggest the step from the whole change: `breaking`, `feature`, `fix` or `internal`. The highest applicable one counts. `prw version --change <type>` translates it into a step for the repository's format. Store its `step`, also for a pre-release.
+Suggest the step from the whole change: `breaking`, `feature`, `fix` or `internal`. The highest applicable one counts. `prw version --change <type>` translates it into a step for the repository's format. Store its `step`, also for a pre-release. If `skippedVersions` lists numbers already in the PR changelog, leave the entries and version files alone. Keep writing this PR’s notes and report the next free number without asking how to reconcile the files. The merge recalculates it.
 
 ## Title
 
