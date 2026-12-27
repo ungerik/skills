@@ -12,7 +12,7 @@ import time
 from . import records
 from .situation import secret_file
 from .skills import replaces_official_review
-from .util import OutOfTime, Problem, _stop, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, without_programs_of, without_repository, without_secrets
+from .util import OutOfTime, Problem, contains_secret, default_branch, end_group, git, git_out, ready_to_stop, resolve, run_outside, start, temporary_clone, temporary_worktree, time_limit, without_programs_of, without_repository, without_secrets
 
 READ_TOOLS = ["Read", "Grep", "Glob", "Agent", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
               "Bash(git merge-base *)", "Bash(git rev-parse *)", "Bash(git ls-files *)", "Bash(git blame *)"]
@@ -230,43 +230,48 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
     return answer
 
 
-def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False):
-    """An adversarial review by Codex in a read-only sandbox. With `edit`, a task that may write files, but not into .git."""
+def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False, patch=False):
+    """An adversarial review by Codex in a read-only sandbox. With `edit`, a task that may write files, but not into .git.
+
+    `patch` says that the prompt contains the change, so that an answer is possible without reading anything.
+    """
+    seen = {"tried": 0, "succeeded": 0, "error": None}
+
+    def on_message(message):
+        item, error = message.get("item"), message.get("error")
+        if message.get("type") == "item.completed" and isinstance(item, dict) and item.get("type") == "command_execution":
+            seen["tried"] += 1
+            seen["succeeded"] += item.get("exit_code") == 0  # null if the command was rejected
+        elif message.get("type") in ("error", "turn.failed"):
+            seen["error"] = (error.get("message") if isinstance(error, dict) else message.get("message")) or seen["error"]
+        return None
+
     env, removed = clean_environment()
     untrusted = repository_configuration(root)
     before = _state(root)
     with tempfile.TemporaryDirectory(prefix="prw-") as folder:
-        output, errors = os.path.join(folder, "answer.md"), os.path.join(folder, "log")
-        argv = ["codex", "exec", "--sandbox", "workspace-write" if edit else "read-only", "--ephemeral", "--color", "never", "-C", root, "-o", output,
+        output = os.path.join(folder, "answer.md")
+        argv = ["codex", "exec", "--sandbox", "workspace-write" if edit else "read-only", "--ephemeral", "--json", "-C", root, "-o", output,
+                # Nobody can approve anything here. In an untrusted repository, Codex would otherwise ask before each command, even `git diff`,
+                # and then reject it. The sandbox stays the limit: a command that it blocks fails.
+                "-c", 'approval_policy="never"',
                 # Codex starts MCP servers that a trusted repository names.
                 *(["-c", f'projects={{{json.dumps(root)}={{trust_level="untrusted"}}}}'] if untrusted else []),
-                *(["-c", 'approval_policy="never"'] if edit else ["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]),
+                *([] if edit else ["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]),
                 *(["-m", model] if model else []), *(["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []), "-"]
-        reason, code = None, None
-        try:
-            with open(errors, "wb") as log:
-                process = start(argv, cwd=root, env=env, stdin=subprocess.PIPE, stdout=log, stderr=log)
-                try:
-                    ready_to_stop(process)
-                    process.communicate(prompt.encode(), timeout=timeout_minutes * 60)
-                except subprocess.TimeoutExpired:
-                    _stop(process)
-                    reason = "It did not finish in time."
-                except BaseException:
-                    _stop(process)
-                    raise
-                finally:
-                    # Also after its end, because something it started could go on editing.
-                    end_group(process, force=True)
-                code = process.returncode
-        except OSError as error:
-            reason = f"codex cannot start: {error}"
+        code, reason, said = _stream(argv, env, root, timeout_minutes * 60, prompt, on_message)
         text = open(output, encoding="utf-8").read().strip() if os.path.isfile(output) else ""
-        log = open(errors, encoding="utf-8", errors="replace").read() if os.path.isfile(errors) else ""
-    if not reason and code != 0:
-        reason = f"Codex failed (exit code {code}): {log.strip()[-500:]}"
-    elif not reason and not text:
-        reason = "Codex gave no answer."
+    details = str(seen["error"] or said)[-500:]
+    if not reason:
+        if code != 0:
+            reason = f"Codex failed (exit code {code}): {details}"
+        elif not text:
+            reason = f"Codex gave no answer. {details}".rstrip()
+        elif seen["tried"] and not seen["succeeded"]:
+            # Codex reads files only with commands. It answers and ends with 0 even if none of them could run.
+            reason = f"Codex could not read the repository: none of its {seen['tried']} commands succeeded. Its answer: {text[:500]}"
+        elif not seen["tried"] and not edit and not patch:
+            reason = f"Codex answered without looking at the change: it ran no command. Its answer: {text[:500]}"
     changed, problem = _judge_changes(before, _state(root), edit)
     return {"reviewer": "Codex adversarial review", "ran": not reason, "reason": reason, "removedVariables": removed, "changedFiles": changed,
             "problem": problem, "usable": not reason and not problem, "result": text if not reason else None,

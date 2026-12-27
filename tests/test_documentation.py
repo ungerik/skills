@@ -120,6 +120,14 @@ class Writers(RepositoryTest):
         self.assertIn("git diff " + self.git("rev-parse", "origin/main"), call["stdin"])
         self.assertNotIn("Run no commands except", call["stdin"])  # Codex reads files with commands
 
+    def test_codex_that_could_not_run_any_command_did_not_write(self):
+        self.agy(left=usage(0))
+        rejected = {"type": "item.completed", "item": {"type": "command_execution", "exit_code": None, "status": "failed"}}
+        self.codex(action=f"print({json.dumps(rejected)!r})")
+        answer = self.document()
+        self.assertEqual((answer["written"], answer["result"]), (False, None))
+        self.assertIn("could not read the repository", answer["skipped"][1]["reason"])
+
     def test_the_limit_of_other_models_does_not_count(self):
         self.agy(left=usage(0.5, others=0))
         self.assertEqual(self.document()["writer"]["harness"], "antigravity")

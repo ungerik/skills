@@ -16,6 +16,12 @@ from prw_lib.util import contains_secret, end_group, without_secrets
 HEAD, OLD = "a" * 40, "b" * 40
 
 
+def codex_ran(*exit_codes):
+    """Python code that reports commands like `codex exec --json`. Without an exit code, the command was rejected."""
+    return "; ".join("print({!r})".format(json.dumps({"type": "item.completed", "item": {
+        "type": "command_execution", "command": "git diff", "aggregated_output": "", "exit_code": code, "status": "failed" if code != 0 else "completed"}})) for code in exit_codes)
+
+
 def comment(author, body="text", copilot=False, kind="User"):
     return {"id": "c", "body": body, "url": "https://example.com", "createdAt": "x", "author": {"login": author, "__typename": kind},
             "pullRequestReview": {"id": "r", "isCopilotCodeReview": copilot}}
@@ -264,9 +270,10 @@ class Reviewers(RepositoryTest):
         env = {"OPENAI_API_KEY": "fake", "CODEX_ACCESS_TOKEN": "fake", "ANTHROPIC_AUTH_TOKEN": "fake", "CLAUDE_CODE_OAUTH_TOKEN": "fake"}
         self.prw("review", "code-review", env=env)
         self.assertFalse(set(env) & set(self.call()["variables"]))
-        self.program("codex", """\
+        self.program("codex", f"""\
             #!/usr/bin/env python3
             import os, sys
+            {codex_ran(0)}
             open(sys.argv[sys.argv.index("-o") + 1], "w").write(" ".join(os.environ))
             """)
         answer = self.prw("review", "adversarial", "--harness", "claude", env=env)
@@ -297,9 +304,10 @@ class Reviewers(RepositoryTest):
 
     def test_a_pr_cannot_make_the_reviewer_run_its_hooks(self):
         self.fake_claude()
-        self.program("codex", """\
+        self.program("codex", f"""\
             #!/usr/bin/env python3
             import sys
+            {codex_ran(0)}
             open(sys.argv[sys.argv.index("-o") + 1], "w").write(" ".join(sys.argv))
             """)
         codex = ("review", "adversarial", "--reviewer", "codex")
@@ -314,7 +322,11 @@ class Reviewers(RepositoryTest):
             arguments = self.call()["arguments"]
             self.assertEqual(arguments[arguments.index("--setting-sources") + 1], "user")
             self.assertIn("--strict-mcp-config", arguments)
-            self.assertIn(f'projects={{"{self.root}"={{trust_level="untrusted"}}}}', self.prw(*codex)["result"])
+            command = self.prw(*codex)["result"]
+            self.assertIn(f'projects={{"{self.root}"={{trust_level="untrusted"}}}}', command)
+            # In an untrusted repository, Codex would ask before every command, and nobody could answer.
+            self.assertIn('approval_policy="never"', command)
+            self.assertIn("--sandbox read-only", command)
 
     def test_every_place_for_configuration_of_a_reviewer_is_found(self):
         from prw_lib.reviewers import repository_configuration
@@ -332,13 +344,47 @@ class Reviewers(RepositoryTest):
         self.assertEqual(repository_configuration(self.root), [".claude"])
 
     def test_codex_failures_are_not_reported_as_no_findings(self):
-        write = 'open(sys.argv[sys.argv.index("-o") + 1], "w").write("fine")'
+        write = codex_ran(0) + '; open(sys.argv[sys.argv.index("-o") + 1], "w").write("fine")'
         for action, words in (('sys.exit("no login")', "no login"), ("pass", "no answer"), (write + '; open("a.txt", "w").write("x")', "Files changed")):
             with self.subTest(action):
                 self.program("codex", "#!/usr/bin/env python3\nimport sys\n" + action + "\n")
                 answer = self.prw("review", "adversarial", "--reviewer", "codex")
                 self.assertFalse(answer["usable"])
                 self.assertIn(words, answer["reason"] or answer["problem"])
+
+    def test_codex_that_could_not_read_the_repository_has_not_reviewed_it(self):
+        self.write_home("changes.patch", "+resolution")
+        patch = ("--skill", "merge-pr", "--patch", os.path.join(self.home, "changes.patch"))
+        for codes, arguments, words in (((None, None), (), "none of its 2 commands succeeded"),  # rejected
+                                        ((71,), (), "none of its 1 commands succeeded"),  # the sandbox of Codex cannot start inside another one
+                                        ((None,), patch, "none of its 1 commands succeeded"),
+                                        ((), (), "ran no command"),
+                                        ((None, 1, 0), (), None),  # single commands may fail
+                                        ((), patch, None)):  # the change was in the prompt
+            with self.subTest(codes=codes, arguments=arguments):
+                # The words of the answer do not matter: a real review can mention approvals, too.
+                self.program("codex", f"""\
+                    #!/usr/bin/env python3
+                    import sys
+                    {codex_ran(*codes) or "pass"}
+                    open(sys.argv[sys.argv.index("-o") + 1], "w").write("Review blocked: approval request failed.")
+                    """)
+                answer = self.prw("review", "adversarial", "--reviewer", "codex", "--base", "main", *arguments)
+                self.assertEqual((answer["ran"], answer["usable"]), (not words, not words))
+                self.assertEqual(answer["result"], None if words else "Review blocked: approval request failed.")
+                if words:
+                    self.assertIn(words, answer["reason"])
+                    self.assertIn("Review blocked", answer["reason"])
+
+    def test_the_error_of_codex_is_named(self):
+        self.program("codex", """\
+            #!/usr/bin/env python3
+            import json, sys
+            print(json.dumps({"type": "turn.failed", "error": {"message": "The model is not supported."}}))
+            sys.exit(1)
+            """)
+        answer = self.prw("review", "adversarial", "--reviewer", "codex")
+        self.assertEqual((answer["usable"], answer["reason"]), (False, "Codex failed (exit code 1): The model is not supported."))
 
     def test_a_program_that_has_just_ended_can_be_stopped(self):
         process = subprocess.Popen(["true"], start_new_session=True)
@@ -386,10 +432,11 @@ class Reviewers(RepositoryTest):
         self.assertIn("origin/HEAD", self.prw("review", "security-review", "--base", "main")["reason"])
 
     def test_adversarial_by_the_other_vendor(self):
-        self.program("codex", '''\
+        self.program("codex", f'''\
             #!/usr/bin/env python3
             import json, os, sys
-            json.dump({"arguments": sys.argv[1:], "stdin": sys.stdin.read()}, open(os.environ["FAKE_GH"] + "/codex.json", "w"))
+            {codex_ran(0)}
+            json.dump({{"arguments": sys.argv[1:], "stdin": sys.stdin.read()}}, open(os.environ["FAKE_GH"] + "/codex.json", "w"))
             open(sys.argv[sys.argv.index("-o") + 1], "w").write("One problem.")
             ''')
         self.write_home("request.md", "Serve Markdown.")

@@ -858,7 +858,7 @@ It runs if the change touches one of these. The size of a change alone is not a 
 - communication between processes
 - CI, versioning, release scripts, or rules that block or allow merges
 
-Codex is called with `codex exec --sandbox read-only --ephemeral`, Claude with `claude -p --permission-mode plan --permission-prompts none --no-session-persistence`. The request contains the diff range, the original request, the risks found, and the task: find concrete ways in which this change fails, with file, line, trigger and consequence. The rules for login and provider above apply to both.
+Codex is called with `codex exec --sandbox read-only --ephemeral --json -c 'approval_policy="never"'`, Claude with `claude -p --permission-mode plan --permission-prompts none --no-session-persistence`. The request contains the diff range, the original request, the risks found, and the task: find concrete ways in which this change fails, with file, line, trigger and consequence. The rules for login and provider above apply to both.
 
 ### Scheduling read-only reviews
 
