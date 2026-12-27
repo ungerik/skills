@@ -206,7 +206,8 @@ def cmd_version(options):
     result["source"] = source
     result["manifests"] = versions.manifests(root, target, result["current"], loaded["values"]["project"]["manifests"], source) if result["current"] else []
     # The notes file belongs to the PR, so its author cannot decide alone on an exact number.
-    result["confirm"] = result["confirm"] or bool(from_notes and exact) or loaded["values"]["mergePr"]["confirmVersion"]
+    confirm = loaded["values"]["mergePr"]["confirmVersion"] and not result.get("skippedVersions")
+    result["confirm"] = result["confirm"] or bool(from_notes and exact) or confirm
     if versions.is_shallow(root):
         result["questions"].append("This is a shallow clone, so tags can be missing. Run git fetch --unshallow --tags.")
     return result

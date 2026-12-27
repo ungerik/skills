@@ -98,7 +98,7 @@ If the PR is a draft, mark it as ready only now that all of this is true, and re
 Follow [references/merge-pr.md](references/merge-pr.md) from its step 1 to its step 10, with these differences:
 
 - In step 1, read the PR, the protection and the settings anew, because this part has other flags and the PR now exists. Do not repeat the check whether the work is still needed, unless the target moved. Take a new `prw writers snapshot`.
-- In step 2, ask only what is still open or has changed. Unless this run came straight here with a prepared release, calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask.
+- In step 2, ask only what is still open or has changed. Unless this run came straight here with a prepared release, calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask unless the version picker skipped occupied numbers and requires no confirmation or other answer.
 - In step 4, continue the count of review rounds from part 1.
 - In step 5, `headCommit` for the list of changed files is the commit that part 1 published. If part 1 did not run, follow what `merge-pr.md` says about continuing an earlier run.
 

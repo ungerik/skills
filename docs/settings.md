@@ -284,7 +284,7 @@ the version number is confirmed too, see `confirmVersion` below.
 | `method` | `"squash"` | `squash`, `merge`, `rebase`. If GitHub's rules forbid it, the only allowed method is used, or the skill asks. |
 | `message` | `"notes"` | Who writes the message of a squash commit. See below. |
 | `versionPerPr` | `true` | Boolean. With `false`, collect notes under Unreleased if a changelog exists and skip the version, tag and release. |
-| `confirmVersion` | `true` | Boolean. Ask before assigning a number. Even when off, first versions, automatic major increases, exact numbers from notes and conflicting sources can require confirmation. |
+| `confirmVersion` | `true` | Boolean. Ask before assigning a number. If the PR changelog already contains the proposed number, the skill repeats the same increment until it finds a free number and skips the routine confirmation. Even when off, first versions, automatic major increases, exact numbers from notes and conflicting sources can require confirmation. |
 | `tag` | `"ask"` | `ask`, `always`, `never` for creating a tag. |
 | `release` | `"ask"` | `ask`, `always`, `never` for publishing a GitHub release. |
 | `deleteBranch` | `"auto"` | `auto` follows GitHub's repository policy. `always` or `never` controls remote branch deletion by the skill. |

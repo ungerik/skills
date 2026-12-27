@@ -64,7 +64,7 @@ Also warn if code changed after `lastReviewedCommit`, other than through a rebas
 
 ## 2. Ask everything at once
 
-Collect, before changing anything: `prw settings questions` ([references/settings.md](references/settings.md)), a missing version source or changelog, and the number from `prw version --github --pr <number>` ([references/versions.md](references/versions.md)). For Go repositories, also run `prw go tags --version <tag>`: its problems and questions belong here. Then ask in one batch, for example:
+Collect, before changing anything: `prw settings questions` ([references/settings.md](references/settings.md)), a missing version source or changelog, and the number from `prw version --github --pr <number>` ([references/versions.md](references/versions.md)). For Go repositories, also run `prw go tags --version <tag>`: its problems and questions belong here. If `skippedVersions` is nonempty and `confirm` is false with no open version questions, report the next free number and skip the version question. Ask the remaining questions in one batch, for example:
 
 > **PR #123 "Serve Markdown documents" can be prepared for merging.** It adds a feature. No review has run on it.
 >
@@ -139,7 +139,7 @@ If `pushDismissesApprovals` removed approvals, say who needs to approve again, a
 | `gap` | `mergePr.targetRace` or the user's answer decides: merge, or stop. If `unreadable` is not empty, say that the rules could not be read. |
 
 1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and merging by itself. Check again for early tags or publication. For a tagged PR, verify [the recorded head, target and tag](references/recovery.md#an-early-tag) and the build before merging. Stop on any drift.
-2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. If the target keeps moving faster than CI, say so and ask.
+2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. If the version changed, follow the confirmation rules in [references/versions.md](references/versions.md). If the target keeps moving faster than CI, say so and ask.
 3. **Only for an approved early tag**, follow [the tagging and build instructions](references/ci.md#when-the-project-needs-a-tag-before-merge) and the project rules in step 9 (tag and release). Skip completed work. Repeat the readiness check after the build and any required publication. Use only a merge commit.
 4. Merge with the method and the expected commit. `mergePr.message` decides who writes the message, so **never ask about the message or about using `gh` for it**:
 
