@@ -148,6 +148,11 @@ against GitHub before confirming further work.
 - **A reviewer is missing.** Run `/prep-pr --doctor`. Start a fresh session
   for an installed but unloaded skill. Use `/prep-pr --install` for missing
   tools, and [install missing review skills](review-skills.md) yourself. If no code review succeeds, preparation asks how to proceed.
+- **A Codex review could not read the repository.** Codex reads files through
+  commands, so if none of its commands could run, its answer does not count as
+  a review. One possible cause is that the calling agent runs inside a sandbox
+  of its own, which keeps Codex's sandbox from starting (seen on macOS). Run
+  the review again outside that sandbox.
 - **The agent stopped at the review round limit.** Continue, publish or merge
   with the open points listed, or stop. For another limit, use
   `--review-rounds COUNT` or save [`reviews.maxRounds`](settings.md#reviewers).
@@ -155,7 +160,8 @@ against GitHub before confirming further work.
 - **A documentation writer was skipped.** Run `/prep-pr --doctor` to see
   whether a tool is missing, not logged in, out of usage, or blocked by
   repository configuration such as `.agents/hooks.json` or `.gemini/config.json`
-  (including in nested repositories). Change the order or
+  (including in nested repositories). Codex is also skipped if none of its
+  commands could run. Change the order or
   set `[]` in [`documentation.models`](settings.md#documentation-and-preparation).
 - **A new setting seems ignored.** Run `/prep-pr --config` and check its
   source. Preview a proposed value with [a one-run override](settings.md#precedence-and-scope).
