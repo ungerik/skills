@@ -402,6 +402,7 @@ class Skills(RepositoryTest):
         other_host = self.prw("dependencies", "--harness", "claude", env={"GH_HOST": "git.example.org"})
         self.assertIsNone(other_host["updateNotice"])
         self.assertEqual(self.gh_calls().count(query), 2 * len(naming.NAMES))
+        self.assertEqual(self.prw("dependencies", "--harness", "claude", env={"GH_HOST": ""})["updateNotice"], notice)
 
     def test_stalled_release_lookup_does_not_wait_for_graceful_shutdown(self):
         self.program("gh", """#!/bin/sh
@@ -414,7 +415,7 @@ class Skills(RepositoryTest):
         """)
         start = time.monotonic()
         result = self.prw("dependencies", "--harness", "claude")
-        self.assertLess(time.monotonic() - start, 5)
+        self.assertLess(time.monotonic() - start, 5)  # a polite shutdown would take 5 seconds longer than the timeout
         self.assertIsNone(result["updateNotice"])
         self.assertEqual(result["stop"], [])
 

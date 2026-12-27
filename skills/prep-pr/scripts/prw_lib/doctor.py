@@ -152,7 +152,7 @@ def chosen_skills(values):
 
 def update_notice():
     """Only compare published releases. A failed check never affects the run."""
-    if os.environ.get("GH_HOST", "github.com").lower() != "github.com":
+    if (os.environ.get("GH_HOST") or "github.com").lower() != "github.com":  # gh treats an empty value as not set
         return None
     try:
         installed = flags.skill_version()
