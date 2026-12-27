@@ -25,7 +25,7 @@ def _context(options):
 def _harness(options):
     name = options.harness or doctor.detect_harness()
     if not name:
-        raise Problem("Say which harness runs this skill: --harness claude, codex or antigravity.")
+        raise Problem("Say which harness runs this skill: --harness " + ", ".join(skills.HARNESSES) + ".")
     return name
 
 
@@ -445,7 +445,8 @@ def cmd_install(options):
         return install.copy(options.folder, options.name, options.replace, prefix, skills.current_root())
     _, loaded = _context(options)
     found = doctor.harnesses()
-    present = [name for name, item in found.items() if item["state"] != "not installed"]
+    # The app of the current harness can be there without its terminal program.
+    present = [name for name, item in found.items() if item["state"] != "not installed" or name == doctor.detect_harness()]
     return {"harnesses": found, "missingSkills": {name: install.missing(name, loaded["values"], loaded["root"]) for name in present},
             "ownSkills": install.status(loaded["root"]), "proposedPrefix": install.proposed_prefix(loaded["root"])}
 

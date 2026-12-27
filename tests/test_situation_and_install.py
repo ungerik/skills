@@ -180,6 +180,120 @@ class Skills(RepositoryTest):
         self.assertEqual(skill["name"], "mattpocock-skills:code-review")
         self.assertIn("1.10.0", skill["path"])
 
+    def test_grok_finds_its_own_plugins_and_those_of_other_agents(self):
+        """The layout that `grok plugin install mattpocock/skills --trust` of Grok 2.0.25 leaves."""
+        self.write_home(".claude/plugins/cache/official/mattpocock-skills/1.10.0/skills/engineering/code-review/SKILL.md", MATT)
+        self.assertEqual(self.find("grok")["skills"]["mattpocockReview"]["skill"]["name"], "mattpocock-skills:code-review")
+        shutil.rmtree(os.path.join(self.home, ".claude"))
+        folder = ".grok/installed-plugins/skills-bce86e95"
+        self.write_home(folder + "/skills/engineering/code-review/SKILL.md", MATT)
+        self.write_home(folder + "/.claude-plugin/plugin.json", '{"name": "mattpocock-skills"}')
+        self.assertEqual(self.find("grok")["skills"]["mattpocockReview"]["state"], "missing")  # its origin is unknown
+        self.git("init", "-q", os.path.join(self.home, folder))
+        self.git("remote", "add", "origin", "https://github.com/mattpocock/skills", cwd=os.path.join(self.home, folder))
+        skill = self.find("grok", "--loaded", "code-review")["skills"]["mattpocockReview"]
+        self.assertEqual((skill["state"], skill["skill"]["name"]), ("ready", "mattpocock-skills:code-review"))
+        os.makedirs(os.path.join(self.home, ".grok/plugins"))
+        os.rename(os.path.join(self.home, folder), os.path.join(self.home, ".grok/plugins/matt"))
+        self.assertEqual(self.find("grok")["skills"]["mattpocockReview"]["skill"]["name"], "mattpocock-skills:code-review")
+        # Where `setup --host cursor` of gstack puts its skills.
+        gstack = self.checkout("gstack", "https://github.com/garrytan/gstack.git", ".cursor/skills/gstack-review", GSTACK.format("gstack-review"))
+        self.link(gstack, ".cursor/skills/gstack-review")
+        self.assertEqual(self.find("grok")["skills"]["gstackReview"]["skill"]["name"], "gstack-review")
+        self.assertEqual(self.find("codex")["skills"]["gstackReview"]["state"], "missing")
+
+    def test_a_grok_plugin_without_a_usable_manifest(self):
+        for content in ("[]", "{", '{"name": 1}'):
+            with self.subTest(content):
+                self.write_home(".grok/installed-plugins/other-0123abcd/plugin.json", content)
+                self.write_home(".grok/installed-plugins/other-0123abcd/skills/code-review/SKILL.md", MATT)
+                self.assertEqual(self.find("grok")["skills"]["mattpocockReview"]["rejected"][0]["name"], "other:code-review")
+
+    def test_grok_is_recognized(self):
+        self.fake_gh([["--version", "gh 2"], ["auth status", "ok"]])
+
+        def finds(env):
+            return self.run_prw("doctor", env=env).stdout
+        for env in ({"GROK_AGENT": "1"}, {"CURSOR_AGENT": "1"}):
+            self.assertIn("Reviewers in grok", finds(env))
+        # Somebody can choose an agent for Grok with the same variable.
+        self.assertNotIn("Reviewers in grok", finds({"GROK_AGENT": "my-agent"}))
+        self.assertIn("Reviewers in claude", finds({"GROK_AGENT": "1", "CLAUDECODE": "1"}))
+        # The user can have a key for Codex. Codex itself can also be started by Grok.
+        self.assertIn("Reviewers in grok", finds({"GROK_AGENT": "1", "CODEX_API_KEY": "x"}))
+        self.assertIn("Reviewers in codex", finds({"GROK_AGENT": "1", "CODEX_THREAD_ID": "x"}))
+        self.assertIn("Reviewers in codex", finds({"GROK_AGENT": "1", "CODEX_SANDBOX_NETWORK_DISABLED": "1"}))
+        self.assertIn("Reviewers in codex", finds({"CODEX_API_KEY": "x"}))
+        self.assertIn("Reviewers in grok", finds({"GROK_AGENT": "1", "CODEX_THREAD_ID": ""}))
+        self.assertIn("Reviewers in grok", finds({"GROK_AGENT": "1", "ANTIGRAVITY_API_KEY": "x"}))
+        self.assertIn("Reviewers in grok", finds({"GROK_AGENT": "1", "ANTIGRAVITY_CLI_ALIAS": "agy", "ANTIGRAVITY_AGENT": ""}))
+        self.assertIn("Reviewers in antigravity", finds({"GROK_AGENT": "1", "ANTIGRAVITY_AGENT": "1"}))
+
+    def test_a_loaded_skill_wins_over_a_plugin_that_is_not_loaded(self):
+        self.write_home(".claude/plugins/cache/official/mattpocock-skills/1.10.0/skills/engineering/code-review/SKILL.md", MATT)
+        matt = self.checkout("matt", "https://github.com/mattpocock/skills", "code-review", MATT)
+        self.link(matt, ".cursor/skills/mattpocock-code-review")
+        # Another skill called code-review, such as the one of Claude Code, does not mean that the plugin is loaded.
+        for loaded, place in (("mattpocock-code-review", "personal"), ("code-review,mattpocock-code-review", "personal"),
+                              ("mattpocock-skills:code-review", "plugin")):
+            found = self.find("grok", "--loaded", loaded)["skills"]["mattpocockReview"]
+            self.assertEqual((found["state"], found["skill"]["place"]), ("ready", place))
+        self.assertEqual(self.find("grok")["skills"]["mattpocockReview"]["skill"]["place"], "plugin")
+
+    def test_grok_gets_the_verified_folder_of_a_skill(self):
+        """With `setup --host cursor --prefix`, gstack puts a skill named review into the folder gstack-review.
+
+        The app lists it by its folder, the terminal program by its name, and the repository can have a skill with either name.
+        So the agent reads the skill in the verified folder instead of calling it.
+        """
+        gstack = self.checkout("gstack", "https://github.com/garrytan/gstack.git", ".cursor/skills/gstack-review", GSTACK.format("review"))
+        self.link(gstack, ".cursor/skills/gstack-review")
+        self.write(".agents/skills/gstack-review/SKILL.md", GSTACK.format("review"))
+        for loaded in ("review,gstack-review", "gstack-review", "review"):
+            found = self.find("grok", "--loaded", loaded)["skills"]["gstackReview"]
+            self.assertEqual((found["state"], os.path.realpath(gstack)), ("ready", found["skill"]["realPath"]))
+            self.assertEqual(found["rejected"][0]["place"], "repository")
+
+    def test_a_new_session_does_not_bring_plugins_of_claude_code_into_the_grok_app(self):
+        self.write_home(".claude/plugins/cache/official/mattpocock-skills/1.10.0/skills/engineering/code-review/SKILL.md", MATT)
+        self.assertIn("docs/review-skills.md", self.find("grok", "--loaded", "other")["skills"]["mattpocockReview"]["fix"])
+        self.assertNotIn("docs/review-skills.md", self.find("claude", "--loaded", "other")["skills"]["mattpocockReview"]["fix"])
+
+    def test_the_digits_of_a_hash_are_not_a_version(self):
+        self.write_home(".claude/plugins/cache/official/mattpocock-skills/1.10.0/skills/engineering/code-review/SKILL.md", MATT)
+        self.write_home(".cursor/plugins/cache/official/mattpocock-skills/99e86d95/skills/engineering/code-review/SKILL.md", MATT)
+        self.assertIn("1.10.0", self.find("grok")["skills"]["mattpocockReview"]["skill"]["path"])
+
+    def test_the_folder_name_of_a_grok_plugin_does_not_prove_its_origin(self):
+        for folder in (".grok/plugins/gstack", ".grok/installed-plugins/tool-55833acd/plugins/gstack"):
+            self.write_home(folder + "/skills/review/SKILL.md", GSTACK.format("review"))
+        self.assertEqual(self.find("grok")["skills"]["gstackReview"]["state"], "missing")
+        # Also if the folder is a link, as with dotfiles in a repository of their own.
+        os.rename(os.path.join(self.home, ".grok"), os.path.join(self.home, "dotfiles"))
+        os.symlink(os.path.join(self.home, "dotfiles"), os.path.join(self.home, ".grok"))
+        self.assertEqual(self.find("grok")["skills"]["gstackReview"]["state"], "missing")
+
+    def test_grok_has_a_session_for_results_that_count_only_in_it(self):
+        code = "import sys; sys.path.insert(0, sys.argv[1]); from prw_lib import records; print(records.session())"
+        env = {name: value for name, value in self.env.items() if name != "SHIP_REQUEST_SESSION"}
+        answers = [subprocess.run([sys.executable, "-B", "-c", code, SCRIPTS], env={**env, **more}, capture_output=True, text=True, check=True).stdout.strip()
+                   for more in ({}, {"GROK_SESSION_ID": "a"}, {"GROK_SESSION_ID": "b"})]
+        self.assertEqual(answers[0], "None")
+        self.assertEqual(len(set(answers)), 3)
+
+    def test_an_old_cursor_counts_as_grok(self):
+        self.assertEqual(self.prw("install", "status")["harnesses"]["grok"]["program"], "grok")
+        os.remove(os.path.join(self.bin, "grok"))
+        path = os.pathsep.join([self.bin, "/usr/bin", "/bin"])  # without a real grok of this computer
+        found = self.prw("install", "status", env={"PATH": path})
+        self.assertEqual((found["harnesses"]["grok"]["program"], found["harnesses"]["grok"]["state"]), ("cursor-agent", "installed"))
+        os.remove(os.path.join(self.bin, "cursor-agent"))
+        found = self.prw("install", "status", env={"PATH": path})
+        self.assertEqual((found["harnesses"]["grok"]["program"], found["harnesses"]["grok"]["state"]), ("grok", "not installed"))
+        self.assertNotIn("grok", found["missingSkills"])
+        # Inside the app, it is there without a program.
+        self.assertIn("grok", self.prw("install", "status", env={"PATH": path, "CURSOR_AGENT": "1"})["missingSkills"])
+
     def test_other_skills_with_the_same_name_are_not_used(self):
         self.write(".agents/skills/review/SKILL.md", GSTACK.format("review"))
         self.write_home(".agents/skills/code-review/SKILL.md", "---\nname: code-review\n---\nMy own review.\n")
@@ -438,6 +552,18 @@ class Prefixes(RepositoryTest):
         for loaded, state in (("ship-request:merge-pr", "ready"), ("merge-pr", "ready"), ("other:merge-pr", "installed, not loaded")):
             self.assertRegex(self.installed("prep-pr", "doctor", "--harness", "claude", "--loaded", loaded).stdout, rf"\n  merge-pr +{state} ")
 
+    def test_grok_finds_the_skills_under_the_name_in_its_plugin(self):
+        """Grok names the folder of a plugin after the repository, and only the manifest says what the plugin is called."""
+        plugin = ".grok/installed-plugins/skills-55833acd"
+        self.write_home(plugin + "/plugin.json", '{"name": "ship-request"}')
+        self.prw("install", "copy", "--folder", os.path.join(self.home, plugin, "skills"), "--no-prefix")
+        self.prw("install", "copy", "--folder", os.path.join(self.home, ".cursor/skills"), "--name", "prep-pr", "--prefix", "erik")
+        self.folder = os.path.join(self.home, ".cursor/skills")
+        self.assertEqual(self.names("erik-prep-pr", "--harness", "grok"),
+                         {"prep-pr": "erik-prep-pr", "document-pr": "ship-request:document-pr", "merge-pr": "ship-request:merge-pr"})
+        self.folder = os.path.join(self.home, plugin, "skills")
+        self.assertEqual(self.names("prep-pr"), {name: "ship-request:" + name for name in ("prep-pr", "document-pr", "merge-pr")})
+
     def test_a_backup_is_not_named_as_an_installed_skill(self):
         self.copy("--name", "prep-pr")
         shutil.copytree(os.path.join(ROOT, "skills/merge-pr"), os.path.join(self.folder, "merge-pr.backup"))
@@ -531,6 +657,11 @@ class Prefixes(RepositoryTest):
         self.assertIn(".claude/skills/merge-pr", message)
         self.assertTrue(os.path.isfile(os.path.join(project, ".claude/skills/merge-pr/SKILL.md")))
         self.assertEqual(sorted(os.listdir(os.path.join(project, ".agents/skills"))), ["document-pr", "merge-pr", "prep-pr"])
+        # Grok also reads the skills in folders of Cursor.
+        os.makedirs(os.path.join(project, ".cursor"))
+        os.rename(os.path.join(project, ".claude/skills"), os.path.join(project, ".cursor/skills"))
+        message = self.prw_error("install", "copy", "--folder", os.path.join(project, ".agents/skills"), "--prefix", "erik", "--replace")
+        self.assertIn(".cursor/skills/merge-pr", message)
 
     def test_a_link_into_the_folder_to_remove_counts(self):
         self.copy("--name", "prep-pr")

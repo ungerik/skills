@@ -23,6 +23,7 @@ CLAUDE_VARIABLES = re.compile(r"^(ANTHROPIC_(API_KEY|AUTH_TOKEN|BASE_URL|CUSTOM_
                               r"|CLAUDE_CODE_(SESSION_ID|CHILD_SESSION|ENTRYPOINT|MESSAGING_TOKEN|MESSAGING_SOCKET|EXECPATH|TASK_LIST_ID)|CLAUDE_EFFORT|CLAUDE_PID)$")
 CODEX_VARIABLES = re.compile(r"^(OPENAI_(API_KEY|BASE_URL|ORGANIZATION|PROJECT)|CODEX_(API_KEY|ACCESS_TOKEN|THREAD_ID|SESSION_ID|SANDBOX.*))$")
 ANTIGRAVITY_VARIABLES = re.compile(r"^ANTIGRAVITY_")
+GROK_VARIABLES = re.compile(r"^(XAI_API_KEY$|GROK_|CURSOR_)")
 GRACE_SECONDS = 5
 SEARCH_BYTES = 20 << 20  # larger files are not searched for secrets
 VERIFY_SECONDS = 60  # to look at the repository after a review, even if that used all of its time
@@ -40,7 +41,7 @@ def clean_environment():
     """The environment without login, address and proxy of the calling harness, and the names that were removed."""
     # A proxy on this machine belongs to the harness's sandbox. A proxy elsewhere belongs to the user's network.
     removed = sorted(name for name, value in os.environ.items()
-                     if CLAUDE_VARIABLES.match(name) or CODEX_VARIABLES.match(name) or ANTIGRAVITY_VARIABLES.match(name)
+                     if CLAUDE_VARIABLES.match(name) or CODEX_VARIABLES.match(name) or ANTIGRAVITY_VARIABLES.match(name) or GROK_VARIABLES.match(name)
                      or (PROXIES.match(name) and LOCAL.match(value)))
     return {name: value for name, value in os.environ.items() if name not in removed}, removed
 

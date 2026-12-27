@@ -1,7 +1,7 @@
 """Select reviewers and refill the parent's queue from confirmed worker events. No state on disk."""
 from collections import Counter
 
-from . import settings
+from . import settings, skills
 from .util import Problem, resolve
 
 
@@ -160,7 +160,7 @@ def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, prov
         raise Problem("Capacity and elapsed seconds must be nonnegative.")
     if round_number < 1:
         raise Problem("The first review round has the number 1.")
-    provider_caps = limits(providers, ("claude", "codex", "antigravity", *SERVICES), 0)
+    provider_caps = limits(providers, (*skills.HARNESSES, *SERVICES), 0)
     counts = limits(workers, jobs, 1)
     exclusive = set(opaque) | {name for name, job in jobs.items() if job["opaque"] and name not in counts}
     mode, maximum = reviews["execution"], reviews["maxParallel"]

@@ -42,13 +42,13 @@ class RepositoryTest(unittest.TestCase):
         os.makedirs(self.home)
         os.makedirs(self.bin)
         kept = {name: value for name, value in os.environ.items()
-                if not name.startswith(("GIT_", "CLAUDE", "CODEX", "ANTHROPIC", "OPENAI", "T3CODE", "ANTIGRAVITY"))}
+                if not name.startswith(("GIT_", "CLAUDE", "CODEX", "ANTHROPIC", "OPENAI", "T3CODE", "ANTIGRAVITY", "GROK", "CURSOR", "XAI"))}
         go = subprocess.run(["go", "env", "GOCACHE", "GOMODCACHE"], capture_output=True, text=True).stdout.split() if shutil.which("go") else []
         self.env = {**kept, "HOME": self.home, "PATH": self.bin + os.pathsep + os.environ["PATH"], "FAKE_GH": self.temporary,
                     "GIT_CONFIG_GLOBAL": os.path.join(self.home, ".gitconfig"), "GIT_CONFIG_NOSYSTEM": "1", "SHIP_REQUEST_SESSION": "one",
                     **(dict(zip(("GOCACHE", "GOMODCACHE"), go)))}
         self.write_home(".gitconfig", "[user]\n\tname = Tester\n\temail = tester@example.com\n[init]\n\tdefaultBranch = main\n")
-        for name in ("claude", "codex", "agy", "coderabbit", "greptile"):  # never the real ones, which can use the network
+        for name in ("claude", "codex", "agy", "grok", "cursor-agent", "coderabbit", "greptile"):  # never the real ones, which can use the network
             self.program(name, "#!/bin/sh\necho 1.0\n")
         self.git("init", "-q", "--bare", os.path.join(self.temporary, "remote.git"), cwd=self.temporary)
         self.git("init", "-q", self.root, cwd=self.temporary)

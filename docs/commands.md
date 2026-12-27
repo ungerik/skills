@@ -1,7 +1,7 @@
 # Pull request commands
 
-Enter these commands in your coding agent. Claude Code and Antigravity use
-`/`. In Codex, replace the leading slash with `$`, as in `$prep-pr --help`.
+Enter these commands in your coding agent. Claude Code, Antigravity and
+Grok Build use `/`. In Codex, replace the leading slash with `$`, as in `$prep-pr --help`.
 If you installed with a [prefix](../README.md#names-with-your-own-prefix), use
 your names, such as `/erik-prep-pr`.
 

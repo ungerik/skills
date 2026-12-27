@@ -14,8 +14,8 @@ this preview.
 
 Start a fresh agent session in a GitHub clone on a feature branch with a
 change you want to publish and no open PR yet. Enter each command in the
-agent’s chat. The examples use Claude Code and Antigravity syntax. In
-Codex, start with `$prep-pr` in place of `/prep-pr`.
+agent’s chat. The examples use the syntax of Claude Code, Antigravity
+and Grok Build. In Codex, start with `$prep-pr` in place of `/prep-pr`.
 
 ## 1. Check what the agent can use
 

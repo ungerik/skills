@@ -4,11 +4,11 @@ import os
 import shutil
 
 from . import doctor, naming, skills
+from .skills import GUIDE
 from .util import Problem, git_out
 
 GSTACK = "https://github.com/garrytan/gstack"
 MATT = "https://github.com/mattpocock/skills"
-GUIDE = "https://github.com/ungerik/skills/blob/main/docs/review-skills.md"
 RENAMED = {"SKILL.md": naming.rename_head, "usage.txt": naming.rename}  # files of a skill that say its name to the user
 IGNORED = ("__pycache__", ".DS_Store")
 
@@ -26,9 +26,9 @@ def origin(reviewer, harness):
     if reviewer == "gstackReview":
         return {"source": GSTACK, "guide": GUIDE + "#gstack", "existing": _gstack_checkout(), "sideEffects": [
             "It needs Bun.", "It links more skills than the review.", "By default it adds hooks to ~/.claude/settings.json."]}
-    effect = ("The cloned folder must stay where it is, because the skill is a link to it." if harness == "antigravity"
-              else "It installs all skills of the plugin.")
-    return {"source": MATT, "guide": GUIDE + "#matt-pococks-skills", "sideEffects": [effect]}
+    link, plugin = "The cloned folder must stay where it is, because the skill is a link to it.", "It installs all skills of the plugin."
+    effects = {"antigravity": [link], "grok": ["In the terminal: " + plugin, "For the app: " + link]}.get(harness, [plugin])
+    return {"source": MATT, "guide": GUIDE + "#matt-pococks-skills", "sideEffects": effects}
 
 
 def missing(harness, values, root=None, loaded=None):
@@ -86,10 +86,12 @@ def targets(root=None):
     """Where the three skills can go: into the repository, or for the user."""
     home = os.path.expanduser("~")
     result = {"personal": {"claude": os.path.join(home, ".claude/skills"), "codex": os.path.join(home, ".agents/skills"),
-                           "antigravity": os.path.join(home, ".gemini/config/skills")}}
+                           "antigravity": os.path.join(home, ".gemini/config/skills"),
+                           # Of the folders of Grok, the app and the terminal program both read this one.
+                           "grok": os.path.join(home, ".agents/skills")}}
     if root:
         result["repository"] = {"claude": os.path.join(root, ".claude/skills"), "codex": os.path.join(root, ".agents/skills"),
-                                "antigravity": os.path.join(root, ".agents/skills")}
+                                "antigravity": os.path.join(root, ".agents/skills"), "grok": os.path.join(root, ".agents/skills")}
     return result
 
 
@@ -169,6 +171,7 @@ def _links_to(path, root):
     project = os.path.dirname(os.path.dirname(folder))  # the repository or home folder with this folder, which can be another one than `root`
     folders = {folder, *(other for place in (*targets(root).values(), *targets(project).values()) for other in place.values())}
     folders.update(os.path.expanduser(other) for places in skills.FOLDERS.values() for other in places)
+    folders.update(os.path.join(base, other) for base in (root, project) if base for places in skills.PROJECT_FOLDERS.values() for other in places)
     found = []
     for other in sorted(folders):
         for name in sorted(os.listdir(other)) if os.path.isdir(other) else ():

@@ -6,7 +6,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 - **`document-pr`** keeps documentation, release notes, and the PR's title and description correct. The other two skills use it, and it also works alone.
 - **`merge-pr`** takes an existing PR, brings it up to date, gives it its version number, waits for CI, merges it, checks the result, and tags and releases it if you want.
 
-**Who this plan is for.** An agent should be able to build the skills from this file alone. Names, defaults and steps are to be implemented as written. The few points that may still change are listed under [Open points](#open-points). Facts about other tools were checked on 2026-12-22 with Claude Code 2.1.354, Codex CLI 0.179.0, Antigravity CLI 1.6.1, `gh` 2.107.0 and gstack 1.113.1.0. Check them again when building.
+**Who this plan is for.** An agent should be able to build the skills from this file alone. Names, defaults and steps are to be implemented as written. The few points that may still change are listed under [Open points](#open-points). Facts about other tools were checked on 2026-12-22 with Claude Code 2.1.354, Codex CLI 0.179.0, Antigravity CLI 1.6.1, Grok Build 2.0.25 (on 2026-12-27), `gh` 2.107.0 and gstack 1.113.1.0. Check them again when building.
 
 **Contents**
 
@@ -480,7 +480,7 @@ These are normal chat messages while working. They are not written to files, PRs
 | `gh`, logged in with access to the repository | GitHub, wherever the harness has no tool for it | `prep-pr` and `merge-pr` stop. `document-pr` works on local files and says that it cannot update the PR. |
 | gstack's review skill | `reviews.gstackReview`, and its security specialist for `reviews.security` | Say so and continue without it. |
 | Matt Pocock's `code-review` skill | `reviews.standards`, `reviews.spec` | As above. |
-| Claude Code, installed and logged in | `/code-review` and `/security-review` from **every** harness, and the adversarial review from Codex and Antigravity | As above. |
+| Claude Code, installed and logged in | `/code-review` and `/security-review` from **every** harness, and the adversarial review from Codex, Antigravity and Grok Build | As above. |
 | Codex CLI, installed and logged in | the adversarial review from Claude Code | As above. |
 | `coderabbit` or `greptile`, installed and logged in | only if `reviews.coderabbit` or `reviews.greptile` is on | As above. |
 | The programs in `documentation.models`, by default Antigravity's `agy` and Codex | writing the documentation | The next model in the list writes, or finally the current model. |
@@ -504,6 +504,7 @@ Each run, except with [`--help`](#what---help-does), starts with a quick check o
 | Claude Code | `~/.claude/skills`, `.claude/skills`, plugins |
 | Codex | `~/.agents/skills`, `.agents/skills`, `~/.codex/skills`, plugins |
 | Antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `.agents/skills`, plugins |
+| Grok Build, formerly Cursor (`--harness grok`) | `~/.grok/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills`, the same four folders in the repository, its own plugins and, in the terminal, those of Claude Code |
 
 ### Finding a skill under its real name
 
@@ -521,7 +522,7 @@ So a name alone proves nothing. `code-review` is Claude Code's own review in one
 2. **Content:** the skill file must describe the expected review. gstack's is a "Pre-Landing PR Review" that belongs to gstack. Matt Pocock's has the two axes Standards and Spec.
 3. **Origin:** follow links to the real folder. Accept it if it belongs to the known plugin, to a Git checkout whose remote is the source in the [table of sources](#sources), or to files you confirmed once.
 
-A skill with a matching name but another content or origin is not used. Report it as "found another skill with this name". A skill inside the repository being reviewed is not trusted as a reviewer, because the PR could have changed it. If two candidates pass, prefer the plugin, and say which one was chosen. `reviews.<reviewer>.skill` settles it permanently.
+A skill with a matching name but another content or origin is not used. Report it as "found another skill with this name". A skill inside the repository being reviewed is not trusted as a reviewer, because the PR could have changed it. If two candidates pass, prefer the one that is loaded, then the plugin, and say which one was chosen. `reviews.<reviewer>.skill` settles it permanently. In Grok Build, the agent reads the skill from its verified folder instead of calling it by name, because the app and the terminal program name it differently and a skill of the repository can have the same name.
 
 ## Installation
 
@@ -806,11 +807,11 @@ Select readers before scheduling them. Keep the configured core reviews, the [ri
 
 **Portable dispatch.** In gstack 1.113.1.0, `--army` and its alias `--deep` invoke Review Army. There is no `--swarm` flag. The Codex and Antigravity host definitions (`hosts/codex.ts` and `hosts/agy.ts`) list `REVIEW_ARMY` in `suppressedResolvers`. A generated dispatcher can be empty even when specialist checklists are installed.
 
-On all three harnesses, the parent runs the enabled core review once without Army or specialist flags and assigns each selected checklist from the [verified installation](#finding-a-skill-under-its-real-name) directly. Check content and origin, including for `--doctor`. Never also launch the upstream dispatcher. If a checklist is missing or unusable, keep available reviews, identify the coverage gap and apply `reviews.onMissing`. Never credit a generic pass as that specialist.
+On every harness, the parent runs the enabled core review once without Army or specialist flags and assigns each selected checklist from the [verified installation](#finding-a-skill-under-its-real-name) directly. Check content and origin, including for `--doctor`. Never also launch the upstream dispatcher. If a checklist is missing or unusable, keep available reviews, identify the coverage gap and apply `reviews.onMissing`. Never credit a generic pass as that specialist.
 
 ### Calling Claude Code from any harness
 
-Claude Code's `/code-review` and `/security-review` are features of the program Claude Code, not of Claude models. They run by default from Codex and Antigravity too, by starting the official `claude` program.
+Claude Code's `/code-review` and `/security-review` are features of the program Claude Code, not of Claude models. They run by default from Codex, Antigravity and Grok Build too, by starting the official `claude` program.
 
 **Inside Claude Code,** call the loaded skill `code-review` (without a plugin prefix) with `medium --fix origin/main...HEAD`. Leave out `--fix` if fixes are turned off.
 
@@ -841,6 +842,7 @@ claude -p "/code-review medium --fix origin/main...HEAD" \
 | Claude Code | Codex |
 | Codex | Claude |
 | Antigravity | Claude |
+| Grok Build | Claude |
 
 It runs if the change touches one of these. The size of a change alone is not a risk.
 
@@ -1526,7 +1528,7 @@ tests/
 - **`SKILL.md` stays short:** first the rule for [`--help`](#what---help-does), then the steps, decisions and safety rules. Details such as calling reviewers, Copilot, versions and settings are in `references/` and are read when that step comes.
 - **The helper program does what must be exact:** reading, merging and explaining settings, checking them against the schema, finding and identifying skills, measuring inputs and keeping the record of results, calculating versions, reading the notes file, inserting the changelog entry, and listing Go modules and tags. It uses only the Python 3 standard library, prints JSON, and never writes to GitHub.
 - **The agent does what needs judgment:** whether work is outdated, conflicts, notes, checking findings, fixes, questions, and all writes to GitHub.
-- `--install` copies the skills to `.claude/skills` for Claude Code and `.agents/skills` for Codex and Antigravity, or to your personal folders.
+- `--install` copies the skills to `.claude/skills` for Claude Code and `.agents/skills` for Codex, Antigravity and Grok Build, or to your personal folders.
 - The descriptions in `SKILL.md` make sure that the skills start only on request. "Prepare a PR" must not start `merge-pr`.
 
 **Order of building:** flags with `--help`, settings, schema and `--config` first. Then finding dependencies and `--doctor`. Then checks and the record of results, `document-pr`, `prep-pr`, `merge-pr`, and `--install` last. Each part gets its acceptance scenarios before the next one starts.
@@ -1560,6 +1562,8 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | No code review succeeds: missing, failed, timed out, or all turned off in the settings. | `prep-pr` stops before publishing and asks. The agent's own focused review is offered. Nothing is published silently without a review. |
 | Codex with gstack: folder `gstack-review`, skill name `review`. | It is found and used. |
 | Antigravity with Matt Pocock's skill as `code-review`. | It is recognized as his skill by its content, and not taken for Claude Code's review. |
+| Grok Build, where Matt Pocock's skills are a plugin of Grok or of Claude Code. | They are found under the plugin's name. If several copies fit, a loaded one is used. |
+| Grok Build with a variable such as `CODEX_API_KEY` in the environment, or only an old `cursor-agent`. | It is recognized as Grok Build. |
 | A repository contains its own skill named `review`. | It is not used as a reviewer. |
 | `--install` with everything missing, then a second time. | The first run shows the guide for each missing review skill, confirms every change of its own and verifies the result. The second changes nothing. |
 | The target folder of a skill contains something else. | Nothing is overwritten. The wizard asks. |
@@ -1598,7 +1602,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 
 | Situation | Expected result |
 | --- | --- |
-| `prep-pr` runs in Codex or Antigravity, and Claude Code is installed and logged in. | The official `/code-review medium --fix` runs through `claude`, with Claude Code's own login. |
+| `prep-pr` runs in Codex, Antigravity or Grok Build, and Claude Code is installed and logged in. | The official `/code-review medium --fix` runs through `claude`, with Claude Code's own login. |
 | The calling harness has its own `ANTHROPIC_BASE_URL` or token. | It is not passed on. |
 | `--security` in Codex. | gstack's security specialist and Claude Code's `/security-review` both run. |
 | Claude Code is not logged in and answers with an error. | Reported as not run. Not counted as "no findings". |
