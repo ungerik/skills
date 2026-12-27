@@ -221,16 +221,16 @@ class Writers(RepositoryTest):
             with self.subTest(name):  # the list does not hide what is beside it
                 self.write(name, "{}")
                 answer = self.document()
+                os.unlink(os.path.join(self.root, name))
                 self.assertEqual(answer["writer"]["harness"], "codex")
                 self.assertIn(found, answer["skipped"][0]["reason"])
-                os.unlink(os.path.join(self.root, name))
         os.unlink(os.path.join(self.root, listing))
         self.write("tools/x/plugin.json", "{}")
         os.symlink("../../tools/x", os.path.join(self.root, listing))  # a plugin with the name of the list
-        self.assertEqual(self.document()["writer"]["harness"], "codex")
+        self.assertIn(".agents/plugins", self.document()["skipped"][0]["reason"])
         os.unlink(os.path.join(self.root, listing))
         self.write(listing + "/plugin.json", "{}")
-        self.assertEqual(self.document()["writer"]["harness"], "codex")
+        self.assertIn(".agents/plugins", self.document()["skipped"][0]["reason"])
 
     def test_a_writer_that_commits_stops_everything(self):
         commit = EDIT + '; import subprocess; subprocess.run(["git", "commit", "-qam", "x"])'
