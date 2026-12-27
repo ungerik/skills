@@ -1,4 +1,4 @@
-merge-pr 0.11.0 - bring an existing pull request up to date, give it its version number,
+merge-pr 0.12.0 - bring an existing pull request up to date, give it its version number,
 wait for CI, verify the merge and handle optional tags and releases.
 
 Usage:

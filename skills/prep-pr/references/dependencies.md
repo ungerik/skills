@@ -3,10 +3,10 @@
 At the start of each run, check only what this run uses. Nothing is installed here, and nothing is asked by default.
 
 ```sh
-prw dependencies --skill <skill> --harness claude|codex|antigravity --loaded <names> -- <flags of the call>
+prw dependencies --skill <skill> --harness claude|codex|antigravity|grok --loaded <names> -- <flags of the call>
 ```
 
-`--loaded` is the comma-separated list of skill names that the harness lists in this session. Leave it out if you cannot see such a list.
+`grok` stands for Grok Build and for Cursor, its former name. `--loaded` is the comma-separated list of skill names that the harness lists in this session. Leave it out if you cannot see such a list.
 
 | Field | What to do |
 | --- | --- |
@@ -20,5 +20,7 @@ prw dependencies --skill <skill> --harness claude|codex|antigravity --loaded <na
 | `documentationWriters` | The models in `documentation.models`, in order, each with `ready` or why it cannot write (missing tool or login, no usage left, or repository configuration Antigravity would run). Report any that are not ready in the same message as `missing`. If the list is non-empty, none is ready, and you are not one of them, say that the current model will write the documentation. |
 
 A state is one of: not installed (for a skill: missing); installed, not loaded (needs only a new session); installed, not logged in; installed, login not confirmed (the program could not tell, for example without a network); installed, GitHub not reachable (a network problem); ready. A reviewer can also be turned off. Use `skills.<reviewer>.skill.name` to call a reviewer. The same skill has different names in different harnesses, and `code-review` can be Claude Code's own review or Matt Pocock's. The program checks name, content and origin. Never use a skill it rejected, and never a skill from the repository being reviewed.
+
+**In Grok Build, do not call a review skill by its name.** Read `SKILL.md` in the folder `skills.<reviewer>.skill.realPath`, and follow it. The app names skills by their folder and the terminal program by the name inside, and a skill of the repository can have the same name.
 
 These skills never call `gstack-ship`, `gstack-document-release`, `catch-up`, Matt Pocock's `pr` skill, or the skills of CodeRabbit and Greptile.

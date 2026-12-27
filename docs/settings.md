@@ -190,7 +190,7 @@ Each row below is an object under `reviews`. These six accept `model` and
 | `spec` | `true` | 20 | `skill` defaults to `"auto"`. Checks against the request or specification when available. |
 | `claudeCodeReview` | `true` | 30 | `level` accepts `low`, `medium` (default), `high`, `xhigh`, `max`. Boolean `fix` defaults to `true`. |
 | `security` | `false` | 30 | `gstackSpecialist` and `claudeSecurityReview` are booleans, both `true`. The schema accepts `skill` (default `"auto"`). The gstack specialist uses `gstackReview.skill`. |
-| `adversarial` | `"risk"` | 10 | `enabled` accepts `risk`, `always`, `never`. `reviewer` accepts `auto` (default), `codex` or `claude`. Automatic selection uses Codex from Claude Code and Claude from Codex or Antigravity. |
+| `adversarial` | `"risk"` | 10 | `enabled` accepts `risk`, `always`, `never`. `reviewer` accepts `auto` (default), `codex` or `claude`. Automatic selection uses Codex from Claude Code and Claude from Codex, Antigravity or Grok Build. |
 
 For example, keep normal reviews, add an API check and allow two readers at once.
 

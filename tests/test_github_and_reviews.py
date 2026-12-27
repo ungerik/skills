@@ -224,11 +224,12 @@ class Reviewers(RepositoryTest):
     def test_the_official_review_with_its_own_login(self):
         self.fake_claude()
         answer = self.prw("review", "code-review", env={
-            "ANTHROPIC_BASE_URL": "http://harness", "ANTHROPIC_API_KEY": "secret", "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://proxy.company:80"})
+            "ANTHROPIC_BASE_URL": "http://harness", "ANTHROPIC_API_KEY": "secret", "HTTPS_PROXY": "http://127.0.0.1:9", "HTTP_PROXY": "http://proxy.company:80",
+            "XAI_API_KEY": "secret", "GROK_AGENT": "1", "CURSOR_AGENT": "1"})
         self.assertTrue(answer["usable"])
         call = self.call()
         self.assertEqual(call["stdin"], "/code-review medium --fix origin/main...HEAD")
-        self.assertFalse({"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "HTTPS_PROXY"} & set(call["variables"]))
+        self.assertFalse({"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "HTTPS_PROXY", "XAI_API_KEY", "GROK_AGENT", "CURSOR_AGENT"} & set(call["variables"]))
         self.assertIn("HTTP_PROXY", call["variables"])
         self.assertNotIn("secret", json.dumps(answer))
         self.assertNotIn("--bare", call["arguments"])
@@ -400,7 +401,7 @@ class Reviewers(RepositoryTest):
             self.assertIn(words, call["stdin"])
         self.assertEqual(call["arguments"][:4], ["exec", "--sandbox", "read-only", "--ephemeral"])
         self.fake_claude()
-        for harness in ("codex", "antigravity"):
+        for harness in ("codex", "antigravity", "grok"):
             self.assertEqual(self.prw("review", "adversarial", "--harness", harness)["reviewer"], "Claude Code adversarial")
 
 

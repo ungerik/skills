@@ -98,7 +98,7 @@ class Selection(unittest.TestCase):
         self.assertNotIn("cross-cutting", jobs)
 
     def test_merge_and_recheck_stay_targeted(self):
-        for harness in ("claude", "codex", "antigravity"):
+        for harness in ("claude", "codex", "antigravity", "grok"):
             _, jobs, writer, _ = selection("--set", "reviews.gstackReview.level=all", "--security",
                                             skill="merge-pr", harness=harness, risk=True)
             self.assertEqual(set(jobs), {"recheck", "adversarial", "security", "security-review"})
@@ -119,7 +119,7 @@ class Queue(unittest.TestCase):
         ]
         replies = {"spec": "defect", "focused": "defect", "standards": "advice",
                    "adversarial": "false positive"}
-        for harness in ("claude", "codex", "antigravity"):
+        for harness in ("claude", "codex", "antigravity", "grok"):
             for args, risk, expected, fix in cases:
                 for capacity in (1, 4):
                     with self.subTest(harness=harness, args=args, risk=risk, capacity=capacity):
@@ -185,6 +185,8 @@ class Queue(unittest.TestCase):
 
     def test_provider_and_nested_limits(self):
         reviews, jobs, *_ = selection(risk=True)
+        _, own, *_ = selection(harness="grok")
+        self.assertIn("grok", scheduling.refill(reviews, own, providers=["grok=1"])["waiting"]["standards"])
         queue = scheduling.refill(reviews, jobs, providers=["codex=1"])
         self.assertEqual(queue["start"], ["gstackReview", "adversarial"])
         self.assertIn("codex", queue["waiting"]["standards"])

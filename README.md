@@ -1,6 +1,6 @@
 # Erik’s Agent Skills
 
-This is Erik’s collection of reusable skills for AI coding agents. They work in Claude Code, Codex and Antigravity.
+This is Erik’s collection of reusable skills for AI coding agents. They work in Claude Code, Codex, Antigravity and Grok Build (formerly Cursor).
 
 Here’s a typical pull request (PR) workflow for a GitHub project with a version number and a changelog.
 
@@ -37,6 +37,9 @@ Install all three skills as the plugin `ship-request`:
 | Claude Code | `claude plugin install ship-request --marketplace ungerik/skills` | [Turn on automatic updates](#automatic-updates-in-claude-code) once, or run `claude plugin update ship-request@ungerik`. |
 | Codex | `codex plugin marketplace add ungerik/skills`, then `codex plugin add ship-request@ungerik` | Automatic when Codex starts. |
 | Antigravity | `agy plugin install https://github.com/ungerik/skills` | Run the same command again. |
+| Grok Build in the terminal | `grok plugin marketplace add ungerik/skills`, then `grok plugin install ship-request --trust` | Automatic when a session starts, or run `grok plugin update ship-request`. |
+
+Grok Build in the terminal also loads the plugins you installed in Claude Code. If `ship-request` is one of them, you don't need to install it again. For the Grok Build app and older versions of Cursor, use one of the installers below, with `cursor` as the agent.
 
 Other agents, or single skills, work with either of these installers. Neither updates by itself:
 
@@ -58,9 +61,9 @@ git clone https://github.com/ungerik/skills ungerik-skills
 python3 ungerik-skills/skills/prep-pr/scripts/prw.py install copy --folder ~/.claude/skills --prefix erik
 ```
 
-Without a name after `--prefix`, the prefix is the one already used, else `ship-request`. The folder is `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and `~/.gemini/config/skills` for Antigravity. If older copies, or copies without a prefix, are already in the folder, the command stops and lists them with their versions; check the list, then add `--replace`.
+Without a name after `--prefix`, the prefix is the one already used, else `ship-request`. The folder is `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and Grok Build, and `~/.gemini/config/skills` for Antigravity. If one of the installers above put the skills for Grok Build into `~/.cursor/skills`, use that folder, or they appear twice. If older copies, or copies without a prefix, are already in the folder, the command stops and lists them with their versions; check the list, then add `--replace`.
 
-If you already installed the plugin, copy first and then remove the plugin (`claude plugin uninstall ship-request@ungerik`, `codex plugin remove ship-request@ungerik` or `agy plugin uninstall ship-request`), or the skills appear twice.
+If you already installed the plugin, copy first and then remove the plugin (`claude plugin uninstall ship-request@ungerik`, `codex plugin remove ship-request@ungerik` or `agy plugin uninstall ship-request`; in Grok Build, `grok plugin --help` shows how), or the skills appear twice. Grok Build also reads the skills and, in the terminal, the plugins of Claude Code.
 
 Copies do not update by themselves, and not from themselves: update from a current clone by running `git pull` and `install copy` again (with `--replace` after checking the list). That keeps the existing names, or changes them if you give another `--prefix`. To remove the prefix, use `--no-prefix --replace` instead of `--prefix erik`. `npx skills` and `gh skill` do not know about a prefix, and their next update can bring the names without a prefix back.
 
@@ -114,7 +117,7 @@ If the skill is already running on one of the first two, that model writes direc
 
 ## Use
 
-In Claude Code and Antigravity, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`. If another skill has the same name, use the plugin's name too: `ship-request:prep-pr`.
+In Claude Code, Antigravity and Grok Build, start a skill with `/`. In Codex, use `$`, such as `$prep-pr`. If another skill has the same name, use the plugin's name too: `ship-request:prep-pr`.
 
 ```text
 /prep-pr                          test, review, fix and publish the current branch
@@ -179,7 +182,7 @@ A PR cannot give itself permissions. The skills read repository settings from th
 | `docs/` | Guides and reference material for people using the skills. |
 | `shared/` | Source of everything the skills share: instructions, flags and their help texts, and a small Python helper program that only reads from GitHub. |
 | `schema/` | The settings and their defaults. |
-| `.claude-plugin/`, `plugin.json` | What makes this repository installable as a plugin. Claude Code and Codex read the first, Codex and Antigravity the second. |
+| `.claude-plugin/`, `plugin.json` | What makes this repository installable as a plugin. Claude Code and Codex read the first, Codex and Antigravity the second. Grok Build accepts the same files. |
 | `assets/` | The plugin's icon. `icon.svg` is the original, `icon.png` is made from it. |
 | `tools/`, `tests/` | The build script and the tests. |
 

@@ -47,7 +47,7 @@
     <path class="divider" d="M18 53H436 M18 156H436 M18 262H436 M18 366H436"/>
     <text class="label" x="20" y="82">Adversarial review · on risk by default</text>
     <text x="20" y="108">Claude Code asks Codex to find failure cases.</text>
-    <text x="20" y="131">Codex and Antigravity ask Claude Code.</text>
+    <text x="20" y="131">Codex, Antigravity and Grok Build ask Claude Code.</text>
     <text class="label" x="20" y="187">gstack · specialist checklists</text>
     <text x="20" y="213">Deep selects relevant domains. All selects every</text>
     <text x="20" y="236">checklist. Settings can add or exclude readers.</text>

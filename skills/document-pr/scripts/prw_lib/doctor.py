@@ -9,7 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from . import naming, reviewers as reviewer_tools, scheduling, settings, skills
 from .util import Problem, enclosing_repository, git_out, hide_secrets, run, run_outside
 
-PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
+PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy", "grok": "grok"}
+OLD_PROGRAMS = {"grok": "cursor-agent"}  # from before Cursor became Grok Build
 INSTALL_HELP = {
     "git": "https://git-scm.com/downloads", "gh": "https://cli.github.com", "claude": "https://code.claude.com/docs/en/setup",
     "codex": "https://developers.openai.com/codex/cli", "coderabbit": "https://docs.coderabbit.ai/cli",
@@ -287,21 +288,34 @@ def text(harness, overrides=(), base=None, loaded=None, invocation=None):
 
 def harnesses():
     """Which harnesses are present on this machine."""
-    def look(program):
+    def look(harness):
         with tempfile.TemporaryDirectory(prefix="prw-") as folder:  # not in the repository, as in `tool`
-            version = run([program, "--version"], cwd=folder, timeout=15, env=reviewer_tools.clean_environment()[0])
+            for program in filter(None, (PROGRAMS[harness], OLD_PROGRAMS.get(harness))):
+                version = run([program, "--version"], cwd=folder, timeout=15, env=reviewer_tools.clean_environment()[0])
+                if not version.missing:
+                    break
+            else:
+                program = PROGRAMS[harness]
         return {"program": program, "state": "not installed" if version.missing else "installed", "version": _first_line(version)}
 
     with ThreadPoolExecutor(len(PROGRAMS)) as pool:
-        return dict(zip(PROGRAMS, pool.map(look, PROGRAMS.values())))
+        return dict(zip(PROGRAMS, pool.map(look, PROGRAMS)))
 
 
 def detect_harness():
     """The harness that runs this program, as far as its environment tells."""
     if os.environ.get("CLAUDECODE"):
         return "claude"
-    if any(name.startswith("CODEX_") for name in os.environ if name not in ("CODEX_HOME",)):
+    # Grok sets GROK_AGENT to 1 for the commands of its agent. With another value, the user chooses an agent for Grok.
+    grok = os.environ.get("GROK_AGENT") == "1" or os.environ.get("CURSOR_AGENT")
+    # In Grok, only a session of Codex counts, because the user can have set other variables of Codex, such as its key.
+    codex = ("CODEX_THREAD_ID", "CODEX_SESSION_ID", "CODEX_SANDBOX") if grok else ("CODEX_",)
+    if any(name.startswith(codex) and (value or not grok) for name, value in os.environ.items() if name not in ("CODEX_HOME",)):
         return "codex"
-    if any(name.startswith("ANTIGRAVITY_") for name in os.environ):
+    # The terminal of Antigravity sets an alias, also for Grok.
+    if any(name.startswith("ANTIGRAVITY_") for name, value in os.environ.items()
+           if not (grok and (not value or name.endswith(("_API_KEY", "_CLI_ALIAS"))))):
         return "antigravity"
+    if grok:
+        return "grok"
     return None
