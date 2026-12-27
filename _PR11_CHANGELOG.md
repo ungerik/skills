@@ -3,8 +3,8 @@
 
 ### Added
 
-- All four skills show a link to the [update instructions](README.md#install) when a newer release is available. The notice appears once per run, including with `--doctor`. The skills never install updates.
+- **See when a newer release is available.** All four skills show [how to update](README.md#install) once per run, including with `--doctor`. They never install updates themselves.
 
 ### Fixed
 
-- The [Antigravity instructions](docs/review-skills.md) create the skills folder before linking Matt Pocock’s review skill.
+- The [Antigravity instructions](docs/review-skills.md) now create the skills folder before linking Matt Pocock's review skill.
