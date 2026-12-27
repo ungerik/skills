@@ -130,10 +130,12 @@ stops further publication. An early tag waits for all checks even with `--force`
 Accepts all flags of [prep-pr](#prep-pr) and [merge-pr](#merge-pr), except
 `--draft` and `--watch`, which would prevent or delay the merge. It also opens
 a new PR as ready for review if `prepPr.draft` is on. The limits for review
-rounds and review time cover the whole run.
+rounds and review time cover the whole run. With `--no-rebase`, it asks at
+the start whether the merge part may still rebase if the target moved.
 
 It merges only if all of this is true after the preparation:
 
+- the PR is not a draft, or you agreed at the start to mark it as ready
 - every required check passed
 - at least one code review succeeded, and nothing that must be fixed is open
 - no comment or question on the PR waits for an answer

@@ -46,7 +46,8 @@ The release commit has moved the notes into the changelog and set the version. P
 1. Look at the situation as in step 1 of part 1. Commit local changes that belong to the PR, and ask about others.
 2. Run the checks, and review and fix as in step 4 of part 1, points 1 and 2. The commit in the invisible line `<!-- ship-request:reviewed <commit> -->` of the PR's description says what was reviewed. Without this line, review the whole change. Otherwise review only what changed after that commit, with `--recheck`. If the branch was rebased since, find that out with `git range-diff`. If only the release commit follows it, no review is needed.
 3. If the new changes make this version's changelog entry, the documentation or the description wrong, correct them.
-4. Push, update the invisible line after a new review, and continue with [the condition between the parts](#between-the-parts). It also counts for failures and open findings that the PR's description names from the earlier run.
+4. Push as in step 5 of part 1, points 2, 3 and 6, after reading `possibleSecrets` of `prw situation` again. Then handle all Copilot comments as in its point 8.
+5. Bring "Checks and reviews" in the description to the present state, with the invisible line after a new review: remove failures and findings of the earlier run only if a check or review of this run shows that they are solved. Then continue with [the condition between the parts](#between-the-parts). What the description still names from the earlier run counts there too.
 
 In part 2, use the prepared release as [references/recovery.md](references/recovery.md) says. Take its version from `prw release find`, and calculate a new one only if it no longer fits.
 
@@ -54,7 +55,8 @@ In part 2, use the prepared release as [references/recovery.md](references/recov
 
 **Ask now,** together with the questions of step 1 of part 1, so that the rest can run through:
 
-- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Calculate it with `prw version --github --change <kind>` from the change as it is now, unless a release is already prepared.
+- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Unless a release is already prepared, calculate it with `prw version --github --change <kind>` from the change as it is now. These `prw` calls belong to part 2, so give them `--skill merge-pr`, its arguments, and always `--base <target>`: its arguments do not contain `--base`, and without a PR the program would use the default branch.
+- If `prepPr.rebase` is false: whether part 2 may rebase if the target moves or the PR is behind it, because step 3 of `merge-pr.md` does that whatever this setting says. If not, stop there instead of rebasing.
 - If the PR is a draft: whether to mark it ready before merging.
 - If the target is the branch of another open PR, that one has to be merged first. Ask whether to do only part 1, or to stop.
 
@@ -70,17 +72,17 @@ Follow [references/prep-pr.md](references/prep-pr.md) from its step 1 to its ste
 
 ## Between the parts
 
-If the user agreed to mark an existing draft as ready, do it now and read it back.
-
 Go on to part 2 only if **all** of this is true. Check it, and do not go by memory:
 
-- The PR is open, not a draft, and GitHub shows the expected commit.
+- The PR is open, and GitHub shows the expected commit. If it is a draft, the user agreed to mark it as ready.
 - Every check that part 1 required has passed on the final state. None failed, timed out or could not run, not even if it fails on the target branch too, or if the user agreed to publish anyway. That was permission to publish, not to merge.
 - At least one review that counts as a code review succeeded ([references/reviews.md](references/reviews.md)), no code changed after the last review of it, and no finding that must be fixed is open. A single reviewer that was missing or failed does not prevent the merge, but the report names it.
 - No Copilot comment is unanswered, and nobody requested changes or waits for an answer.
 - `prw writers compare` shows nothing unexpected, and no question is open.
 
-**Otherwise do not merge.** Do not lower a requirement, and do not offer to merge anyway. Leave the PR open, and report its link, everything that is in the way, what would fix it, and how to continue: this skill again after the fix, or `merge-pr <number>` if the user wants to merge regardless. In T3 Code, stop watching the PR. If part 1 stopped before publishing, say that there is no PR yet.
+If the PR is a draft, mark it as ready only now that all of this is true, and read it back. If that fails, do not merge.
+
+**If anything of this is not true, do not merge.** Do not lower a requirement, and do not offer to merge anyway. Leave the PR open, and report its link, everything that is in the way, what would fix it, and how to continue: this skill again after the fix, or `merge-pr <number>` if the user wants to merge regardless. In T3 Code, stop watching the PR. If part 1 stopped before publishing, say that there is no PR yet.
 
 ## Part 2: merge
 

@@ -165,13 +165,17 @@ class Arguments(unittest.TestCase):
                                                    "--set", "verbose=true", "--base", "main", "--force"])
         self.assertEqual(parsed["arguments"], {
             "prep-pr": ["--deep", "--bump", "minor", "--parallel", "--set", "verbose=true", "--base", "main"],
-            "merge-pr": ["--method=squash", "--bump", "minor", "--set", 'reviews.execution="parallel"', "--no-delete-branch", "--set", "verbose=true", "--force"]})
+            "merge-pr": ["--method=squash", "--bump", "minor", "--no-delete-branch", "--set", "verbose=true", "--force", "--set", 'reviews.execution="parallel"']})
         for part, arguments in parsed["arguments"].items():
             settings._override_tree(flags.parse(part, arguments)["overrides"])  # each part accepts what it gets
         self.assertNotIn("arguments", flags.parse("prep-pr", ["--deep"]))
 
     def test_a_limit_for_parallel_reviews_counts_in_both_parts(self):
-        for given, execution, limit in ((["--sequential"], "sequential", None), (["--parallel", "2"], "parallel", 2)):
+        for given, execution, limit in ((["--sequential"], "sequential", None), (["--parallel", "2"], "parallel", 2),
+                                        # A named flag wins over --set, in any order.
+                                        (["--parallel", "2", "--set", "reviews.maxParallel=8"], "parallel", 2),
+                                        (["--set", "reviews.execution=parallel", "--sequential"], "sequential", None),
+                                        (["--sequential", "--set", "reviews.execution=parallel"], "sequential", None)):
             for part, arguments in flags.parse("prep-and-merge-pr", given)["arguments"].items():
                 tree, _ = settings._override_tree(flags.parse(part, arguments)["overrides"])
                 self.assertEqual((settings.get(tree, "reviews.execution"), settings.get(tree, "reviews.maxParallel")), (execution, limit), part)

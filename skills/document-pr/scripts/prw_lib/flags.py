@@ -137,7 +137,7 @@ def parse(skill, arguments):
         if flag.get("negatable"):
             known["--no-" + flag["name"]] = (flag, False)
 
-    modes, index = [], 0
+    modes, index, limits = [], 0, {part: [] for part in parts}
     while index < len(arguments):
         start, argument = index, arguments[index]
         index += 1
@@ -183,7 +183,7 @@ def parse(skill, arguments):
             else:
                 for path, setting in _settings_for(flag, value):
                     if path in SCHEDULING:
-                        result["arguments"][part] += ["--set", f"{path}={json.dumps(setting)}"]
+                        limits[part] += ["--set", f"{path}={json.dumps(setting)}"]
 
         if flag["name"] in MODES:
             modes.append(flag["name"])
@@ -197,6 +197,8 @@ def parse(skill, arguments):
                 result["overrides"].append({"path": path, "value": setting, "flag": name})
         else:
             result["options"][flag["name"]] = value
+    for part in parts:
+        result["arguments"][part] += limits[part]  # last, so that they win over --set there too, like the flags they stand for
     if len(modes) > 1:
         raise Problem("Use only one of " + ", ".join("--" + mode for mode in modes) + ".")
     if modes:
