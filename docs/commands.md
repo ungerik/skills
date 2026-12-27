@@ -85,9 +85,9 @@ current model.
 
 ## prep-pr and merge-pr
 
-These flags work on both skills and on `prep-and-merge-pr`. Preparation reviews the branch. Merging
-reviews only substantial code changes made during the merge run, such as
-manual conflict resolutions and CI fixes.
+These flags work on both skills and on `prep-and-merge-pr`. Preparation
+reviews the branch. Merging reviews only substantial code changes made
+during the merge run, such as manual conflict resolutions and CI fixes.
 
 | Flag | Built-in default | Effect |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ manual conflict resolutions and CI fixes.
 **Reviewers and [documentation writers](settings.md#documentation-and-preparation)
 send code to their AI providers.** Check [review](settings.md#reviewers) and
 [documentation](settings.md#documentation-and-preparation) settings before
-publishing. Both skills can reply to and resolve Copilot-only threads.
+publishing. All three skills can reply to and resolve Copilot-only threads.
 They draft replies for discussions involving other people and ask before posting.
 
 ## merge-pr
@@ -128,17 +128,19 @@ stops further publication. An early tag waits for all checks even with `--force`
 ## prep-and-merge-pr
 
 Accepts all flags of [prep-pr](#prep-pr) and [merge-pr](#merge-pr), except
-`--draft` and `--watch`, which would prevent or delay the merge. It also opens
-a new PR as ready for review if `prepPr.draft` is on. The limits for review
-rounds and review time cover the whole run. With `--no-rebase`, it asks at
-the start whether the merge part may still rebase if the target moved.
+`--draft` and `--watch`, which would prevent or delay the merge. It ignores
+`prepPr.draft` and `prepPr.watch`, so a new PR always opens as ready for
+review. The limits for review rounds and review time cover the whole run.
+With `--no-rebase`, it asks at the start whether the merge part may still
+rebase if the target moved.
 
 It merges only if all of this is true after the preparation:
 
 - the PR is not a draft, or you agreed at the start to mark it as ready
 - every required check passed
-- at least one code review succeeded, and nothing that must be fixed is open
-- no comment or question on the PR waits for an answer
+- at least one code review succeeded, no code changed after the last review,
+  and nothing that must be fixed is open
+- nobody requested changes, and no comment or question waits for an answer
 
 Otherwise the PR stays open and the report says what is in the way. Agreeing to
 publish in spite of a failed check does not count as agreement to merge. To

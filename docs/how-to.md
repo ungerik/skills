@@ -38,8 +38,9 @@ Use `--dry-run` for a preview.
 
 ## Know what is still running
 
-Use `/prep-pr --dry-run` or `/merge-pr 123 --dry-run` to see which push
-or PR event starts CI, what can run alongside it and which work must wait.
+Use `/prep-pr --dry-run`, `/merge-pr 123 --dry-run` or
+`/prep-and-merge-pr --dry-run` to see which push or PR event starts CI, what
+can run alongside it and which work must wait.
 The skills can estimate a workflow's duration from recent successful runs.
 They keep required checks before the push and avoid pushing an intermediate
 commit just to start CI.
@@ -56,8 +57,9 @@ three successful first attempts of the same workflow and event. A queued
 job, a retry or a run taking longer than usual may have no estimate.
 See [how the skills read Actions progress](../shared/references/ci.md).
 
-In T3 Code, `/prep-pr --watch` and `/merge-pr` use PR events to resume.
-You can also enable watching with [`prepPr.watch`](settings.md#documentation-and-preparation).
+In T3 Code, `/prep-pr --watch`, `/merge-pr` and the merge part of
+`/prep-and-merge-pr` use PR events to resume. For `/prep-pr`, you can also
+enable watching with [`prepPr.watch`](settings.md#documentation-and-preparation).
 When watching is off, preparation reports the current state and returns.
 A separate release or deployment needs its own completion notification.
 If none is available, the report tells you which run to check. Repeat
@@ -150,15 +152,16 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
 
 ## Resume an interrupted run
 
-Repeat the original command with the same options. For a merge, give the
-PR number even if the branch has been deleted. Check the opening summary
-against GitHub before confirming further work.
+Repeat the original command with the same options. For `/merge-pr`, give the
+PR number even if the branch has been deleted. `/prep-and-merge-pr` takes no
+PR number: repeat it on the same branch, or switch to `/merge-pr 123`. Check
+the opening summary against GitHub before confirming further work.
 
 | What happened | What to check |
 | --- | --- |
 | Publishing timed out | Look for the existing PR and its number. The retry can finish renaming the notes. If both files differ, compare them before choosing which to keep. |
 | A tag already started the build | [Resume the same release](release-notes.md#when-the-tag-starts-a-build). Check the recorded commits and existing downloads. A change to either commit stops the merge. |
-| CI timed out before tagging | Check the latest pushed commit. A retry can reuse a valid release commit. If the target moved, expect fresh checks and possibly a new version. |
+| CI timed out before tagging | Check the latest pushed commit. A retry can reuse a valid release commit (if anything changed since, `/prep-and-merge-pr` offers to take the release back before preparing again). If the target moved, expect fresh checks and possibly a new version. |
 | GitHub queued the PR | Leave the branch unchanged while the queue runs. |
 | The merge succeeded but tagging stopped | Inspect the reported file differences and target CI. Confirm the result before resuming a blocked release. Leave a tag pointing at another commit in place. |
 

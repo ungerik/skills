@@ -41,6 +41,7 @@ The other skills include a copy of the [documentation rules](../shared/reference
 | `document-pr` | Drafts documentation, notes and PR text. On another checkout, a temporary copy of the PR commit produces a proposed patch. | Leaves file edits uncommitted. Updates an existing PR to describe only pushed work. A numbered changelog entry requires an explicit version and date. |
 | `prep-pr` | The audit reader reports gaps. After fixes, the writer prepares the final docs, notes and PR text. | Stores the requested version step, publishes, then numbers the notes file once GitHub assigns a PR number. |
 | `merge-pr` | Writes missing notes when needed. For substantive PR text changes after the final push, the writer uses a temporary copy of that commit. | Assigns the version, moves notes into the changelog where configured and updates factual fields such as the version and commit. |
+| `prep-and-merge-pr` | Runs the writer as in `prep-pr` during preparation, and as in `merge-pr` during merging. | Publishes, then prepares the release commit and updates the PR text for the version. |
 
 The current model writes directly if it appears anywhere in [the configured list](settings.md#documentation-and-preparation) or the list is empty. Otherwise the agent tries each writer in order. **Reviewers and writers can send the change to their providers.** Use `--doctor` to see which are available.
 
@@ -71,7 +72,7 @@ This runs [prep-pr](#prep-pr) and then [merge-pr](#merge-pr) on the current bran
 
 | After the preparation | What happens next |
 | --- | --- |
-| Every required check passed, at least one code review succeeded, and nothing that must be fixed or answered is open | Add the release commit, wait for its CI, merge and verify. |
+| Every required check passed, at least one code review succeeded with no unreviewed code after it, nobody requested changes, and nothing that must be fixed or answered is open | Add the release commit, wait for its CI, merge and verify. |
 | Anything else, even if you agreed to publish anyway | Leave the PR open and report what is in the way. Fix it and repeat the command, or run `merge-pr` to merge regardless. |
 | CI fails after the release commit | As in `merge-pr`: fix what the PR caused, review the fix and test again. Otherwise stop before the merge. |
 

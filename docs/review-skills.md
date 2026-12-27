@@ -1,9 +1,10 @@
 # Install the review skills
 
-`prep-pr` can use review skills by two other authors. Both are optional.
-Missing ones are reported and skipped. The skills never download them for you,
-so run the commands for your agent in a terminal. Then start a new agent
-session and check the result with `/prep-pr --doctor`.
+`prep-pr` and `prep-and-merge-pr` can use review skills by two other authors
+(and `merge-pr --security` can use gstack's security checklist). Both are
+optional. Missing ones are reported and skipped. The skills never download
+them for you, so run the commands for your agent in a terminal. Then start a
+new agent session and check the result with `/prep-pr --doctor`.
 
 To do without one, turn off `reviews.gstackReview`, or `reviews.standards` and
 `reviews.spec`, in the [settings](settings.md#reviewers).
