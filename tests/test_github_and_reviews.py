@@ -148,7 +148,9 @@ class PullRequest(RepositoryTest):
             [person("Ann", "ann@example.com", "ann"), person("Bo", "Bo@example.com")],
             [person("Ann B.", "ann@work.example.com", "ann"), person("bo", "bo@example.com")],
             [person("dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com"),
-             person("Copilot", "198982749+Copilot@users.noreply.github.com", "Copilot")]])["squashMessage"]
+             person("Copilot", "198982749+Copilot@users.noreply.github.com", "Copilot"),
+             person("gemini-cli", "218195315+gemini-cli@users.noreply.github.com"), person("Amp", "amp@ampcode.com"),
+             person("aider (some-model)", "aider@aider.chat"), person("aider", "noreply@aider.chat")]])["squashMessage"]
         self.assertEqual(message, {"title": "v1.3.0: Feature (#7)", "coAuthors": [
             "Co-authored-by: Ann <ann@example.com>", "Co-authored-by: Bo <Bo@example.com>"]})
         self.assertEqual(self.read_pr(title="Feature (#7)")["squashMessage"], {"title": "Feature (#7)", "coAuthors": []})
@@ -218,6 +220,8 @@ class PullRequest(RepositoryTest):
         classic = {"required_status_checks": {"strict": True, "contexts": ["test"]}, "enforce_admins": {"enabled": False}}
         self.assertEqual(self.protection("[]", {"out": classic})["race"], "gap")
         self.assertEqual(self.protection("[]", {"out": {**classic, "enforce_admins": {"enabled": True}}})["race"], "protected")
+        self.assertEqual(self.protection("[]", {"out": {**classic, "required_linear_history": {"enabled": False}}})["methods"], ["squash", "merge", "rebase"])
+        self.assertEqual(self.protection("[]", {"out": {**classic, "required_linear_history": {"enabled": True}}})["methods"], ["squash", "rebase"])
         # Without a required check, GitHub ignores "up to date".
         self.assertEqual(self.protection("[]", {"out": {"required_status_checks": {"strict": True, "contexts": []}}})["race"], "gap")
 

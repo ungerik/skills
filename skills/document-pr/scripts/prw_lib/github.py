@@ -8,7 +8,7 @@ from .util import DATA, Problem, git_out, run
 
 COPILOT = re.compile(r"(?i)copilot")
 # Bots and the addresses that coding agents put into their commits. They are never named as co-authors.
-TOOL_AUTHOR = re.compile(r"(?i)\[bot\]|<(noreply@anthropic\.com|cursoragent@cursor\.com|(noreply|codex)@openai\.com|(\d+\+)?copilot@users\.noreply\.github\.com)>")
+TOOL_AUTHOR = re.compile(r"(?i)\[bot\]|<(noreply@anthropic\.com|cursoragent@cursor\.com|(noreply|codex)@openai\.com|(noreply|aider)@aider\.chat|amp@ampcode\.com|(\d+\+)?(copilot|gemini-cli)@users\.noreply\.github\.com)>")
 NO_REPLY = "@users.noreply.github.com>"
 
 
@@ -133,7 +133,8 @@ def default_message(repo, method):
         return f"GitHub uses {repo['mergeCommitTitle']} and {repo['mergeCommitMessage']}."
     title, text = repo["squashMergeCommitTitle"], repo["squashMergeCommitMessage"]
     if text == "COMMIT_MESSAGES":
-        return f"GitHub uses {title} and {text}. It joins all commit messages."
+        single = " With a single commit, its message replaces the title of the PR." if title != "PR_TITLE" else ""
+        return f"GitHub uses {title} and {text}. It joins all commit messages.{single}"
     if text == "PR_BODY":
         return f"GitHub uses {title} and {text}. It copies the whole description, including hidden comments."
     return f"GitHub uses {title} and {text}."
@@ -260,6 +261,8 @@ def protection(root, branch, repo=None):
         reviews = classic.get("required_pull_request_reviews") or {}
         approvals = max(approvals, reviews.get("required_approving_review_count") or 0)
         dismiss = dismiss or bool(reviews.get("dismiss_stale_reviews"))
+        if (classic.get("required_linear_history") or {}).get("enabled"):
+            methods = [method for method in methods if method != "merge"]
         if not by_rules and not (classic.get("enforce_admins") or {}).get("enabled"):
             current = False  # only administrators can read this, and the protection does not bind them
     # "Up to date" protects only if at least one check is required: GitHub ignores it otherwise.
