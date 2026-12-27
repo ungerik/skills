@@ -61,7 +61,7 @@ git clone https://github.com/ungerik/skills ungerik-skills
 python3 ungerik-skills/skills/prep-pr/scripts/prw.py install copy --folder ~/.claude/skills --prefix erik
 ```
 
-Without a name after `--prefix`, the prefix is the one already used, else `ship-request`. The folder is `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and Grok Build, and `~/.gemini/config/skills` for Antigravity. If older copies, or copies without a prefix, are already in the folder, the command stops and lists them with their versions; check the list, then add `--replace`.
+Without a name after `--prefix`, the prefix is the one already used, else `ship-request`. The folder is `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and Grok Build, and `~/.gemini/config/skills` for Antigravity. If one of the installers above put the skills for Grok Build into `~/.cursor/skills`, use that folder, or they appear twice. If older copies, or copies without a prefix, are already in the folder, the command stops and lists them with their versions; check the list, then add `--replace`.
 
 If you already installed the plugin, copy first and then remove the plugin (`claude plugin uninstall ship-request@ungerik`, `codex plugin remove ship-request@ungerik` or `agy plugin uninstall ship-request`; in Grok Build, `grok plugin --help` shows how), or the skills appear twice. Grok Build also reads the skills and, in the terminal, the plugins of Claude Code.
 

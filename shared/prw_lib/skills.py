@@ -113,7 +113,9 @@ def _origin(path, real, rules, root):
     if root and belongs_to(root, real):
         return None  # the PR could have changed it
     # Grok's plugin folders do not name the marketplace, so a path there says nothing about where the files come from.
-    if re.search(rules["plugin"], real + "/") and "/plugins/" in real and "/.grok/" not in path + real:
+    # The folder itself, or one inside it, can be a link.
+    grok = "/.grok/" in path + real or real.startswith(os.path.realpath(os.path.expanduser("~/.grok")) + os.sep)
+    if re.search(rules["plugin"], real + "/") and "/plugins/" in real and not grok:
         return "plugin"
     remote = git_out("-C", real, "remote", "get-url", "origin")
     if remote and re.search(rules["remote"], remote):

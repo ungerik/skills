@@ -134,7 +134,8 @@ def _kept_prefix(name, installed, wanted=False):
 
 def proposed_prefix(root=None):
     """For a user who wants a prefix but names none: the one already used, if it is clear which, else the default."""
-    folders = {folder for place in targets(root).values() for folder in place.values()}
+    folders = {os.path.expanduser(folder) for places in skills.FOLDERS.values() for folder in places}
+    folders.update(os.path.join(root, folder) for places in skills.PROJECT_FOLDERS.values() for folder in places if root)
     used = {copy["prefix"] for folder in folders for copies in naming.inside(folder).values() for copy in copies} - {""}
     return naming.own_prefix() or (used.pop() if len(used) == 1 else naming.PROPOSED_PREFIX)
 

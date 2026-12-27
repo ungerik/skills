@@ -272,6 +272,9 @@ class Skills(RepositoryTest):
         os.rename(os.path.join(self.home, ".grok"), os.path.join(self.home, "dotfiles"))
         os.symlink(os.path.join(self.home, "dotfiles"), os.path.join(self.home, ".grok"))
         self.assertEqual(self.find("grok")["skills"]["gstackReview"]["state"], "missing")
+        os.makedirs(os.path.join(self.home, ".cursor/skills"))
+        os.symlink(os.path.join(self.home, ".grok/plugins/gstack/skills/review"), os.path.join(self.home, ".cursor/skills/gstack-review"))
+        self.assertEqual(self.find("grok")["skills"]["gstackReview"]["state"], "missing")
 
     def test_grok_has_a_session_for_results_that_count_only_in_it(self):
         code = "import sys; sys.path.insert(0, sys.argv[1]); from prw_lib import records; print(records.session())"
@@ -517,6 +520,10 @@ class Prefixes(RepositoryTest):
         answer = json.loads(self.installed("erik-prep-pr", "args", "--skill", "prep-pr", "--", "--install", "--prefix").stdout)
         self.assertEqual(answer["options"], {"prefix": "erik"})
         self.assertEqual(json.loads(self.installed("erik-prep-pr", "install", "status").stdout)["proposedPrefix"], "erik")
+
+    def test_a_prefix_used_only_in_the_folder_of_cursor_is_suggested(self):
+        self.prw("install", "copy", "--folder", os.path.join(self.home, ".cursor/skills"), "--prefix", "erik")
+        self.assertEqual(self.prw("install", "status")["proposedPrefix"], "erik")
 
     def test_wrong_prefixes(self):
         self.assertIn("--install", self.prw_error("args", "--skill", "prep-pr", "--", "--prefix", "erik"))
