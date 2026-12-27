@@ -56,14 +56,25 @@ class GeneratedFiles(unittest.TestCase):
     def test_usage_text_is_the_one_in_the_plan(self):
         with open(os.path.join(ROOT, "PLAN.md"), encoding="utf-8") as file:
             planned = file.read().split("`/prep-pr --help` prints:\n\n```text\n")[1].split("```")[0]
-        self.assertEqual(flags.usage("prep-pr"), planned)
+        self.assertEqual(flags.usage("prep-pr"), planned.replace("<version>", flags.skill_version()))
+
+    def test_usage_and_skill_version_include_the_bundled_version(self):
+        with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as file:
+            version = file.read().strip()
+        self.assertEqual(flags.skill_version(), version)
+        for skill in SKILLS:
+            self.assertEqual(flags.version_text(skill), f"{skill} {version}\n")
+            first_line = flags.usage(skill).splitlines()[0]
+            self.assertTrue(first_line.startswith(f"{skill} {version} - "), first_line)
 
     def test_each_skill_starts_with_the_rule_for_help(self):
         for skill in SKILLS:
             with open(os.path.join(ROOT, "skills", skill, "SKILL.md"), encoding="utf-8") as file:
                 body = file.read().split("---\n", 2)[2]
             self.assertLess(body.index("--help"), body.index("prw args"), skill)
+            self.assertLess(body.index("--skill-version"), body.index("prw args"), skill)
             self.assertLess(body.index("usage.txt"), 250, skill)
+            self.assertLess(body.index("scripts/prw_lib/data/VERSION"), 400, skill)
 
     def test_links_in_skills_lead_to_files_in_the_same_folder(self):
         for skill in SKILLS:
@@ -100,9 +111,18 @@ class GeneratedFiles(unittest.TestCase):
 class Arguments(unittest.TestCase):
     def test_help_wins_over_everything(self):
         for skill in SKILLS:
-            for arguments in (["--help"], ["--force", "--help"], ["123", "--install", "--help"], ["--nonsense", "--help"],
+            for arguments in (["--help"], ["--skill-version", "--help"], ["--help", "--skill-version"],
+                              ["--force", "--help"], ["123", "--install", "--help"], ["--nonsense", "--help"],
                               ["--method", "--help"], ["--help", "--review-time", "x"], ["--bump", "minor", "--version", "v1.0.0", "--help"]):
                 self.assertEqual(flags.parse(skill, arguments)["mode"], "help", arguments)
+
+    def test_skill_version_wins_over_everything_except_help(self):
+        for skill in SKILLS:
+            for arguments in (["--skill-version"], ["--force", "--skill-version"], ["123", "--install", "--skill-version"],
+                              ["--nonsense", "--skill-version"], ["--method", "--skill-version"],
+                              ["--skill-version", "--review-time", "x"], ["--bump", "minor", "--version", "v1.0.0", "--skill-version"]):
+                self.assertEqual(flags.parse(skill, arguments)["mode"], "skill-version", arguments)
+            self.fails(skill, ["--skill-version=1"], "takes no value")
 
     def fails(self, skill, arguments, *words):
         with self.assertRaises(Exception) as caught:

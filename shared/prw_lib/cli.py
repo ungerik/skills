@@ -49,9 +49,13 @@ def cmd_help(options):
     return flags.usage(options.skill)
 
 
+def cmd_skill_version(options):
+    return flags.version_text(options.skill)
+
+
 def cmd_args(options):
     parsed = flags.parse(options.skill, options.arguments)
-    if parsed["mode"] != "help":
+    if parsed["mode"] not in ("help", "skill-version"):
         settings._override_tree(parsed["overrides"])  # report a wrong value now, not in the middle of the run
     if parsed["mode"] in ("run", "dry-run") and (parsed["pr"] or {}).get("repository"):
         # All later commands use only the number, which exists in this repository, too.
@@ -467,6 +471,7 @@ def _parser():
         command.add_argument("--loaded", help="comma-separated names of the skills loaded in this session")
 
     add("usage", cmd_help, "print what --help prints")
+    add("skill-version", cmd_skill_version, "print what --skill-version prints")
     add("args", cmd_args, "read and check the arguments of a skill call")
     command = add("settings", cmd_settings, "effective settings, or the merge settings to ask about", ("show", "questions"))
     command.add_argument("--no-race", action="store_true", help="GitHub protects the target, so targetRace does not matter")

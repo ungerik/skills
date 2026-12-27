@@ -7,7 +7,7 @@ license: MIT
 
 # merge-pr
 
-**First, before anything else:** if one of the arguments is `--help`, read `usage.txt` in this skill's folder, print its content unchanged in a code block, and end. Ignore all other arguments. Run no command, check nothing, ask nothing, and add no text before or after it.
+**First, before anything else:** if one of the arguments is `--help`, read `usage.txt` in this skill's folder, print its content unchanged in a code block, and end. Otherwise, if one of the arguments is `--skill-version`, read `scripts/prw_lib/data/VERSION` in this skill's folder, print `merge-pr <version>`, and end. In either case, ignore all other arguments, run no command, check nothing, ask nothing, and add no text before or after it.
 
 Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It prints JSON, never writes to GitHub, and explains its options with `prw <command> --help`. Read a file in `references/` when its step comes, not before.
 

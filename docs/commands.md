@@ -19,7 +19,8 @@ Choose one mode per call. Without a mode the skill performs the work.
 
 | Mode | Result |
 | --- | --- |
-| `--help` | Print the bundled usage text and stop. Takes precedence over every other argument, even invalid ones. |
+| `--help` | Print the bundled usage text (including the skill's version) and stop. Takes precedence over every other argument, even invalid ones. |
+| `--skill-version` | Print the skill's version and stop. Takes precedence over every other argument except `--help`. |
 | `--doctor` | Report tools, logins, reviewer and [documentation writer](settings.md#documentation-and-preparation) availability, settings and GitHub access. |
 | `--config` | Show effective settings, sources, detected checks and reviewer skills. |
 | `--dry-run` | Fetch and inspect the change. Preview writes, checks, reviewers, [documentation writers](settings.md#documentation-and-preparation) and questions. Leave the working tree, check records and GitHub unchanged. Run no project commands, reviewers or documentation writers. |

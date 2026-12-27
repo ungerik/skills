@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0] - 2026-12-27
+
+### Added
+
+- **Check which version of a skill is installed** with `--skill-version` on `/prep-pr`, `/document-pr` and `/merge-pr`. It prints `<skill> <version>` and stops immediately without changing anything or colliding with `--version <number>`.
+- **See the skill version in `--help`.** Each skill's usage output now starts with `<skill> <version>` and lists `--skill-version` among the common flags.
+
 ## [0.8.0] - 2026-12-25
 
 ### Added

@@ -286,6 +286,9 @@ class Install(RepositoryTest):
         result = subprocess.run([sys.executable, program, "usage", "--skill", "prep-pr"], env=self.env, cwd=self.home, capture_output=True, text=True)
         with open(os.path.join(ROOT, "skills/prep-pr/usage.txt"), encoding="utf-8") as file:
             self.assertEqual(result.stdout, file.read())
+        version_result = subprocess.run([sys.executable, program, "skill-version", "--skill", "prep-pr"], env=self.env, cwd=self.home, capture_output=True, text=True)
+        with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as file:
+            self.assertEqual(version_result.stdout, f"prep-pr {file.read().strip()}\n")
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(program), "prw_lib/__pycache__")))
         states = {row["target"]: row["state"] for row in self.prw("install", "status")["ownSkills"]}
         self.assertEqual(states[os.path.join(self.home, ".claude/skills/prep-pr")], "installed")

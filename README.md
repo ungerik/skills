@@ -111,7 +111,8 @@ These flags work with all three skills:
 
 | Flag | Effect |
 | --- | --- |
-| `--help` | Print all flags with their defaults, and what a normal run can change. |
+| `--help` | Print the skill's version, all flags with their defaults, and what a normal run can change. |
+| `--skill-version` | Print the skill's version and end. |
 | `--dry-run` | Fetch Git data and preview the work without editing files, running reviewers or writing to GitHub. |
 | `--config` | Show every setting, its value and where it comes from. |
 | `--doctor` | Check tools, logins, skills, settings and access. |
