@@ -32,6 +32,8 @@ Choose one mode per call. Without a mode the skill performs the work.
 During a normal run, `--doctor` or `--dry-run`, each skill checks GitHub for a newer
 release of `ship-request`. If it finds one, it shows [how to update](../README.md#install)
 once and continues. If the check fails, the skill continues silently.
+The installer skips the check. So do runs where `GH_HOST` names a host other
+than `github.com`.
 
 `--prefix [name]` works only with `--install`. It copies the skills under names
 such as `/erik-prep-pr`. Without a name, it suggests the one already used, else
