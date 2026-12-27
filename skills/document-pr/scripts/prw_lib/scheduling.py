@@ -148,8 +148,8 @@ def limits(assignments, names, minimum):
     return result
 
 
-def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, providers=(), workers=(), opaque=(), elapsed=0, number=1):
-    """Only a confirmed exit removes a running worker. Opaque commands need the whole queue. `number` is the review round, from 1."""
+def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, providers=(), workers=(), opaque=(), elapsed=0, round_number=1):
+    """Only a confirmed exit removes a running worker. Opaque commands need the whole queue."""
     running, done, failed = set(running), set(done), set(failed)
     unknown = (running | done | failed | set(opaque)) - jobs.keys()
     if unknown:
@@ -158,7 +158,7 @@ def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, prov
         raise Problem("A reviewer cannot have two states. Confirm exit before marking it finished.")
     if elapsed < 0 or (capacity is not None and capacity < 0):
         raise Problem("Capacity and elapsed seconds must be nonnegative.")
-    if number < 1:
+    if round_number < 1:
         raise Problem("The first review round has the number 1.")
     provider_caps = limits(providers, ("claude", "codex", "antigravity", *SERVICES), 0)
     counts = limits(workers, jobs, 1)
@@ -169,7 +169,8 @@ def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, prov
         cap = min(cap, capacity)
     budget = reviews["timeLimitMinutes"] * 60
     remaining = max(0, budget - elapsed) if budget else None
-    rounds = reviews["maxRounds"]
+    max_rounds = reviews["maxRounds"]
+    remaining_rounds = max(0, max_rounds - round_number) if max_rounds else None
     pending = jobs.keys() - running - done - failed
     used = Counter()
     for name in running:
@@ -182,7 +183,7 @@ def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, prov
         provider, size = job["provider"], counts.get(name, 1)
         if remaining == 0:
             waiting[name] = "Review budget exhausted."
-        elif rounds and number > rounds:
+        elif max_rounds and round_number > max_rounds:
             waiting[name] = "Review round limit reached."
         elif name == "cross-cutting" and (running or pending - {name}):
             waiting[name] = "Waiting for independent readers."
@@ -198,6 +199,7 @@ def refill(reviews, jobs, *, running=(), done=(), failed=(), capacity=None, prov
             used[provider] += size
     return {"shareResultsFrom": sorted(done) if "cross-cutting" in start else [],
             "execution": mode, "maxParallel": maximum, "capacity": capacity, "limit": cap,
-            "remainingSeconds": remaining, "round": number, "remainingRounds": max(0, rounds - number) if rounds else None, "start": start, "waiting": waiting,
+            "remainingSeconds": remaining, "round": round_number, "remainingRounds": remaining_rounds,
+            "start": start, "waiting": waiting,
             "exclusive": sorted(exclusive), "readersStopped": not running and not pending,
             "codeReviewed": any(jobs[name]["codeReview"] for name in done), "incomplete": sorted(failed)}

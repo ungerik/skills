@@ -5,14 +5,14 @@
 The parent in this thread runs one queue across all providers. Use the harness's native isolated workers, subject to the user's permissions. The helper selects jobs and calculates free slots. Only the parent starts workers. No additional thread, lock or receipt.
 
 1. Commit and finish checks first. Take one `prw writers snapshot` for the whole round. Choose the first available spec from the original request, linked issue, plan or existing PR description. Use `--no-spec` if none exists. Read the diff and relevant sources for [risks](#the-adversarial-review) and [specialist domains](#specialist-domains).
-2. Call the helper below. Pass `--risk` for any risk, repeat `--domain NAME` for every relevant domain, and add `--consequential` for consequential changes across domains. Use `--recheck` only for fixes, always with the [number of the round](#round-limit). With `--skill merge-pr` the scope is always limited to its own changes.
+2. Call the helper below. Pass `--risk` for any risk, repeat `--domain NAME` for every relevant domain, and add `--consequential` for consequential changes across domains. Use `--recheck` only for fixes. With `--skill merge-pr` the scope is always limited to its own changes. Both need the [number of the round](#round-limit).
 3. Start all jobs in `start` together. On each exit, immediately call again with the same selection arguments, the original `--candidate`, updated time and **every** running and finished job. Start the new `start` list without waiting for a batch. Keep results and worker handles in memory. A job absent from the status arguments is pending. Never duplicate a live or successful job.
 4. Keep timed-out workers in `--running` until cancellation and exit of all their children are confirmed. If termination is uncertain, stop and report before any write, retry or cleanup. On interruption, drift, attempted writes or budget expiry stop dispatch and drain or cancel every worker. If the candidate changed, discard affected results, show the change and ask.
 5. Before each refill and after the last exit check for unexpected changes. Use `prw writers compare --since <snapshot>` before allowing writes. Verify all handles are closed, `readersStopped` is true and the candidate still matches. Never overlap readers with fixes, mutable tests, generation, documentation writes, Git writes, metadata updates or Copilot requests and replies.
 
 ```sh
 prw schedule --skill <skill> --harness <harness> --base <target> --capacity <total slots> \
-  [--provider-limit claude=2] [--risk] [--domain security] [--elapsed <seconds>] [--recheck --round <number>] -- <flags of the call>
+  [--provider-limit claude=2] [--risk] [--domain security] [--elapsed <seconds>] [--recheck] [--round <number>] -- <flags of the call>
 # Example refill after Standards finishes while gstack is still reading
 prw schedule --skill prep-pr --harness codex --base main --capacity 2 \
   --candidate <baseSHA...headSHA> --running gstackReview --done standards --elapsed 43 -- <same flags>
@@ -142,9 +142,11 @@ The queue only contains them if they are turned on, with `--coderabbit`, `--grep
 
 ### Round limit
 
-`reviews.maxRounds` limits the review rounds of a run. `0` means no limit. The first review is round 1, and each recheck of fixes is one more, including rechecks after Copilot comments or CI fixes. In `merge-pr`, the first review of its own changes is round 1. Refills and retries of failed reviewers belong to the same round. Pass the number as `--round` on every queue call of a recheck. `remainingRounds` is 0 in the last allowed round, and beyond it the queue starts nothing.
+`reviews.maxRounds` limits the review rounds of a run. `0` means no limit. The first review is round 1, including Claude Code's pass with `--fix`. Each later review is one more, also after Copilot comments, CI fixes or conflicts that you resolved. In `merge-pr`, the first review of its own changes is round 1. Refills and retries of failed reviewers belong to the same round.
 
-Handle the findings of the last allowed round like any others: verify, fix, run the affected checks and commit. If nothing needs another review, the loop has converged. Otherwise do not start another reviewer and do not review the fixes yourself instead. Write down which fixes were not reviewed and which findings are open. Then ask: continue for the same number of rounds again, publish (in `merge-pr`: merge) with the unreviewed fixes and open findings listed in the PR, or stop. After "continue", count from 1 again. A later run also starts at 1.
+Pass the number as `--round` on every queue call of a recheck, and on every call in `merge-pr`. `remainingRounds` is 0 in the last allowed round and `null` without a limit. Beyond the limit the queue starts nothing. `readersStopped` is then false because nothing was reviewed, not because a reader is still active.
+
+Handle the findings of the last allowed round like any others: verify, fix, run the affected checks and commit. If no code changed after that review, the loop has converged. Otherwise do not start another reviewer, and do not review the changes yourself instead. Write down which changes were not reviewed and which findings are open. Then ask: continue for the same number of rounds again, publish (in `merge-pr`: merge) with the unreviewed changes and open findings listed in the PR, or stop. If the PR already exists, ask before pushing them. After "continue", count from 1 again. A later run also starts at 1.
 
 ### Time limit
 

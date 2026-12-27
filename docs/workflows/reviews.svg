@@ -204,8 +204,8 @@
     <g class="ask">
       <rect x="562" width="396" height="92" rx="12"/>
       <text x="578" y="27" class="condition">Round or time limit reached?</text>
-      <text x="578" y="53">Stop readers, finish or undo edits, check and</text>
-      <text x="578" y="75">commit. Ask to extend, publish or stop.</text>
+      <text x="578" y="53">Rounds: fix and check, start no new review.</text>
+      <text x="578" y="75">Time: stop readers, end edits. Then ask.</text>
     </g>
   </g>
 </svg>

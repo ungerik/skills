@@ -147,6 +147,9 @@ against GitHub before confirming further work.
 - **A reviewer is missing.** Run `/prep-pr --doctor`. Start a fresh session
   for an installed but unloaded skill. Use `/prep-pr --install` for missing
   tools, and [install missing review skills](review-skills.md) yourself. If no code review succeeds, preparation asks how to proceed.
+- **The agent stopped at the review limit.** Continue, publish with the open
+  points listed, or stop. For another limit, use `--review-rounds COUNT` or save
+  [`reviews.maxRounds`](settings.md#reviewers). Zero removes it.
 - **A documentation writer was skipped.** Run `/prep-pr --doctor` to see
   whether a tool is missing, not logged in, out of usage, or blocked by
   repository configuration such as `.agents/hooks.json` or `.gemini/config.json`

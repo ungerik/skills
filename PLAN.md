@@ -21,7 +21,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 - **One change, one branch, one PR.** Each skill works alone and can start in a fresh session. A PR opened by hand is a valid input for `merge-pr`.
 - **Your rules win.** User and repository instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `CONTRIBUTING.md`) override the defaults here. For example, if they require asking before a commit on `main`, the skills ask.
 - **No attribution.** Never add model or harness names to commits, PR titles and descriptions, tags or releases. Comments on GitHub follow your own rules for comments if you have any, for example an installed `leaving-pr-comments` skill.
-- **No gates of our own.** No workflow locks, no receipts, no waiting for a previous harness to hand over.
+- **No gates of our own.** No workflow locks, no receipts, no waiting for a previous harness to hand over. The [round limit](#round-limit) and the [time limit](#time-limit) only lead to a question, and `0` turns each off.
 - **No required state.** The skills work out where they are from Git, GitHub and your answers. The only file they keep for themselves is a [disposable record of check results](#the-record-of-results). Deleting it costs time, never correctness.
 - **Read back uncertain writes.** After a timeout or unclear answer from GitHub, look at the result before trying again. A retry never creates a second PR, version, changelog entry, comment or tag.
 - **One version per PR** by default in a versioned repository, documentation changes included. The number is assigned when merging, so two open PRs never claim the same one.
@@ -881,9 +881,9 @@ Only the parent authorizes writes, one at a time. This includes generation, form
 
 ### Round limit
 
-`reviews.maxRounds` defaults to 10 rounds per run. The first review is round 1, and each recheck of fixes is one more. Refills and retries of failed reviewers belong to the same round. The agent passes the number to `prw schedule --round`, which is required with `--recheck` and starts nothing beyond the limit.
+`reviews.maxRounds` defaults to 10 rounds per run. The first review is round 1, and each recheck of fixes is one more. Refills and retries of failed reviewers belong to the same round. The agent passes the number to `prw schedule --round`, which is required with `--recheck` and in `merge-pr` and starts nothing beyond the limit.
 
-Findings of the last allowed round are still verified, fixed and checked. If those fixes need another review, list them with the open findings and offer to continue for the same number of rounds again, publish (or merge) with both listed in the PR, or stop. A later run starts at round 1.
+Findings of the last allowed round are still verified, fixed and checked. If code changed after that review, list the changes with the open findings and offer to continue for the same number of rounds again, publish (or merge) with both listed in the PR, or stop. A later run starts at round 1.
 
 ### Time limit
 
@@ -1110,7 +1110,7 @@ Which files exist depends on the [version and changelog settings](#versions-and-
 3. **Before and after:** evidence that it works. For visible changes, screenshots. Otherwise output, or a test that failed before and passes now. Never invent evidence. Do not upload pictures with private data.
 4. **Where to look:** a reading order for larger changes, and the places where a second opinion matters most.
 5. **Risk:** what else the change can affect, whether it can simply be undone, and what cannot be undone, such as a migration or a published format.
-6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, failures that existed before. If at least one code review succeeded, the invisible line `<!-- ship-request:reviewed <commit> -->` names the reviewed commit.
+6. **Checks and reviews:** what ran with which result and on which commit, what was reused, coverage gaps, reviews that did not run and why, changes that were not reviewed, open findings, failures that existed before. If at least one code review succeeded, the invisible line `<!-- ship-request:reviewed <commit> -->` names the reviewed commit.
 7. **Documentation gaps** that remain.
 8. **Issues:** "Closes #45" only if the PR solves the issue completely. Otherwise "Related to #45" and what is missing.
 
