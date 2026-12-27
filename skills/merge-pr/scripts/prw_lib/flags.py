@@ -2,7 +2,7 @@
 import os
 import re
 
-from . import settings
+from . import naming, settings
 from .util import DATA, Problem, did_you_mean, load_data, read_text
 
 MODES = ("help", "skill-version", "install", "doctor", "config", "dry-run")
@@ -134,7 +134,7 @@ def parse(skill, arguments):
                 raise Problem(f"Unexpected argument {argument!r}. " + (
                     "Expected a PR number, a PR URL or a flag." if skill != "prep-pr" else "Expected a flag."))
             if skill == "prep-pr":
-                raise Problem("prep-pr works on the current branch and takes no PR number.")
+                raise Problem(f"{naming.called(skill)} works on the current branch and takes no PR number.")
             if result["pr"]:
                 raise Problem("Give only one PR.")
             result["pr"] = pr
@@ -142,7 +142,7 @@ def parse(skill, arguments):
 
         name, separator, value = argument.partition("=")
         if name not in known:
-            raise Problem(f"{skill} has no flag {name}." + did_you_mean(name, known))
+            raise Problem(f"{naming.called(skill)} has no flag {name}." + did_you_mean(name, known))
         flag, positive = known[name]
         if flag["type"] == "boolean":
             if separator:
@@ -181,6 +181,10 @@ def parse(skill, arguments):
         raise Problem("Use only one of " + ", ".join("--" + mode for mode in modes) + ".")
     if modes:
         result["mode"] = modes[0]
+    if "prefix" in result["options"]:
+        if result["mode"] != "install":
+            raise Problem("--prefix only works together with --install.")
+        result["options"]["prefix"] = naming.check_prefix(result["options"]["prefix"] or naming.PROPOSED_PREFIX)
     # Named review flags take precedence over --set, even when given first.
     result["overrides"].sort(key=lambda item: item["flag"] != "--set" and item["path"].startswith("reviews."))
     if result["options"].get("quick"):

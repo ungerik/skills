@@ -4,6 +4,7 @@ import json
 import os
 import re
 
+from . import naming
 from .util import (Problem, did_you_mean, git_out, hide_secrets, load_data, read_text, repo_root, show_file,
                    target_ref, write_atomic)
 
@@ -321,7 +322,7 @@ def config_text(loaded, extra=()):
     for path, _ in leaves():
         source = loaded["sources"][path]
         if path.startswith("mergePr.") and get(loaded["repository"], path, _NOTHING) is _NOTHING:
-            source += " (missing in the repository: merge-pr will ask)"
+            source += f" (missing in the repository: {naming.called('merge-pr')} will ask)"
         value = json.dumps(hide_secrets(get(loaded["values"], path)), ensure_ascii=False)
         rows.append((path, value, source))
     first = max(len(row[0]) for row in rows) + 2

@@ -47,6 +47,21 @@ Other agents, or single skills, work with either of these installers. Neither up
 
 Use only one way per agent, or the skills appear twice. If you copied the skill folders before, delete those copies first.
 
+### Names with your own prefix
+
+If another skill has the same name, or you want to recognize yours, give these skills a prefix, such as `/erik-prep-pr`. They still find each other, even with different prefixes.
+
+The names in a plugin are fixed, so this needs copies instead of the plugin:
+
+```sh
+git clone https://github.com/ungerik/skills ungerik-skills
+python3 ungerik-skills/skills/prep-pr/scripts/prw.py install copy --folder ~/.claude/skills --prefix erik
+```
+
+Without a name after `--prefix`, the prefix is `ship-request`. The folder is `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and `~/.gemini/config/skills` for Antigravity. To update, run `git pull` in the clone and the same `install copy` command with `--replace`. This keeps the names, or changes them if you give another prefix. `--no-prefix` removes the prefix.
+
+In an agent, `/prep-pr --install --prefix erik` does the same step by step.
+
 ### Automatic updates in Claude Code
 
 Claude Code updates plugins from other authors only if you allow it. Run `/plugin`, open **Marketplaces**, select `ungerik` and turn on auto-update. Or set it in `~/.claude/settings.json`:
@@ -117,6 +132,7 @@ These flags work with all three skills:
 | `--config` | Show every setting, its value and where it comes from. |
 | `--doctor` | Check tools, logins, skills, settings and access. |
 | `--install` | Start the installation wizard. |
+| `--prefix [name]` | With `--install`: call the skills `<name>-prep-pr` and so on. Suggests `ship-request` if you give no name. |
 | `--verbose` | Explain progress in more detail. |
 | `--set <setting>=<value>` | Set any setting for this run. |
 

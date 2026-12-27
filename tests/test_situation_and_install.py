@@ -279,8 +279,8 @@ class Install(RepositoryTest):
         return ("install", "copy", "--name", "prep-pr", "--folder", os.path.join(self.home, ".claude/skills"), *more)
 
     def test_copy_works_alone_and_twice(self):
-        self.assertTrue(self.prw(*self.copy())["changed"])
-        self.assertFalse(self.prw(*self.copy())["changed"])
+        self.assertTrue(self.prw(*self.copy())["skills"][0]["changed"])
+        self.assertFalse(self.prw(*self.copy())["skills"][0]["changed"])
         import subprocess, sys
         program = os.path.join(self.home, ".claude/skills/prep-pr/scripts/prw.py")
         result = subprocess.run([sys.executable, program, "usage", "--skill", "prep-pr"], env=self.env, cwd=self.home, capture_output=True, text=True)
@@ -307,7 +307,7 @@ class Install(RepositoryTest):
         with open(path, "a", encoding="utf-8") as file:
             file.write("\nmy change\n")
         self.assertIn("another version", self.prw_error(*self.copy()))
-        self.assertTrue(self.prw(*self.copy("--replace"))["changed"])
+        self.assertTrue(self.prw(*self.copy("--replace"))["skills"][0]["changed"])
         self.assertEqual(sorted(os.listdir(os.path.join(self.home, ".claude/skills"))), ["prep-pr"])
 
     def test_missing_skills_name_a_guide_instead_of_commands(self):
@@ -328,6 +328,122 @@ class Install(RepositoryTest):
         self.git("remote", "add", "origin", "https://github.com/garrytan/gstack.git", cwd=checkout)
         missing = {item["needs"]: item for item in self.prw("install", "status")["missingSkills"]["codex"]}
         self.assertEqual(missing["gstackReview"]["existing"], checkout)
+
+
+class Prefixes(RepositoryTest):
+    """Copies whose names have a prefix, and how the skills find each other under any name."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = os.path.join(self.home, ".claude/skills")
+
+    def copy(self, *more):
+        return self.prw("install", "copy", "--folder", self.folder, *more)
+
+    def installed(self, name, *arguments):
+        """Run the program of an installed copy, as this skill does."""
+        program = os.path.join(self.folder, name, "scripts/prw.py")
+        return subprocess.run([sys.executable, program, *arguments], env=self.env, cwd=self.root, capture_output=True, text=True)
+
+    def names(self, name, *arguments):
+        skill = next(skill for skill in ("prep-pr", "document-pr", "merge-pr") if name.endswith(skill))
+        return json.loads(self.installed(name, "args", "--skill", skill, *arguments).stdout)["names"]
+
+    def text(self, *path):
+        with open(os.path.join(self.folder, *path), encoding="utf-8") as file:
+            return file.read()
+
+    def test_a_copy_uses_its_name_wherever_the_user_sees_it(self):
+        self.assertEqual([item["name"] for item in self.copy("--prefix", "erik-")["skills"]], ["erik-prep-pr", "erik-document-pr", "erik-merge-pr"])
+        skill, usage = self.text("erik-merge-pr", "SKILL.md"), self.text("erik-merge-pr", "usage.txt")
+        self.assertTrue(skill.startswith("---\nname: erik-merge-pr\n"))
+        self.assertIn("calls erik-merge-pr", skill)
+        self.assertIn("for which erik-prep-pr exists", skill)
+        self.assertIn("\n# erik-merge-pr\n", skill)
+        self.assertIn("prw args --skill merge-pr", skill)  # commands keep the names that the program knows
+        self.assertIn("  /erik-merge-pr 123\n", usage)
+        self.assertNotRegex(usage, r"[/$]merge-pr")
+        self.assertEqual(self.installed("erik-merge-pr", "usage", "--skill", "merge-pr").stdout, usage)
+        self.assertIn("print `erik-merge-pr <version>`", skill)
+        self.assertRegex(self.installed("erik-merge-pr", "skill-version", "--skill", "merge-pr").stdout, r"^erik-merge-pr \d")
+        self.assertIn("erik-merge-pr has no flag --quik", self.installed("erik-merge-pr", "args", "--skill", "merge-pr", "--", "--quik").stdout)
+        self.assertIn("erik-merge-pr will ask", self.installed("erik-prep-pr", "config").stdout)
+        self.assertRegex(self.installed("erik-prep-pr", "doctor", "--harness", "claude").stdout, r"merge-pr +ready +called erik-merge-pr")
+
+    def test_ship_request_is_suggested_if_a_prefix_is_wanted_but_not_named(self):
+        self.assertEqual(self.prw("args", "--skill", "prep-pr", "--", "--install", "--prefix")["options"], {"prefix": "ship-request"})
+        self.assertEqual(self.prw("args", "--skill", "prep-pr", "--", "--install", "--prefix", "erik")["options"], {"prefix": "erik"})
+        self.assertEqual(self.prw("args", "--skill", "prep-pr", "--", "--install")["options"], {})
+        self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
+        self.assertEqual(self.copy("--name", "prep-pr", "--prefix")["skills"][0]["name"], "ship-request-prep-pr")
+
+    def test_wrong_prefixes(self):
+        self.assertIn("--install", self.prw_error("args", "--skill", "prep-pr", "--", "--prefix", "erik"))
+        for prefix in ("Erik", "a--b", "../a", "a b", "-", "x" * 53):
+            self.assertIn("cannot be a prefix", self.prw_error("args", "--skill", "prep-pr", "--", "--install", f"--prefix={prefix}"), prefix)
+            self.assertIn("cannot be a prefix", self.prw_error("install", "copy", "--folder", self.folder, f"--prefix={prefix}"), prefix)
+        self.assertFalse(os.path.exists(self.folder))
+
+    def test_skills_with_different_prefixes_find_each_other(self):
+        self.copy("--name", "prep-pr", "--prefix", "erik")
+        self.copy("--name", "merge-pr", "--prefix", "my-team")
+        for name in ("erik-prep-pr", "my-team-merge-pr"):
+            self.assertEqual(self.names(name), {"prep-pr": "erik-prep-pr", "document-pr": None, "merge-pr": "my-team-merge-pr"})
+
+    def test_skills_in_other_folders_of_the_harness_are_found(self):
+        self.copy("--name", "prep-pr", "--prefix", "erik")
+        for folder in (".claude/plugins/cache/ungerik/ship-request/0.8.0/skills", ".claude/plugins/cache/ungerik/ship-request/0.10.0/skills"):
+            self.prw("install", "copy", "--folder", os.path.join(self.home, folder), "--name", "merge-pr", "--no-prefix")
+        self.prw("install", "copy", "--folder", os.path.join(self.root, ".claude/skills"), "--prefix", "repo")
+        self.assertEqual(self.names("erik-prep-pr", "--harness", "claude"),
+                         {"prep-pr": "erik-prep-pr", "document-pr": "repo-document-pr", "merge-pr": "ship-request:merge-pr"})
+        self.assertIsNone(self.names("erik-prep-pr", "--harness", "codex")["merge-pr"])
+
+    def test_names_stay_when_updating(self):
+        self.copy("--prefix", "erik")
+        path = os.path.join(self.folder, "erik-prep-pr/SKILL.md")
+        with open(path, "a", encoding="utf-8") as file:
+            file.write("\nmy change\n")
+        states = {row["name"]: row["state"] for row in self.prw("install", "status")["ownSkills"] if row["target"].startswith(self.folder)}
+        self.assertEqual(states, {"erik-prep-pr": "another version", "erik-document-pr": "installed", "erik-merge-pr": "installed"})
+        self.assertIn("another version", self.prw_error("install", "copy", "--folder", self.folder))
+        self.assertEqual([item["changed"] for item in self.copy("--replace")["skills"]], [True, False, False])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-pr"])
+        self.assertNotIn("my change", self.text("erik-prep-pr", "SKILL.md"))
+
+    def test_an_installed_copy_can_rename_itself(self):
+        self.copy()
+        arguments = ("install", "copy", "--folder", self.folder, "--prefix", "erik")
+        self.assertIn("another name", json.loads(self.installed("prep-pr", *arguments).stdout)["error"])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["document-pr", "merge-pr", "prep-pr"])
+        answer = json.loads(self.installed("prep-pr", *arguments, "--replace").stdout)
+        self.assertEqual(answer["skills"][0]["removed"], [os.path.join(self.folder, "prep-pr")])
+        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-pr"])
+        # Back again: the result is the original, byte for byte.
+        self.installed("erik-merge-pr", "install", "copy", "--folder", self.folder, "--no-prefix", "--replace")
+        self.assertEqual(sorted(os.listdir(self.folder)), ["document-pr", "merge-pr", "prep-pr"])
+        states = {row["state"] for row in self.prw("install", "status")["ownSkills"] if row["target"].startswith(self.folder)}
+        self.assertEqual(states, {"installed"})
+
+    def test_only_the_link_to_an_old_name_is_removed(self):
+        original = os.path.join(self.home, "clone/prep-pr")
+        self.prw("install", "copy", "--folder", os.path.dirname(original), "--name", "prep-pr")
+        os.makedirs(self.folder)
+        os.symlink(original, os.path.join(self.folder, "prep-pr"))
+        self.copy("--name", "prep-pr", "--prefix", "erik", "--replace")
+        self.assertEqual(os.listdir(self.folder), ["erik-prep-pr"])
+        self.assertTrue(os.path.isfile(os.path.join(original, "SKILL.md")))
+
+    def test_nothing_changes_if_one_of_three_names_is_taken(self):
+        self.write_home(".claude/skills/erik-merge-pr/SKILL.md", "---\nname: erik-merge-pr\n---\nSomebody else's.\n")
+        self.assertIn("something else", self.prw_error("install", "copy", "--folder", self.folder, "--prefix", "erik", "--replace"))
+        self.assertEqual(os.listdir(self.folder), ["erik-merge-pr"])
+        self.assertIn("Somebody else's", self.text("erik-merge-pr", "SKILL.md"))
+
+    def test_two_prefixes_in_one_folder_need_a_choice(self):
+        self.copy("--name", "prep-pr", "--prefix", "a")
+        self.copy("--name", "merge-pr", "--prefix", "b")
+        self.assertIn("a, b", self.prw_error("install", "copy", "--folder", self.folder, "--name", "document-pr"))
 
 
 if __name__ == "__main__":

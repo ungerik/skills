@@ -1,20 +1,14 @@
 """Facts and safe file operations for the installation wizard. The agent asks before each step."""
-import filecmp
 import os
 import shutil
 
-from . import doctor, skills
+from . import doctor, naming, skills
 from .util import Problem, git_out
 
-NAMES = ("prep-pr", "document-pr", "merge-pr")
 GSTACK = "https://github.com/garrytan/gstack"
 MATT = "https://github.com/mattpocock/skills"
 GUIDE = "https://github.com/ungerik/skills/blob/main/docs/review-skills.md"
-
-
-def own_folder():
-    """The folder of the skill that contains this program."""
-    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RENAMED = {"SKILL.md": naming.rename_head, "usage.txt": naming.rename}  # files of a skill that say its name to the user
 
 
 def _gstack_checkout():
@@ -43,32 +37,39 @@ def missing(harness, values, root=None, loaded=None):
         for name, item in found.items() if need[name] and item["state"] == "missing"]
 
 
-def _same(first, second):
-    comparison = filecmp.dircmp(first, second, ignore=["__pycache__", ".DS_Store"])
-    if comparison.left_only or comparison.right_only or comparison.funny_files:
+def _content(folder, prefix):
+    """All files of a skill as they are in a copy with this prefix."""
+    files = {}
+    for path, folders, names in os.walk(folder):
+        folders[:] = [name for name in folders if name != "__pycache__"]
+        for name in names:
+            if name != ".DS_Store":
+                full = os.path.join(path, name)
+                with open(full, "rb") as file:
+                    files[os.path.relpath(full, folder)] = file.read()
+    for name, rename in RENAMED.items():
+        if name in files:
+            files[name] = rename(files[name].decode("utf-8", "surrogateescape"), prefix).encode("utf-8", "surrogateescape")
+    return files
+
+
+def _same(source, target, prefix):
+    try:
+        return _content(source, prefix) == _content(target, prefix)
+    except OSError:
         return False
-    _, different, errors = filecmp.cmpfiles(first, second, comparison.common_files, shallow=False)
-    return not different and not errors and all(
-        _same(os.path.join(first, name), os.path.join(second, name)) for name in comparison.common_dirs)
 
 
-def _state(source, target):
+def _state(source, target, prefix):
+    copy = naming.identify(target)
     if os.path.islink(target) or os.path.lexists(target) and not os.path.isdir(target):
-        if os.path.exists(target) and os.path.realpath(target) == os.path.realpath(source):
-            return "linked to this one"
-        return "taken by something else"
+        linked = copy and copy["prefix"] == prefix and os.path.realpath(target) == os.path.realpath(source)
+        return "linked to this one" if linked else "taken by something else"
     if not os.path.isdir(target):
         return "not installed"
-    if _same(source, target):
-        return "installed"
-    try:
-        with open(os.path.join(target, "SKILL.md"), encoding="utf-8") as file:
-            name = skills.front_matter(file.read()).get("name")
-        if name == os.path.basename(source) and os.path.isfile(os.path.join(target, "scripts", "prw.py")):
-            return "another version"
-    except OSError:
-        pass
-    return "taken by something else"
+    if not copy or copy["skill"] != naming.identify(source)["skill"]:
+        return "taken by something else"
+    return "installed" if copy["prefix"] == prefix and _same(source, target, prefix) else "another version"
 
 
 def targets(root=None):
@@ -83,38 +84,65 @@ def targets(root=None):
 
 
 def status(root=None):
-    source = os.path.dirname(own_folder())
-    rows = []
+    """Where the three skills are, under whatever name, and where they could go."""
+    sources, prefix, rows = naming.beside(), naming.own_prefix(), []
     for place, folders in targets(root).items():
         for folder in sorted(set(folders.values())):
-            for name in NAMES:
-                full = os.path.join(source, name)
-                rows.append({"place": place, "harnesses": sorted(harness for harness, path in folders.items() if path == folder),
-                             "skill": name, "target": os.path.join(folder, name),
-                             "state": _state(full, os.path.join(folder, name)) if os.path.isdir(full) else "source not found next to this skill"})
+            for name, copies in naming.inside(folder).items():
+                called = naming.with_prefix(name, prefix)
+                for copy in copies or [{"name": called, "prefix": prefix, "path": os.path.join(folder, called)}]:
+                    rows.append({"place": place, "harnesses": sorted(harness for harness, path in folders.items() if path == folder),
+                                 "skill": name, "name": copy["name"], "target": copy["path"],
+                                 "state": _state(sources[name][0]["path"], copy["path"], copy["prefix"]) if sources[name]
+                                 else "source not found next to this skill"})
     return rows
 
 
-def copy(name, folder, replace=False):
-    """Copy one skill. Anything else with this name stays, and another version only goes after `replace`."""
-    if name not in NAMES:
-        raise Problem(f"Unknown skill {name}.")
-    source, target = os.path.join(os.path.dirname(own_folder()), name), os.path.join(os.path.abspath(os.path.expanduser(folder)), name)
-    if not os.path.isfile(os.path.join(source, "SKILL.md")):
+def _kept_prefix(name, installed):
+    """Without a choice, names stay: that of this skill in the folder, else that of the other two, else that of the running one."""
+    for copies in (installed[name], [copy for found in installed.values() for copy in found]):
+        prefixes = sorted({copy["prefix"] for copy in copies} - {""})
+        if len(prefixes) > 1:
+            raise Problem(f"The folder contains skills with the prefixes {', '.join(prefixes)}. Ask which one to keep, then use --prefix.")
+        if copies:
+            return prefixes[0] if prefixes else ""
+    return naming.own_prefix()
+
+
+def _plan(name, folder, replace, prefix):
+    """What copying one skill means. Raises a problem if something is in the way."""
+    sources, installed = naming.beside()[name], naming.inside(folder)
+    if not sources:
         raise Problem(f"{name} is not next to this skill, so it cannot be copied from here.")
-    state = _state(source, target)
-    if state in ("installed", "linked to this one"):
-        return {"skill": name, "target": target, "changed": False, "state": state}
+    if prefix is None:
+        prefix = _kept_prefix(name, installed)
+    called = naming.with_prefix(name, prefix)
+    source, target = sources[0]["path"], os.path.join(folder, called)
+    state = _state(source, target, prefix)
+    others = [copy["path"] for copy in installed[name] if copy["path"] != target]
     if state == "taken by something else":
         raise Problem(f"{target} contains something else. Nothing was changed.", target=target)
-    if state == "another version" and not replace:
+    if not replace and state == "another version":
         raise Problem(f"{target} contains another version of {name}. Ask, then use --replace.", target=target)
+    if not replace and others:
+        raise Problem(f"{name} is already there under another name: {', '.join(others)}. Ask, then use --replace to have only {called}.",
+                      target=target, others=others)
+    return {"skill": name, "name": called, "prefix": prefix, "source": source, "target": target, "state": state, "others": others}
+
+
+def _write(plan):
+    source, target = plan["source"], plan["target"]
     # Copy next to the target first, so that an interrupted copy never leaves half a skill.
     os.makedirs(os.path.dirname(target), exist_ok=True)
     temporary, old = f"{target}.new-{os.getpid()}", f"{target}.old-{os.getpid()}"
     try:
         shutil.copytree(source, temporary, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store"))
-        if state == "another version":
+        content = _content(source, plan["prefix"])
+        for name in RENAMED:
+            if name in content:
+                with open(os.path.join(temporary, name), "wb") as file:
+                    file.write(content[name])
+        if plan["state"] == "another version":
             os.rename(target, old)
         os.rename(temporary, target)
     except BaseException:
@@ -124,4 +152,27 @@ def copy(name, folder, replace=False):
     finally:
         shutil.rmtree(temporary, ignore_errors=True)
     shutil.rmtree(old, ignore_errors=True)
-    return {"skill": name, "target": target, "changed": True, "state": "installed"}
+
+
+def copy(folder, name=None, replace=False, prefix=None):
+    """Copy one skill or all three, with the names they have in the folder, or with another prefix ("" for none).
+
+    Anything else with this name stays. Another version, or a copy under another name, only goes after `replace`.
+    """
+    if name and name not in naming.NAMES:
+        raise Problem(f"Unknown skill {name}.")
+    folder = os.path.abspath(os.path.expanduser(folder))
+    prefix = naming.check_prefix(prefix) if prefix else prefix
+    plans = [_plan(each, folder, replace, prefix) for each in ([name] if name else naming.NAMES)]
+    for plan in plans:
+        if plan["state"] in ("not installed", "another version"):
+            _write(plan)
+    # Only now, because the old copies can be the sources, and contain this program.
+    for path in (path for plan in plans for path in plan["others"]):
+        if os.path.islink(path):
+            os.unlink(path)
+        else:
+            shutil.rmtree(path)
+    return {"skills": [{"skill": plan["skill"], "name": plan["name"], "target": plan["target"], "removed": plan["others"],
+                        "changed": bool(plan["others"]) or plan["state"] in ("not installed", "another version"),
+                        "state": "linked to this one" if plan["state"] == "linked to this one" else "installed"} for plan in plans]}
