@@ -2,6 +2,8 @@
 
 Enter these commands in your coding agent. Claude Code and Antigravity use
 `/`. In Codex, replace the leading slash with `$`, as in `$prep-pr --help`.
+If you installed with a [prefix](../README.md#names-with-your-own-prefix), use
+your names, such as `/erik-prep-pr`.
 
 | Command | Which change it uses | What a normal run can change |
 | --- | --- | --- |
@@ -21,7 +23,7 @@ Choose one mode per call. Without a mode the skill performs the work.
 | --- | --- |
 | `--help` | Print the bundled usage text (including the skill's version) and stop. Takes precedence over every other argument, even invalid ones. |
 | `--skill-version` | Print the skill's version and stop. Takes precedence over every other argument except `--help`. |
-| `--doctor` | Report tools, logins, reviewer and [documentation writer](settings.md#documentation-and-preparation) availability, settings and GitHub access. |
+| `--doctor` | Report tools, logins, reviewer and [documentation writer](settings.md#documentation-and-preparation) availability, the names and status of these three skills, settings and GitHub access. |
 | `--config` | Show effective settings, sources, detected checks and reviewer skills. |
 | `--dry-run` | Fetch and inspect the change. Preview writes, checks, reviewers, [documentation writers](settings.md#documentation-and-preparation) and questions. Leave the working tree, check records and GitHub unchanged. Run no project commands, reviewers or documentation writers. |
 | `--install` | Start the interactive wizard. Confirm installations, settings and copies before applying them. You [install missing review skills](review-skills.md) yourself. |

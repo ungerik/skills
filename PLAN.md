@@ -536,16 +536,16 @@ A skill with a matching name but another content or origin is not used. Report i
 
 On a feature branch, the wizard offers to commit files it added to the repository. On the default branch, it leaves them uncommitted.
 
-**Rules:** Running it again changes nothing that is already right. Existing files, folders, links, skill selections and settings are never overwritten or removed. If a target name is taken by something else, show both and let you decide. Do not switch an existing gstack installation between long and short names.
+**Rules:** Running it again changes nothing that is already right. Existing files, folders, links, skill selections and settings are never overwritten or removed, except copies of these three skills after you agree. If a target name is taken by something else, show both and let you decide. Do not switch an existing gstack installation between long and short names.
 
 ### Names with a prefix
 
 A copy can have a prefix, such as `erik-prep-pr`, so that it does not collide with another skill. Names in a plugin are fixed.
 
 - **Choosing it.** `--install --prefix erik` sets it. `--install --prefix` without a name suggests the one already used, else `ship-request`, and you can change it. Lowercase letters, digits and single hyphens are allowed.
-- **What changes in the copy:** the folder, the name, description and title in `SKILL.md`, and `usage.txt`. Settings, flags of the helper program and all other files keep the names without a prefix.
+- **What changes in the copy:** the folder, the name, description, title and first paragraph (the text for `--skill-version`) in `SKILL.md`, and `usage.txt`. Settings, flags of the helper program and all other files keep the names without a prefix. The descriptions in `SKILL.md` do not name the other two skills, because those can have another prefix.
 - **Finding each other.** The name in a copy's `SKILL.md` is the only place that stores the prefix. The helper program recognizes the skills by this name and their program, looks next to the running skill and then in the harness's folders and plugins, and tells the agent the names at the start of each run. So skills with different prefixes, or some with and some without, still name each other correctly.
-- **Updating** keeps the names. Changing them removes the copy under the old name after you agree, so that no skill appears twice.
+- **Updating and safety.** Updating keeps the names, and changing them removes the copy under the old name after you agree, so that no skill appears twice. Before overwriting or removing anything, the installer lists every affected copy with its version and stops until you agree (`--replace`). It refuses if a link in another folder leads to a copy that would be removed, allows only one installation per folder at a time, and leaves untouched any folder whose name differs from its skill's name, such as a backup.
 
 ### Sources
 

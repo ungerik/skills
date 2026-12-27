@@ -3,7 +3,8 @@
 Start in a clone of the GitHub repository with the [skills installed](../README.md#install).
 Use Git, Python 3.9 or later and an authenticated GitHub CLI. Enter the examples
 in your agent, one command at a time. In Codex replace `/` at the start with
-`$`. Substitute your PR number for `123`.
+`$`. If you installed with a [prefix](../README.md#names-with-your-own-prefix),
+use your names, such as `/erik-prep-pr`. Substitute your PR number for `123`.
 
 ## Publish a draft or update a PR
 

@@ -58,9 +58,13 @@ git clone https://github.com/ungerik/skills ungerik-skills
 python3 ungerik-skills/skills/prep-pr/scripts/prw.py install copy --folder ~/.claude/skills --prefix erik
 ```
 
-Without a name after `--prefix`, the prefix is the one already used, else `ship-request`. The folder is `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and `~/.gemini/config/skills` for Antigravity. To update, run `git pull` in the clone and the same `install copy` command with `--replace`. This keeps the names, or changes them if you give another prefix. `--no-prefix` removes the prefix.
+Without a name after `--prefix`, the prefix is the one already used, else `ship-request`. The folder is `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and `~/.gemini/config/skills` for Antigravity. If older copies, or copies without a prefix, are already in the folder, the command stops and lists them with their versions; check the list, then add `--replace`.
 
-In an agent, `/prep-pr --install --prefix erik` does the same step by step.
+If you already installed the plugin, copy first and then remove the plugin (`claude plugin uninstall ship-request@ungerik`, `codex plugin remove ship-request@ungerik` or `agy plugin uninstall ship-request`), or the skills appear twice.
+
+Copies do not update by themselves, and not from themselves: update from a current clone by running `git pull` and `install copy` again (with `--replace` after checking the list). That keeps the existing names, or changes them if you give another `--prefix`. To remove the prefix, use `--no-prefix --replace` instead of `--prefix erik`. `npx skills` and `gh skill` do not know about a prefix, and their next update can bring the names without a prefix back.
+
+In an agent, `/prep-pr --install --prefix erik` runs the wizard step by step using the version of the skill that runs it.
 
 ### Automatic updates in Claude Code
 
