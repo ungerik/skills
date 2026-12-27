@@ -230,6 +230,10 @@ def claude(root, kind, target, level="medium", fix=False, prompt=None, model=Non
     return answer
 
 
+# The programs that build the sandbox of Codex name themselves at the start of a line. bwrap (Linux) ends with 1, like a search without matches.
+SANDBOX_FAILURE = re.compile(r"^(bwrap|sandbox-exec): ", re.M)
+
+
 def _codex_events(output):
     """How many commands Codex tried and how many of them ran, and its last error, from the output of `codex exec --json`."""
     tried, ran, failure = 0, 0, None
@@ -237,9 +241,10 @@ def _codex_events(output):
         item, error = message.get("item"), message.get("error")
         if message.get("type") == "item.completed" and isinstance(item, dict) and item.get("type") == "command_execution":
             tried += 1
-            # A rejected command has no exit code. If the sandbox cannot start or blocks something, Codex replaces the output by this text.
+            # A rejected command has no exit code. If the sandbox blocks something, Codex can replace the output by this text.
             # 1 is also the normal end of a search without matches, and of `git diff --exit-code`.
-            ran += item.get("exit_code") in (0, 1) and str(item.get("aggregated_output")).strip() != "Command denied by sandbox"
+            code, said = item.get("exit_code"), str(item.get("aggregated_output"))
+            ran += said.strip() != "Command denied by sandbox" and (code == 0 or (code == 1 and not SANDBOX_FAILURE.search(said)))
         elif message.get("type") in ("error", "turn.failed"):
             failure = (error.get("message") if isinstance(error, dict) else message.get("message")) or failure
     return tried, ran, failure
@@ -285,7 +290,8 @@ def codex(root, prompt, model=None, effort=None, timeout_minutes=10, edit=False,
             reason = f"codex cannot start: {error}"
         text, said, log = (open(name, encoding="utf-8", errors="replace").read().strip() if os.path.isfile(name) else "" for name in (output, events, errors))
     tried, ran, failure = _codex_events(said)
-    details = str(failure or log)[-500:]
+    # Both, because the last error can be one that Codex recovered from, such as a lost connection.
+    details = "\n".join(filter(None, (str(failure or "")[-500:], log[-500:])))
     if not reason:
         if code != 0:
             reason = f"Codex failed (exit code {code}): {details}"

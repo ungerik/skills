@@ -353,10 +353,12 @@ class Reviewers(RepositoryTest):
         for commands, arguments, words in (([None, None], (), "could not run any command (tried: 2)"),  # rejected
                                            ([(71, denied)], (), "could not run any command (tried: 1)"),  # the sandbox of Codex cannot start inside another one
                                            ([(1, denied)], (), "could not run any command (tried: 1)"),
+                                           ([(1, "bwrap: setting up uid map: Permission denied\n")], (), "could not run any command (tried: 1)"),  # Linux
                                            ([None], patch, "could not run any command (tried: 1)"),
                                            ([], (), "ran no command"),
                                            ([None, 128, 0], (), None),  # single commands may fail
                                            ([(1, "+changed")], (), None),  # git diff --exit-code
+                                           ([(1, "+bwrap: x")], (), None),  # a change that contains such a message
                                            ([1], patch, None),  # a search without matches
                                            ([], patch, None)):  # the change was in the prompt
             with self.subTest(commands=commands, arguments=arguments):
@@ -395,6 +397,13 @@ class Reviewers(RepositoryTest):
             """)
         answer = self.prw("review", "adversarial", "--reviewer", "codex")
         self.assertEqual((answer["usable"], answer["reason"]), (False, "Codex failed (exit code 1): The model is not supported."))
+        self.program("codex", """\
+            #!/usr/bin/env python3
+            import json, sys
+            print(json.dumps({"type": "error", "message": "Reconnecting... 1/5"}), flush=True)
+            sys.exit("out of memory")
+            """)
+        self.assertIn("out of memory", self.prw("review", "adversarial", "--reviewer", "codex")["reason"])
 
     def test_a_program_that_has_just_ended_can_be_stopped(self):
         process = subprocess.Popen(["true"], start_new_session=True)
