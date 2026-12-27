@@ -19,7 +19,7 @@ They support GitHub only. You can install and run each skill on its own.
 - [Follow the detailed workflow diagrams](docs/workflows.md) for each skill, including reviewer selection, fixes, [CI and trial builds](docs/workflows.md#ci-and-trial-builds), retries and recovery.
 - [Preview your first draft PR](docs/first-preview.md) without publishing it or running reviewers.
 - [Publish, document or merge a PR](docs/how-to.md) and resume an interrupted run.
-- [Install the review skills](docs/review-skills.md) that `prep-pr` can use.
+- See [which third-party skills each command uses](#third-party-skills) and [how to install them](docs/review-skills.md).
 - Look up [commands and flags](docs/commands.md) or [settings and custom checks](docs/settings.md).
 - Learn [why the version waits until merge](docs/release-notes.md) and where each PR's notes go.
 - See [what is sent where](PRIVACY.md) and [what changed in each version](CHANGELOG.md).
@@ -97,14 +97,6 @@ It shows which tools, logins and review skills are missing and how to get them, 
 Independent read-only reviews run concurrently by default, up to four at a time
 where supported. Fixes wait for all readers to stop. See [review settings](docs/settings.md#reviewers).
 
-`prep-pr` can use these reviewers. Missing ones are reported and skipped, but if no code review succeeds, it asks before publishing.
-
-- [gstack](https://github.com/garrytan/gstack)'s `review`
-- [Matt Pocock's](https://github.com/mattpocock/skills) `code-review`
-- Claude Code's own `/code-review`
-- a second look by Codex or Claude Code that tries to break risky changes
-- optionally, security reviews, [CodeRabbit, Greptile](docs/settings.md#coderabbit-and-greptile) and GitHub Copilot
-
 Documentation, release notes, and the PR's title and description are written by the first available model with remaining usage:
 
 1. Gemini 4 Neon in Antigravity (`agy`)
@@ -113,7 +105,43 @@ Documentation, release notes, and the PR's title and description are written by 
 
 If the skill is already running on one of the first two, that model writes directly. Change the list with `documentation.models`; see [Settings](#settings).
 
-**Reviewers and documentation writers send your code to their AI providers.** `--doctor` shows which ones are active, and each can be turned off in the settings. See [Privacy](PRIVACY.md) for what is sent where and what stays on your computer.
+**Reviewers and documentation writers send your code to their AI providers.** See [Privacy](PRIVACY.md) for what is sent where and what stays on your computer.
+
+## Third-party skills
+
+`ship-request` recognizes two optional [review skills](docs/review-skills.md). By default, `prep-pr` reports and skips missing reviewers and asks before publishing if no code review succeeds. `document-pr` uses no reviewers.
+
+| Skill or file | Used by | What it does |
+| --- | --- | --- |
+| [gstack](https://github.com/garrytan/gstack) `review` (also called `gstack-review`) | `prep-pr` | Reviews the whole change. |
+| Optional [specialist checklists](shared/references/reviews.md#specialist-domains) in gstack’s `review` folder | `prep-pr`, `merge-pr --security` | `prep-pr` selects checklists by review depth, flags and settings. `merge-pr` uses only the security checklist, when enabled, for code it changed itself. |
+| [Matt Pocock’s](https://github.com/mattpocock/skills) `code-review` | `prep-pr` | One reader checks repository conventions (Standards). A second checks the change against the request (Spec) when one is available. |
+
+None of the three commands calls `gstack-ship`, `gstack-document-release`, `catch-up` or Matt Pocock’s `pr`. For [Copilot replies](shared/references/copilot.md#handling-the-comments), `prep-pr` and `merge-pr` follow your own comment rules, which can refer to a skill such as `leaving-pr-comments`.
+
+### Built-in reviews and services
+
+- `prep-pr` can use Claude Code’s built-in `/code-review` and `/security-review`. The latter compares the whole branch, so it cannot review a merge patch.
+- `prep-pr` and `merge-pr` can ask Codex or Claude Code for a second look at risky changes. Both handle GitHub Copilot feedback and can request a review.
+- `prep-pr` calls [CodeRabbit and Greptile](docs/settings.md#coderabbit-and-greptile) through their command-line tools when enabled. Neither service needs its own skill.
+
+### What `--doctor` checks
+
+`--doctor` checks what the current command needs in this agent, with your settings and flags. It reports tools and logins, GitHub repository access, settings, installed PR skills and documentation writers. It runs no reviews.
+
+- If either review skill is needed, **Skills of others** lists both. It checks names, contents and origin, and whether the skills are loaded if the agent supplies its session list. Only enabled reviewers count toward the result.
+- For Claude Code, CodeRabbit and Greptile, it checks the relevant command-line tools and logins. It also checks whether a personal or project skill hides Claude’s built-in `/code-review`. Claude can show as ready even when its security review cannot cover a merge patch.
+- It does not check Copilot access, personal comment rules or unrelated installed skills.
+
+When a run needs gstack, `--doctor` lists all ten checklists and checks each file’s path, heading and body. A fresh installation can have a working core review and lack some files.
+
+**Only selected checklists count toward `Needs attention`.** With default settings, `/prep-pr --doctor` requires none and `/merge-pr --doctor --security` requires only security. With `--deep`, the scheduler adds specialists based on the diff, which `--doctor` does not analyze.
+
+To require all ten for this check, enable gstack and clear any exclusions for this call only. Look for ten `ready` rows under `Gstack specialist checklists`.
+
+```text
+/prep-pr --doctor --set reviews.gstackReview.enabled=true --set reviews.gstackReview.level=all --set reviews.gstackReview.excludeSpecialists=[]
+```
 
 ## Use
 
