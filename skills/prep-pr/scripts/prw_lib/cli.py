@@ -295,7 +295,7 @@ def cmd_github(options):
 def cmd_schedule(options):
     parsed, loaded = _context(options)
     if options.skill == "document-pr":
-        raise Problem("document-pr does not start reviews.")
+        raise Problem(f"{naming.own_name('document-pr')} does not start reviews.")
     root, target = loaded["root"] or repo_root(), loaded["target"]
     harness = _harness(options)
     candidate = scheduling.candidate(root, target, options.candidate)

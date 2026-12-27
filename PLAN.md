@@ -61,7 +61,7 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prep-p
 | --- | --- |
 | `--help` | Print the usage of this skill and end, see [below](#what---help-does). Wins over all other flags. |
 | `--install` | Start the [installation wizard](#installation). |
-| `--prefix [name]` | Only with `--install`: copy the skills under names with this prefix, see [Names with a prefix](#names-with-a-prefix). Without a name, suggest `ship-request`. |
+| `--prefix [name]` | Only with `--install`: copy the skills under names with this prefix, see [Names with a prefix](#names-with-a-prefix). Without a name, suggest the one already used, else `ship-request`. |
 | `--doctor` | Check tools, logins, skills, settings and GitHub access. Report what works, what is missing and how to fix it. Changes nothing. |
 | `--config` | Show every effective setting, its value and where it comes from. Changes nothing. |
 | `--dry-run` | Show what a real run would do. Changes nothing, see below. |
@@ -542,7 +542,7 @@ On a feature branch, the wizard offers to commit files it added to the repositor
 
 A copy can have a prefix, such as `erik-prep-pr`, so that it does not collide with another skill. Names in a plugin are fixed.
 
-- **Choosing it.** `--install --prefix erik` sets it. `--install --prefix` without a name suggests `ship-request`, and you can change it. Lowercase letters, digits and single hyphens are allowed.
+- **Choosing it.** `--install --prefix erik` sets it. `--install --prefix` without a name suggests the one already used, else `ship-request`, and you can change it. Lowercase letters, digits and single hyphens are allowed.
 - **What changes in the copy:** the folder, the name, description and title in `SKILL.md`, and `usage.txt`. Settings, flags of the helper program and all other files keep the names without a prefix.
 - **Finding each other.** The name in a copy's `SKILL.md` is the only place that stores the prefix. The helper program recognizes the skills by this name and their program, looks next to the running skill and then in the harness's folders and plugins, and tells the agent the names at the start of each run. So skills with different prefixes, or some with and some without, still name each other correctly.
 - **Updating** keeps the names. Changing them removes the copy under the old name after you agree, so that no skill appears twice.
@@ -1563,7 +1563,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | A repository contains its own skill named `review`. | It is not used as a reviewer. |
 | `--install` with everything missing, then a second time. | The first run shows the guide for each missing review skill, confirms every change of its own and verifies the result. The second changes nothing. |
 | The target folder of a skill contains something else. | Nothing is overwritten. The wizard asks. |
-| `--install --prefix` without a name. | The wizard suggests `ship-request-prep-pr`, `ship-request-document-pr` and `ship-request-merge-pr`, and you can choose another prefix. |
+| `--install --prefix` without a name, and no prefix is used yet. | The wizard suggests `ship-request-prep-pr`, `ship-request-document-pr` and `ship-request-merge-pr`, and you can choose another prefix. |
 | `erik-prep-pr` and `my-team-merge-pr` are installed. | Each names the other correctly, and `document-pr` is reported as not found. |
 
 ### Start, resume and other writers

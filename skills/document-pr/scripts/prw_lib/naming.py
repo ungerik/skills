@@ -88,7 +88,10 @@ def beside():
 def _plugin(folder):
     """The name of the plugin that contains a folder, which is part of the names of its skills, or None."""
     for harness in ("claude", "codex"):
-        parts = os.path.relpath(folder, os.path.expanduser(skills.PLUGINS[harness])).split(os.sep)
+        try:
+            parts = os.path.relpath(folder, os.path.expanduser(skills.PLUGINS[harness])).split(os.sep)
+        except ValueError:  # on another drive of Windows
+            continue
         if parts[0] != os.pardir and len(parts) > 2:
             return parts[1]
     return None

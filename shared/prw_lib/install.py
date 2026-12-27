@@ -86,10 +86,15 @@ def targets(root=None):
 
 def status(root=None):
     """Where the three skills are, under whatever name, and where they could go."""
-    sources, prefix, rows = naming.beside(), naming.own_prefix(), []
+    sources, rows = naming.beside(), []
     for place, folders in targets(root).items():
         for folder in sorted(set(folders.values())):
-            for name, copies in naming.inside(folder).items():
+            installed = naming.inside(folder)
+            for name, copies in installed.items():
+                try:
+                    prefix = _kept_prefix(name, installed)  # the name that `copy` would give it
+                except Problem:  # several prefixes, so the user has to choose
+                    prefix = naming.own_prefix()
                 called = naming.with_prefix(name, prefix)
                 for copy in copies or [{"name": called, "prefix": prefix, "path": os.path.join(folder, called)}]:
                     rows.append({"place": place, "harnesses": sorted(harness for harness, path in folders.items() if path == folder),
@@ -104,7 +109,8 @@ def _kept_prefix(name, installed):
     for copies in (installed[name], [copy for found in installed.values() for copy in found]):
         prefixes = sorted({copy["prefix"] for copy in copies} - {""})
         if len(prefixes) > 1:
-            raise Problem(f"The folder contains skills with the prefixes {', '.join(prefixes)}. Ask which one to keep, then use --prefix.")
+            raise Problem(f"The folder contains skills with the prefixes {', '.join(prefixes)}. Ask which one {name} should have, then use "
+                          f"--name {name} --prefix. Without --name, all three get the prefix. To update a skill under its present name, use only --name.")
         if copies:
             return prefixes[0] if prefixes else ""
     return naming.own_prefix()
@@ -118,6 +124,20 @@ def _version(folder):
         return "of unknown version"
 
 
+def _leads_through(link, path):
+    """Whether a link leads to this folder or link, directly or through other links."""
+    def place(name):
+        return os.path.join(os.path.realpath(os.path.dirname(name)), os.path.basename(name))
+
+    wanted, seen = place(path), set()
+    while os.path.islink(link) and link not in seen:
+        seen.add(link)
+        link = place(os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(link)), os.readlink(link))))
+        if link == wanted:
+            return True
+    return False
+
+
 def _links_to(path, root):
     """Links in the folders of the harnesses that would lead nowhere without this folder."""
     folders = {folder for place in targets(root).values() for folder in place.values()}
@@ -126,7 +146,7 @@ def _links_to(path, root):
     for folder in sorted(folders):
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
             link = os.path.join(folder, name)
-            if os.path.islink(link) and os.path.realpath(link) == os.path.realpath(path):
+            if _leads_through(link, path) or os.path.islink(link) and not os.path.islink(path) and os.path.realpath(link) == os.path.realpath(path):
                 found.append(link)
     return found
 
@@ -145,7 +165,7 @@ def _plan(name, folder, prefix, root):
         raise Problem(f"{target} contains something else. Nothing was changed.", target=target)
     others = [copy["path"] for copy in installed[name] if copy["path"] != target]
     for path in others:
-        links = [] if os.path.islink(path) else [link for link in _links_to(path, root) if link not in others]
+        links = [link for link in _links_to(path, root) if link not in others]
         if links or os.path.realpath(path) == os.path.realpath(target):
             raise Problem(f"{path} cannot be removed, because a link leads to it: {', '.join(links or [target])}. Nothing was changed. "
                           "Install into the folder of the link first.", links=links or [target])

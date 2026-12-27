@@ -27,7 +27,8 @@ Choose one mode per call. Without a mode the skill performs the work.
 | `--install` | Start the interactive wizard. Confirm installations, settings and copies before applying them. You [install missing review skills](review-skills.md) yourself. |
 
 `--prefix [name]` works only with `--install`. It copies the skills under names
-such as `/erik-prep-pr` and suggests `ship-request` if you give no name. See
+such as `/erik-prep-pr`. Without a name, it suggests the one already used, else
+`ship-request`. See
 [names with your own prefix](../README.md#names-with-your-own-prefix).
 
 All three skills accept `--verbose` for more progress detail (off by default)

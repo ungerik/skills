@@ -5,10 +5,11 @@ import subprocess
 import sys
 import time
 import unittest
+from unittest import mock
 
 from helpers import ROOT, SCRIPTS, RepositoryTest
 
-from prw_lib import install
+from prw_lib import install, naming
 
 GSTACK = "---\nname: {}\ndescription: Review (gstack)\n---\n# Pre-Landing PR Review\n"
 MATT = "---\nname: code-review\n---\nTwo-axis review:\n- **Standards**: x\n- **Spec**: y\n"
@@ -508,6 +509,30 @@ class Prefixes(RepositoryTest):
         self.assertEqual(os.listdir(self.folder), ["erik-prep-pr"])
         self.assertIn("erik-prep-pr", os.listdir(shared))
 
+    def test_a_link_stays_while_another_link_leads_through_it(self):
+        clone, shared = os.path.join(self.home, "clone"), os.path.join(self.home, ".agents/skills")
+        self.prw("install", "copy", "--folder", clone, "--name", "prep-pr")
+        os.makedirs(self.folder)
+        os.makedirs(shared)
+        os.symlink(os.path.join(clone, "prep-pr"), os.path.join(shared, "prep-pr"))
+        os.symlink("../../.agents/skills/prep-pr", os.path.join(self.folder, "prep-pr"))
+        rename = ("install", "copy", "--folder", shared, "--name", "prep-pr", "--prefix", "erik", "--replace")
+        self.assertIn(os.path.join(self.folder, "prep-pr"), self.prw_error(*rename))
+        self.assertTrue(os.path.isfile(os.path.join(self.folder, "prep-pr/SKILL.md")))
+        self.copy("--name", "prep-pr", "--prefix", "erik", "--replace")  # as the message says
+        self.prw(*rename)
+        self.assertEqual(os.listdir(shared), ["erik-prep-pr"])
+
+    def test_status_names_a_missing_skill_as_copy_would(self):
+        self.copy("--name", "prep-pr", "--prefix", "erik")
+        names = {row["skill"]: row["name"] for row in self.prw("install", "status")["ownSkills"] if row["target"].startswith(self.folder)}
+        self.assertEqual(names, {item["skill"]: item["name"] for item in self.copy()["skills"]})
+        self.assertEqual(names["merge-pr"], "erik-merge-pr")
+
+    def test_a_skill_on_another_drive_is_in_no_plugin(self):
+        with mock.patch("os.path.relpath", side_effect=ValueError("path is on mount 'D:', start on mount 'C:'")):
+            self.assertIsNone(naming._plugin("D:/repository/.claude/skills/prep-pr"))
+
     def test_the_old_copy_stays_if_the_new_one_has_disappeared(self):
         self.copy("--name", "prep-pr")
         old = os.path.join(self.folder, "prep-pr")
@@ -536,6 +561,8 @@ class Prefixes(RepositoryTest):
         self.copy("--name", "prep-pr", "--prefix", "a")
         self.copy("--name", "merge-pr", "--prefix", "b")
         self.assertIn("a, b", self.prw_error("install", "copy", "--folder", self.folder, "--name", "document-pr"))
+        self.assertIn("--name document-pr --prefix", self.prw_error("install", "copy", "--folder", self.folder))
+        self.assertEqual(self.prw("install", "status")["ownSkills"][0]["state"], "not installed")
 
 
 if __name__ == "__main__":
