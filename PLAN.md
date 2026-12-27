@@ -254,7 +254,7 @@ Flags of all four skills:
   (the same list as in prep-pr)
 
 Defaults are the built-in ones. Your settings can change them: see --config.
-Merge settings that are missing in the repository file are asked about.
+It asks about the version, tag and release until your settings decide them.
 Tagging before merge needs explicit approval and a merge commit.
 
 Examples:
@@ -411,6 +411,7 @@ Every reviewer except CodeRabbit, Greptile and Copilot has these keys: `enabled`
 | `prepPr.draft` | `false` | Open new PRs as drafts. Ignored by `prep-and-merge-pr`. |
 | `prepPr.watch` | `false` | After publishing, stay for CI and feedback. Ignored by `prep-and-merge-pr`. |
 | `mergePr.method` | `"squash"` | `"squash"`, `"merge"` or `"rebase"`. |
+| `mergePr.message` | `"notes"` | Message of a squash commit. `"notes"`: the PR's title and number, its release notes, and other people who wrote commits. `"github"`: what the repository setting on GitHub produces. See [step 7](#7-merge). |
 | `mergePr.versionPerPr` | `true` | One version per PR. `prep-pr` reads it too. |
 | `mergePr.confirmVersion` | `true` | Confirm the actual number before using it. |
 | `mergePr.tag` | `"ask"` | `"ask"`, `"always"` or `"never"`. |
@@ -474,7 +475,8 @@ Commands are lists of arguments and run without a shell. A plain string is also 
 ### When the skills ask about settings
 
 - **`prep-pr` and `document-pr`** use defaults silently. They ask only when something is unclear, plus once each for a [missing version or changelog](#missing-version-or-changelog).
-- **`merge-pr` and `prep-and-merge-pr`** look at every `mergePr` setting in the repository file. For each one missing there, they ask, **even if your home file has a value**. They show the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*.
+- **`merge-pr` and `prep-and-merge-pr`** ask about `mergePr.tag` and `mergePr.release` if they are missing in the repository file, **even if your home file has a value**, because they publish something. They ask about `mergePr.targetRace` if neither file has a value. They show the recommended choice, including one from a flag. Each choice can be used *for this run* or *for this run and saved in the repository*, and `targetRace` also *for all repositories*, saved in the home file.
+  - All other `mergePr` settings are used without a question, also from the home file. One line in the summary names the method, the message and what happens to the branch. The method is asked about only if the repository does not allow the configured one and allows several others.
   - A saved `"ask"` asks on every run. Any other saved value ends the question.
   - `"targetRace"` is asked only when it matters for the target branch.
 - Only the settings you chose to save are written. Other content of the file stays as it is. The change is a separate commit on the PR branch, before the final CI run.
@@ -491,7 +493,8 @@ reviews.execution                  "parallel" flag --parallel
 reviews.maxParallel                2          flag --parallel 2
 reviews.claudeCodeReview.level     "high"     ~/.ship-request.json
 reviews.copilot.request            true       flag --copilot
-mergePr.method                     "squash"   default (missing in the repository: merge-pr will ask)
+mergePr.method                     "squash"   default
+mergePr.tag                        "ask"      default (missing in the repository: merge-pr will ask)
 ```
 
 It also shows the detected check steps and the discovered name of each reviewer. Values that could be secrets, such as arguments that look like tokens, are replaced by `(hidden)`.
@@ -1036,7 +1039,7 @@ During preparation and merging, including previews, read the workflow triggers a
 
 Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible in the thread. Elsewhere, where these tools do not exist, use `gh`.
 
-**If a T3 Code tool exists but cannot do what is needed,** do not work around it with `gh` or the GitHub API. Ask, name what is missing, and use the command line only after you agree. Your agreement counts for this run and this purpose. Reading information that the tools do not offer needs no question.
+**If a T3 Code tool exists but cannot do what is needed,** do not work around it with `gh` or the GitHub API. Ask, name what is missing, and use the command line only after you agree. Your agreement counts for this run and this purpose. Reading information that the tools do not offer needs no question. The message of a squash commit needs none either: `mergePr.message` decides it.
 
 | Task | T3 Code tool | Otherwise |
 | --- | --- | --- |
@@ -1362,12 +1365,15 @@ Do not merge into the gap without this decision, and check the result afterwards
 1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and automatic merging.
 2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. Do this once for each time the target moves. If it keeps moving faster than CI, say so and ask.
 3. If explicitly approved, [tag the tested PR commit](shared/references/ci.md#when-the-project-needs-a-tag-before-merge) after all checks pass, even with `--force`. Verify the build and any required publication. Recheck readiness and stop on any drift. Only a merge commit preserves this route.
-4. Merge with the method, the expected commit and a clean commit message. The message is the title and this PR's notes, without attribution lines.
-   - **In T3 Code:** `pull_request_merge` protects the commit (`expectedHeadSha`) but cannot set a message, so GitHub's default is used. Read the repository setting (`squash_merge_commit_title`, `squash_merge_commit_message`). If it produces a clean message, for example from the PR's title and description, merge. If not, as in go-fs and go-mx, where GitHub joins all commit messages, ask: use `gh` for this merge, or accept GitHub's message.
-   - **Elsewhere, or after you agreed to `gh`:**
+4. Merge with the method and the expected commit. For a squash, `mergePr.message` decides who writes the message:
+   - **`"notes"` (default):** the title with the PR's number, this PR's release notes or a short summary if there are none, and a `Co-authored-by` line for each other person who wrote commits. Never for models or harnesses. GitHub adds such lines only to its own message. This needs `gh`, also in T3 Code, because `pull_request_merge` cannot set a message. Do not ask: this question used to come at every merge, and the answer was always the same.
+   - **`"github"`:** the repository setting on GitHub (`squash_merge_commit_title`, `squash_merge_commit_message`). By default it joins all commit messages. With title and description, it copies the whole description, including hidden comments and check results.
+   - Merge commits and rebases always keep GitHub's message.
+   - **In T3 Code,** `pull_request_merge` with `expectedHeadSha` does every merge that keeps GitHub's message.
+   - **With our own message, and everywhere else:**
 
      ```sh
-     gh pr merge 123 --squash --match-head-commit <sha> --subject "$(cat <title file>)" --body-file <notes>
+     gh pr merge 123 --squash --match-head-commit <sha> --subject "$(cat <title file>)" --body-file <message file>
      ```
 
      The title is written to a temporary file, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
@@ -1426,7 +1432,7 @@ Without protection rules, GitHub requires nothing, so every check is optional an
 - **It works alone.** The build script copies the steps of both skills into its `references/` folder, so that they are written only once and neither skill has to be installed.
 - **How `prw` handles it.** `prw args --skill prep-and-merge-pr` splits the arguments into `arguments.prep-pr` and `arguments.merge-pr`, and each part calls `prw` with its own `--skill` name. `prw schedule` and `prw review` refuse `--skill prep-and-merge-pr`, because each part reviews different changes.
 - **Ignored preparation settings.** It ignores `prepPr.draft` and `prepPr.watch`. A new PR always opens as ready for review, and it waits for CI once, for the release commit in part 2, not for the commit that part 1 pushed.
-- **It asks early.** Together with step 1 of part 1, it asks the questions of step 2 of `merge-pr` that can be answered now (merge settings, release order, and version calculated from the current change unless going straight to part 2 with a prepared release). It also asks: if `prepPr.rebase` is false, whether part 2 may still rebase if the target moves or the PR is behind it (otherwise stop there); if the PR is a draft, whether to mark it ready before merging; and if the target is the branch of another open PR, whether to run only part 1 or stop because the parent PR must be merged first. A later question comes only if an answer no longer fits.
+- **It asks early.** Together with step 1 of part 1, it asks the questions of step 2 of `merge-pr` that can be answered now (tag, release and `targetRace` if they are still open, release order, and version calculated from the current change unless going straight to part 2 with a prepared release). It also asks: if `prepPr.rebase` is false, whether part 2 may still rebase if the target moves or the PR is behind it (otherwise stop there); if the PR is a draft, whether to mark it ready before merging; and if the target is the branch of another open PR, whether to run only part 1 or stop because the parent PR must be merged first. A later question comes only if an answer no longer fits.
 - **The condition between the parts.** It goes on to part 2 only if all of this is true: the PR is open on the expected commit (and if it is a draft, the user agreed to mark it ready, which happens only now); every check required by part 1 passed on the final state (even if a failure also exists on the target branch or the user agreed to publish anyway); at least one code review succeeded, no code changed after the last review, and no finding that must be fixed is open; no Copilot comment is unanswered and nobody requested changes or waits for an answer; `prw writers compare` shows nothing unexpected and no question is open. With `--quick`, what it skipped on purpose does not prevent the merge, and there is no later run to make up for it (say so before starting and in the final report).
 - **Otherwise the PR stays open,** and the report says what is in the way, what would fix it, and how to continue (repeat this skill after the fix, or run `/merge-pr <number>` to merge regardless). It does not offer to merge anyway.
 - **One run:** the round and time limits cover both parts, Copilot is requested at most once (in part 1), and there is one final report.
@@ -1607,7 +1613,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 
 | Situation | Expected result |
 | --- | --- |
-| Home file turns fixes on and selects squash. Repository file turns fixes off and has no merge method. | No automatic edits. `merge-pr` asks about the method and recommends squash. Saving adds only that setting. |
+| Home file turns fixes on, selects squash and sets `tag` to `"always"`. Repository file turns fixes off and has no `mergePr` settings. | No automatic edits. `merge-pr` uses squash without a question. It asks about the tag and recommends `"always"`. Saving adds only that setting. |
 | `--help` for each of the four skills. | The skill's own usage text: purpose, syntax, all of its flags with defaults, examples, and what a normal run changes. Nothing before or after it. |
 | `--help` together with `--force`, `--install`, a PR number, an unknown flag or an invalid value, in any order. | Only the usage text. No error, and nothing else happens. |
 | `--help` outside a repository, offline, without `gh`, without a login, or with a broken `.ship-request.json`. | The same text. No program is started, nothing is asked, and no file or record is written. |
@@ -1779,7 +1785,8 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 | The parent of a stacked PR was squash-merged and its branch deleted. | Only the child's changes remain, with a version counted from the new target. |
 | Someone merges by hand during the run. | The result is checked before tagging. A gap is reported, and nothing is committed to the target. |
 | Only some module tags were pushed, or creating the release timed out. | Only the missing ones are created. Another run changes nothing. |
-| Merging in T3 Code, and GitHub's default message would join all commit messages. | A question: use `gh` for this merge, or accept that message. No `gh` before the answer. |
+| Squashing in T3 Code with `mergePr.message: "notes"`. | `gh` merges with the title, number, release notes and co-authors. No question about the message or the tool. |
+| Squashing in T3 Code with `mergePr.message: "github"`. | `pull_request_merge`, with GitHub's message. No `gh`. |
 | A question comes up while the PR is watched. | The PR is no longer watched before the question is asked. |
 | `merge-pr` waits for CI in T3 Code. | The PR is linked and watched, and the turn ends. There is no polling. After finishing or stopping, it is no longer watched. |
 

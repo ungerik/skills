@@ -53,7 +53,7 @@
       ],
       "usage": "/merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)",
       "pr": ["The PR. Default: the only open PR of the current branch."],
-      "notes": ["Merge settings that are missing in the repository file are asked about.",
+      "notes": ["It asks about the version, tag and release until your settings decide them.",
                 "Tagging before merge needs explicit approval and a merge commit."],
       "examples": [
         "/merge-pr 123",

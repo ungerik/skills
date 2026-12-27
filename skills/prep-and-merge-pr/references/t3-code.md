@@ -4,6 +4,8 @@ You are inside T3 Code if its tools exist, such as `pull_request_create` or `lin
 
 **If a T3 Code tool exists but cannot do what is needed,** do not work around it with `gh` or the GitHub API. Ask, name what is missing, and use the command line only after the user agrees. The agreement counts for this run and this purpose. Use `prw github …` to fill in information the tools do not offer, such as protection rules or workflow timing. These reads need no question.
 
+**One case is already decided:** `pull_request_merge` cannot set the message of a squash commit. With `mergePr.message: "notes"`, the default, the user wants that message, so `merge-pr` uses `gh pr merge` for this one step without asking.
+
 | Task | T3 Code tool | Otherwise |
 | --- | --- | --- |
 | Create the PR | `pull_request_create`. It pushes the branch and returns an existing open PR. | `gh pr create` |
@@ -14,7 +16,8 @@ You are inside T3 Code if its tools exist, such as `pull_request_create` or `lin
 | Reply to and resolve a thread | `pull_request_respond` | `gh api graphql` |
 | Read logs, repeat a check | `ci_logs`, `ci_rerun` | `gh run view --log-failed`, `gh run rerun` |
 | Wait | `watch_pull_request`, then end the turn. T3 Code wakes the thread. | `gh pr checks --watch`, limited by the timeout |
-| Merge | `pull_request_merge` with `expectedHeadSha` and the method, never with `auto` | `gh pr merge` |
+| Merge with GitHub's message | `pull_request_merge` with `expectedHeadSha` and the method, never with `auto` | `gh pr merge` |
+| Squash with the title and release notes as message | No field for the message: `gh pr merge`, without asking. Then `pull_request_read`. | `gh pr merge` |
 | Request Copilot, turn off auto-merge, use a merge queue | No tool for it: ask before using the command line | `gh pr edit`, `gh api graphql` |
 
 - **Waiting is driven by events.** No loops, `sleep`, repeated reading or scheduled wake-ups. Handle existing comments before watching, because only new events wake the thread. After waking up, read the current state again. The watch stays active across wake-ups and pushes. Do not register it twice. A wake-up is not a decision to merge.

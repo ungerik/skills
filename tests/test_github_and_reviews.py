@@ -38,7 +38,9 @@ def check(name, status="COMPLETED", conclusion="SUCCESS", required=False):
 def pull_request(**changes):
     nodes = {key: {"totalCount": len(changes.get(key, [])), "nodes": changes.pop(key, [])} for key in ("reviews", "reviewThreads", "files", "reviewRequests")}
     contexts = changes.pop("contexts", [])
-    pr = {"id": "PR_1", "number": 7, "url": "u", "title": "Feature", "body": "", "state": "OPEN", "isDraft": False, "merged": False, "mergedAt": None,
+    authors = changes.pop("authors", [])
+    pr = {"authorCommits": {"totalCount": len(authors), "nodes": [{"commit": {"authors": {"nodes": people}}} for people in authors]},
+          "id": "PR_1", "number": 7, "url": "u", "title": "Feature", "body": "", "state": "OPEN", "isDraft": False, "merged": False, "mergedAt": None,
           "mergeCommit": None, "baseRefName": "main", "baseRefOid": OLD, "headRefName": "feature", "headRefOid": HEAD, "isCrossRepository": False,
           "maintainerCanModify": False, "author": {"login": "me"}, "headRepository": {"nameWithOwner": "o/r"}, "mergeable": "MERGEABLE",
           "mergeStateStatus": "CLEAN", "reviewDecision": None, "isInMergeQueue": False, "mergeQueueEntry": None, "autoMergeRequest": None,
@@ -133,8 +135,30 @@ class PullRequest(RepositoryTest):
         with open(os.path.join(ROOT, "skills/prep-pr/references/documentation.md"), encoding="utf-8") as file:
             line, = re.findall(r"<!-- [\w-]+:reviewed <commit> -->", file.read())
         self.assertTrue(self.read_pr(body=f"## Checks and reviews\n{line.replace('<commit>', '1a2b3c4')}\nx")["reviews"]["anySign"])
-        self.assertFalse(answer["repositorySettings"]["defaultMessage"]["squash"]["clean"])
+        self.assertIn("joins all commit messages", answer["repositorySettings"]["defaultMessage"]["squash"])
         self.assertEqual(answer["repositorySettings"]["methods"], ["squash"])
+
+    def test_squash_message_names_the_number_once_and_only_other_people(self):
+        def person(name, email, login=None):
+            return {"name": name, "email": email, "user": {"login": login} if login else None}
+
+        message = self.read_pr(title="v1.3.0: Feature ", authors=[
+            [person("Me", "me@example.com", "me"), person("Claude", "noreply@anthropic.com", "claude")],
+            [person("Me", "me@other-machine.local"), person("Cursor", "cursoragent@cursor.com")],
+            [person("Ann", "ann@example.com", "ann"), person("Bo", "Bo@example.com")],
+            [person("Ann B.", "ann@work.example.com", "ann"), person("bo", "bo@example.com")],
+            [person("dependabot[bot]", "49699333+dependabot[bot]@users.noreply.github.com"),
+             person("Copilot", "198982749+Copilot@users.noreply.github.com", "Copilot")]])["squashMessage"]
+        self.assertEqual(message, {"title": "v1.3.0: Feature (#7)", "coAuthors": [
+            "Co-authored-by: Ann <ann@example.com>", "Co-authored-by: Bo <Bo@example.com>"]})
+        self.assertEqual(self.read_pr(title="Feature (#7)")["squashMessage"], {"title": "Feature (#7)", "coAuthors": []})
+        # The account of the PR's author can be deleted.
+        self.assertEqual(self.read_pr(author=None, authors=[[person("Ann", "ann@example.com")]])["squashMessage"]["coAuthors"],
+                         ["Co-authored-by: Ann <ann@example.com>"])
+        many = pull_request()
+        many["data"]["repository"]["pullRequest"]["authorCommits"]["totalCount"] = 101
+        self.fake_gh([["repo view", "o/r\n"], ["api graphql", many]])
+        self.assertEqual(self.prw("github", "pr", "--pr", "7")["incomplete"], ["co-authors"])
 
     def test_replies_and_own_comments_are_not_reviews(self):
         def reply(name, author, **more):

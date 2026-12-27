@@ -11,6 +11,7 @@ query($owner:String!,$repo:String!,$number:Int!){
       reviewRequests(first:50){nodes{requestedReviewer{__typename ... on User{login} ... on Bot{login} ... on Team{slug} ... on Mannequin{login}}}}
       reviews(last:100){totalCount nodes{id state body submittedAt url author{login __typename} commit{oid} isCopilotCodeReview}}
       reviewThreads(first:100){totalCount nodes{id isResolved isOutdated path line viewerCanResolve viewerCanReply comments(first:50){totalCount nodes{id body url createdAt author{login __typename} pullRequestReview{id isCopilotCodeReview}}}}}
+      authorCommits:commits(first:100){totalCount nodes{commit{authors(first:20){nodes{name email user{login}}}}}}
       commits(last:1){nodes{commit{oid statusCheckRollup{state contexts(first:100){totalCount nodes{__typename ... on CheckRun{name status conclusion detailsUrl isRequired(pullRequestNumber:$number) checkSuite{workflowRun{workflow{name}}}} ... on StatusContext{context state targetUrl isRequired(pullRequestNumber:$number)}}}}}}}
     }
   }

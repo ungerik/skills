@@ -71,11 +71,15 @@ Collect, before changing anything: `prw settings questions` ([references/setting
 > 1. **Version:** it is v1.2.3 now. Use **v1.3.0** (recommended, because it adds a feature), v1.2.4, or another?
 > 2. **Tag v1.3.0 after merging?** Once · not this time · always, and save · never, and save
 > 3. **Publish a GitHub release?** The same choices.
-> 4. **GitHub cannot stop another PR from being merged in the last seconds before this one.** Merge anyway and check the result before tagging (recommended), or do not merge? For this time, or save.
+> 4. **GitHub cannot stop another PR from being merged in the last seconds before this one.** Merge anyway and check the result before tagging (recommended), or do not merge? For this time · always in this repository, and save · always in all my repositories, and save.
+>
+> Without a question: one squash commit with the title and release notes as its message, and GitHub deletes the branch.
 
 Agree on the order. Normally merge and verify before tagging. If the project needs the tag earlier, ask explicitly about tagging the tested PR commit, using a merge commit and any publication before merge. Explain the effects of the tag, including builds, automatic release or deployment. Follow [early tagging](references/ci.md#when-the-project-needs-a-tag-before-merge). Saved tag settings alone do not authorize a change of order.
 
-Clear up contradictions here. A release without a tag needs an existing matching tag, else ask whether to allow the tag or skip the release. If versions come only from tags, a declined tag needs one more decision ([references/versions.md](references/versions.md)). Offer only methods in `repositorySettings.methods`.
+Clear up contradictions here. A release without a tag needs an existing matching tag, else ask whether to allow the tag or skip the release. If versions come only from tags, a declined tag needs one more decision ([references/versions.md](references/versions.md)).
+
+**Say in one line what happens without a question:** the merge method, who writes the message, and what happens to the branch. Do not ask about these: `mergePr.method`, `message`, `deleteBranch`, `versionPerPr` and `confirmVersion` always have a value. Only if `repositorySettings.methods` does not contain the method, use the one that is allowed, or ask if there are several.
 
 ## 3. Bring the PR up to date
 
@@ -134,18 +138,26 @@ If `pushDismissesApprovals` removed approvals, say who needs to approve again, a
 
 1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and merging by itself. Check again for early tags or publication. For a tagged PR, verify [the recorded head, target and tag](references/recovery.md#an-early-tag) and the build before merging. Stop on any drift.
 2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. If the target keeps moving faster than CI, say so and ask.
-3. **Only for an approved early tag**, follow [the tagging and build instructions](references/ci.md#when-the-project-needs-a-tag-before-merge) and the project rules in step 9 (tag and release). Skip completed work. Repeat the readiness check after the build and any required publication. Use only a merge commit (`--merge` instead of `--squash` in the example).
-4. Merge with the method, the expected commit and a clean message: the PR's title and notes, without attribution lines.
-   - **In T3 Code:** `pull_request_merge` protects the commit (`expectedHeadSha`) but cannot set a message. If `repositorySettings.defaultMessage.<method>.clean` is true, use it. If not, ask: use `gh` for this merge, or accept GitHub's message.
-   - **Elsewhere, or after the user agreed to `gh`:**
+3. **Only for an approved early tag**, follow [the tagging and build instructions](references/ci.md#when-the-project-needs-a-tag-before-merge) and the project rules in step 9 (tag and release). Skip completed work. Repeat the readiness check after the build and any required publication. Use only a merge commit.
+4. Merge with the method and the expected commit. `mergePr.message` decides who writes the message, so **never ask about the message or about using `gh` for it**:
 
-     ```sh
-     gh pr merge 123 --squash --match-head-commit <sha> --subject "$(cat <title file>)" --body-file <notes>
-     ```
+   | Merge | Message | In T3 Code | Elsewhere |
+   | --- | --- | --- | --- |
+   | Squash, `"notes"` (default) | Yours, see below | `gh`, because `pull_request_merge` cannot set a message. If it has a field for the message, use it instead. | `gh` |
+   | Squash, `"github"` | GitHub's | `pull_request_merge` | `gh` without `--subject` and `--body-file` |
+   | Merge commit or rebase | GitHub's | `pull_request_merge` | `gh` with `--merge` or `--rebase` instead of `--squash`, without `--subject` and `--body-file` |
 
-     Write the title to a temporary file with your file tool, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
+   ```sh
+   gh pr merge 123 --squash --match-head-commit <sha> --subject "$(cat <title file>)" --body-file <message file>
+   ```
 
-5. Read back that GitHub reports the PR as merged, and get the actual commit (`mergeCommit`).
+   **Your message** describes the whole change to a reader of the history. Read the PR again with `prw github pr`, because its title can have changed:
+
+   - **Title:** `squashMessage.title`. It is the PR's title with its number, such as `v1.3.0: Serve Markdown documents (#123)`. Write it to a temporary file with your file tool, never into the command. Somebody else can have written it, and the shell would run what stands between backticks or in `$(…)`.
+   - **Text:** this PR's release notes without the version heading: `prw release text --version v1.3.0 --commit <sha>`. Without a version, take them from the notes file before the release commit (`git show <release commit>^:_PR123_CHANGELOG.md`), without its heading and invisible line. If there are no notes, or they only say that the change is internal, write a few lines about what changed and why. Leave out check results, review reports, lists of commits and hidden comments.
+   - **Co-authors:** the lines in `squashMessage.coAuthors` at the end, after one empty line. They name the other people who wrote commits, whom GitHub would leave out otherwise. Remove a line that names a model or harness. If `incomplete` contains `co-authors`, read the remaining authors from the commits.
+
+5. Read back that GitHub reports the PR as merged, and get the actual commit (`mergeCommit`). In T3 Code, use `pull_request_read`, so that the thread shows the merge.
 
 A failed required check, an unexpected commit on the PR, or a refused merge stops the run with an explanation.
 
@@ -155,7 +167,7 @@ A failed required check, an unexpected commit on the PR, or a refused merge stop
 gh api graphql -f id=<id of the PR> -f sha=<expected commit> -f query='mutation($id:ID!,$sha:GitObjectID!){enqueuePullRequest(input:{pullRequestId:$id,expectedHeadOid:$sha}){mergeQueueEntry{position state}}}'
 ```
 
-If this call is not available, stop and let the user add the PR on GitHub. The queue decides the method and ignores a commit message, so title and description must be final before. Read back that the PR is in the queue and that auto-merge is off. Do not push while it is queued. If the queue removes the PR, find out why and return to step 3.
+If this call is not available, stop and let the user add the PR on GitHub. The queue decides the method and ignores a commit message, so title and description must be final before. `mergePr.message` has no effect there: name in the report what GitHub writes (`repositorySettings.defaultMessage`), and that only the repository setting on GitHub changes it. Read back that the PR is in the queue and that auto-merge is off. Do not push while it is queued. If the queue removes the PR, find out why and return to step 3.
 
 ## 8. Check the result
 

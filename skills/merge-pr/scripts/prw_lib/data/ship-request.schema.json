@@ -187,6 +187,7 @@
       "additionalProperties": false,
       "properties": {
         "method": {"enum": ["squash", "merge", "rebase"], "default": "squash"},
+        "message": {"enum": ["notes", "github"], "default": "notes", "description": "Message of a squash commit. notes: title, number and release notes. github: what the repository setting on GitHub produces."},
         "versionPerPr": {"type": "boolean", "default": true, "description": "One version per PR. prep-pr reads it too."},
         "confirmVersion": {"type": "boolean", "default": true, "description": "Confirm the actual number before using it."},
         "tag": {"enum": ["ask", "always", "never"], "default": "ask"},

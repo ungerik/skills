@@ -265,20 +265,42 @@ Neither needs its GitHub app or skills for this.
 
 ## Merging
 
-All keys below belong under `mergePr`. For applicable keys missing from the
-target's file, the skill asks even if your home settings provide a
-recommendation. A saved `ask` prompts each time unless you give a concrete
-override. Version, tag and release questions depend on whether this PR
-gets a version.
+All keys below belong under `mergePr`. The skill asks about three of them until
+you save an answer, and uses the others without asking, also from your home file:
+
+- **`tag` and `release`** publish something, so only the repository file of the
+  target branch ends the question. A value in your home file is a
+  recommendation. They are skipped if this PR gets no version.
+- **`targetRace`** can be answered once for all repositories in your home file.
+  It is asked only where GitHub does not protect the target branch.
+
+A saved `ask` prompts each time unless you give a concrete override. The
+version number itself is always confirmed, unless you turn off `confirmVersion`.
 
 | Key | Default | Accepted values and effect |
 | --- | --- | --- |
 | `method` | `"squash"` | `squash`, `merge`, `rebase`, subject to repository rules. |
+| `message` | `"notes"` | Who writes the message of a squash commit. See below. |
 | `versionPerPr` | `true` | Boolean. With `false`, collect notes under Unreleased if a changelog exists and skip the version, tag and release. |
 | `confirmVersion` | `true` | Boolean. Ask before assigning a number. Even when off, first versions, automatic major increases, exact numbers from notes and conflicting sources can require confirmation. |
 | `tag` | `"ask"` | `ask`, `always`, `never` for creating a tag. |
 | `release` | `"ask"` | `ask`, `always`, `never` for publishing a GitHub release. |
 | `deleteBranch` | `"auto"` | `auto` follows GitHub's repository policy. `always` or `never` controls remote branch deletion by the skill. |
 | `targetRace` | `"ask"` | `ask`, `merge` or `stop` when another PR could land between the last check and the merge. |
+
+### The message of a squash commit
+
+- **`notes`** writes the PR's title and number, then its release notes, or a
+  short summary if there are none. Other people who wrote commits are added as
+  `Co-authored-by`, but never AI tools. In T3 Code this uses `gh`, because T3
+  Code's merge tool cannot set a message.
+- **`github`** leaves the message to GitHub. By default it joins all commit
+  messages of the branch. A repository administrator can
+  [choose another format](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/configuring-commit-squashing-for-pull-requests).
+  The format with the description copies all of it, including hidden comments
+  and check results.
+
+Merge commits and rebases keep GitHub's message. A required merge queue ignores
+this setting and always uses the format chosen on GitHub.
 
 See [how to run the skills](how-to.md) and the [command reference](commands.md).

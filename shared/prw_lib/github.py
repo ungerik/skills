@@ -7,6 +7,8 @@ from . import notes
 from .util import DATA, Problem, git_out, run
 
 COPILOT = re.compile(r"(?i)copilot")
+# Bots and the addresses that coding agents put into their commits. They are never named as co-authors.
+TOOL_AUTHOR = re.compile(r"(?i)\[bot\]|<(noreply@anthropic\.com|cursoragent@cursor\.com|(noreply|codex)@openai\.com|(\d+\+)?copilot@users\.noreply\.github\.com)>")
 
 
 def gh(*args, cwd=None, timeout=60):
@@ -122,21 +124,47 @@ def _reviews(pr):
         "anySign": bool(real or listed), "openDiscussions": open_threads}
 
 
-def merge_message(repo, method, commits=None):
-    """Whether GitHub's default message for this merge method is clean, without a message given by us."""
+def default_message(repo, method):
+    """Which message GitHub writes for this merge method if we give none."""
     if method == "rebase":
-        return {"clean": True, "why": "A rebase keeps the commits and has no message of its own."}
+        return "A rebase keeps the commits and has no message of its own."
     if method == "merge":
-        text = repo["mergeCommitMessage"]
-        return {"clean": True, "why": f"GitHub uses {repo['mergeCommitTitle']} and {text}."}
+        return f"GitHub uses {repo['mergeCommitTitle']} and {repo['mergeCommitMessage']}."
     title, text = repo["squashMergeCommitTitle"], repo["squashMergeCommitMessage"]
-    clean = title == "PR_TITLE" and text in ("PR_BODY", "BLANK")
-    why = f"GitHub uses {title} and {text}."
     if text == "COMMIT_MESSAGES":
-        why += " It joins all commit messages."
-    elif title != "PR_TITLE":
-        why += " With a single commit, its message replaces the title of the PR."
-    return {"clean": clean, "why": why}
+        return f"GitHub uses {title} and {text}. It joins all commit messages."
+    if text == "PR_BODY":
+        return f"GitHub uses {title} and {text}. It copies the whole description, including hidden comments."
+    return f"GitHub uses {title} and {text}."
+
+
+def _co_authors(pr):
+    """Trailers for the other people who wrote commits. GitHub adds them only to its own message, so ours has to name them."""
+    people = [person for node in pr["authorCommits"]["nodes"] for person in node["commit"]["authors"]["nodes"]]
+    author = _login(pr["author"]) if pr["author"] else None
+
+    def login(person):
+        return (person.get("user") or {}).get("login")
+
+    # Somebody can also commit with an address that GitHub does not know.
+    own_names = {person["name"] for person in people if author and login(person) == author}
+    seen, trailers = set(), []
+    for person in people:
+        name, email = person["name"], person["email"]
+        if not name or not email or name in own_names or (author and login(person) == author) or TOOL_AUTHOR.search(f"{name} <{email}>"):
+            continue
+        key = login(person) or email.lower()
+        if key not in seen:
+            seen.add(key)
+            trailers.append(f"Co-authored-by: {name} <{email}>")
+    return trailers
+
+
+def _squash_message(pr):
+    """The parts of our own squash message that come from GitHub. The skill adds the release notes."""
+    suffix = f"(#{pr['number']})"
+    title = pr["title"].strip()
+    return {"title": title if title.endswith(suffix) else f"{title} {suffix}", "coAuthors": _co_authors(pr)}
 
 
 def read_pr(root, number, repo=None):
@@ -157,7 +185,8 @@ def read_pr(root, number, repo=None):
     commit = pr["commits"]["nodes"][0]["commit"] if pr["commits"]["nodes"] else {}
     contexts = (commit.get("statusCheckRollup") or {}).get("contexts") or {"totalCount": 0, "nodes": []}
     incomplete = [title for title, part in (("reviews", pr["reviews"]), ("review threads", pr["reviewThreads"]),
-                                            ("checks", contexts), ("files", pr["files"])) if part["totalCount"] > len(part["nodes"])]
+                                            ("checks", contexts), ("files", pr["files"]),
+                                            ("co-authors", pr["authorCommits"])) if part["totalCount"] > len(part["nodes"])]
     if answer.get("errors"):
         incomplete.append("GitHub errors: " + "; ".join(item.get("message", "") for item in answer["errors"]))
     auto = pr["autoMergeRequest"]
@@ -174,13 +203,13 @@ def read_pr(root, number, repo=None):
                            "inQueue": pr["isInMergeQueue"], "queue": pr["mergeQueueEntry"]},
         "checks": {**_checks(contexts["nodes"]), "commit": commit.get("oid"), "none": contexts["totalCount"] == 0},
         "reviews": _reviews(pr), "copilot": _copilot(pr, viewer),
-        "issues": pr["closingIssuesReferences"]["nodes"], "files": files,
+        "issues": pr["closingIssuesReferences"]["nodes"], "files": files, "squashMessage": _squash_message(pr),
         "notesFiles": [path for path in files if re.fullmatch(r"_PR\d*_CHANGELOG\.md", path)],
         "ownNotesFile": notes.file_name(number) in files,
         "repositorySettings": {
             "private": data["isPrivate"], "deleteBranchOnMerge": data["deleteBranchOnMerge"], "permission": data["viewerPermission"],
             "methods": [method for method, key in (("squash", "squashMergeAllowed"), ("merge", "mergeCommitAllowed"), ("rebase", "rebaseMergeAllowed")) if data[key]],
-            "defaultMessage": {method: merge_message(data, method) for method in ("squash", "merge", "rebase")}},
+            "defaultMessage": {method: default_message(data, method) for method in ("squash", "merge", "rebase")}},
         "incomplete": incomplete}
 
 

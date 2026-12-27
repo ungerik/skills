@@ -43,7 +43,7 @@ Flags of all four skills:
   --set <setting>=<value>        Set any setting for this run. Can be repeated.
 
 Defaults are the built-in ones. Your settings can change them: see --config.
-Merge settings that are missing in the repository file are asked about.
+It asks about the version, tag and release until your settings decide them.
 Tagging before merge needs explicit approval and a merge commit.
 
 Examples:
