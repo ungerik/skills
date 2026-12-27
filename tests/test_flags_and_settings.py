@@ -194,7 +194,7 @@ class Arguments(unittest.TestCase):
 
 class Settings(RepositoryTest):
     def test_sources_and_order(self):
-        self.write_home(".ship-request.json", '{"verbose": true, "reviews": {"autoFix": true}, "mergePr": {"method": "squash"}}')
+        self.write_home(".ship-request.json", '{"verbose": true, "reviews": {"autoFix": true}, "mergePr": {"tag": "never"}}')
         self.publish_main({".ship-request.json": '{"reviews": {"autoFix": false, "timeLimitMinutes": 0}, "project": {"coverageMinimum": 80}}'})
         shown = self.prw("settings", "show", "--", "--coverage-min", "65", "--copilot")
         values, sources = shown["values"], shown["sources"]
@@ -206,10 +206,29 @@ class Settings(RepositoryTest):
         self.assertEqual(sources["verbose"], "~/.ship-request.json")
         self.assertEqual(sources["reviews.copilot.request"], "flag --copilot")
         self.assertEqual(sources["prepPr.rebase"], "default")
-        # The home file does not answer the question of merge-pr, but it is the recommendation.
+        # A tag is published, so the home file does not answer this question of merge-pr, but it is the recommendation.
         questions = {item["setting"]: item for item in self.prw("settings", "questions", "--skill", "merge-pr")["questions"]}
-        self.assertEqual(questions["mergePr.method"]["recommended"], "squash")
-        self.assertEqual(questions["mergePr.method"]["recommendedBy"], "~/.ship-request.json")
+        self.assertEqual(questions["mergePr.tag"]["recommended"], "never")
+        self.assertEqual(questions["mergePr.tag"]["recommendedBy"], "~/.ship-request.json")
+
+    def test_only_open_and_consequential_merge_settings_are_asked(self):
+        def asked(*arguments):
+            return [item["setting"] for item in self.prw("settings", "questions", "--skill", "merge-pr", *arguments)["questions"]]
+
+        self.publish_main({"VERSION": "v1.0.0\n"})
+        self.assertEqual(asked(), ["mergePr.tag", "mergePr.release", "mergePr.targetRace"])
+        self.assertEqual(asked("--no-race"), ["mergePr.tag", "mergePr.release"])
+        self.assertEqual(asked("--", "--set", "mergePr.targetRace=stop"), ["mergePr.tag", "mergePr.release"])
+        self.write_home(".ship-request.json", '{"mergePr": {"tag": "always", "message": "github", "targetRace": "merge"}}')
+        self.assertEqual(asked(), ["mergePr.tag", "mergePr.release"])
+        self.assertEqual(self.prw("settings", "show")["values"]["mergePr"]["message"], "github")
+        # The repository can still ask for a question that the home file has answered.
+        self.git("switch", "-q", "main")
+        self.write(".ship-request.json", '{"mergePr": {"targetRace": "ask"}}')
+        self.commit()
+        self.git("push", "-q", "origin", "main")
+        self.git("switch", "-q", "feature")
+        self.assertIn("mergePr.targetRace", asked())
 
     def test_a_higher_minimum_is_also_the_target(self):
         self.publish_main({".ship-request.json": '{"project": {"coverageMinimum": 80}}'})
@@ -310,7 +329,7 @@ class Settings(RepositoryTest):
         result = self.run_prw("config", "--skill", "merge-pr", "--harness", "codex", "--", "--copilot")
         self.assertEqual(self.state(), before)
         for expected in (r"verbose +false +default", r"coverageMinimum +80 +origin/main:\.ship-request\.json", r'level +"high" +~/\.ship-request\.json',
-                         r"copilot\.request +true +flag --copilot", r'method +"squash" +default \(missing in the repository: merge-pr will ask\)'):
+                         r"copilot\.request +true +flag --copilot", r'method +"squash" +default(\n|$)', r'tag +"ask" +default \(missing in the repository: merge-pr will ask\)'):
             self.assertRegex(result.stdout, expected)
         self.assertNotIn("abc", result.stdout)
         self.assertNotIn("hunter2", result.stdout)

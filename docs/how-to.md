@@ -140,7 +140,7 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
    ```
 
 2. **The following command authorizes a merge.** Answer the questions about
-   version, method, tag and release at the start.
+   version, tag and release at the start, if your settings leave them open.
 
    ```text
    /prep-and-merge-pr

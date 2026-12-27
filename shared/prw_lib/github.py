@@ -7,6 +7,9 @@ from . import notes
 from .util import DATA, Problem, git_out, run
 
 COPILOT = re.compile(r"(?i)copilot")
+# Bots and the addresses that coding agents put into their commits. They are never named as co-authors.
+TOOL_AUTHOR = re.compile(r"(?i)\[bot\]|<(noreply@anthropic\.com|cursoragent@cursor\.com|(noreply|codex)@openai\.com|(noreply|aider)@aider\.chat|amp@ampcode\.com|(\d+\+)?(copilot|gemini-cli)@users\.noreply\.github\.com)>")
+NO_REPLY = "@users.noreply.github.com>"
 
 
 def gh(*args, cwd=None, timeout=60):
@@ -122,21 +125,51 @@ def _reviews(pr):
         "anySign": bool(real or listed), "openDiscussions": open_threads}
 
 
-def merge_message(repo, method, commits=None):
-    """Whether GitHub's default message for this merge method is clean, without a message given by us."""
+def default_message(repo, method):
+    """Which message GitHub writes for this merge method if we give none."""
     if method == "rebase":
-        return {"clean": True, "why": "A rebase keeps the commits and has no message of its own."}
+        return "A rebase keeps the commits and has no message of its own."
     if method == "merge":
-        text = repo["mergeCommitMessage"]
-        return {"clean": True, "why": f"GitHub uses {repo['mergeCommitTitle']} and {text}."}
+        return f"GitHub uses {repo['mergeCommitTitle']} and {repo['mergeCommitMessage']}."
     title, text = repo["squashMergeCommitTitle"], repo["squashMergeCommitMessage"]
-    clean = title == "PR_TITLE" and text in ("PR_BODY", "BLANK")
-    why = f"GitHub uses {title} and {text}."
     if text == "COMMIT_MESSAGES":
-        why += " It joins all commit messages."
-    elif title != "PR_TITLE":
-        why += " With a single commit, its message replaces the title of the PR."
-    return {"clean": clean, "why": why}
+        single = " With a single commit, its message replaces the title of the PR." if title != "PR_TITLE" else ""
+        return f"GitHub uses {title} and {text}. It joins all commit messages.{single}"
+    if text == "PR_BODY":
+        return f"GitHub uses {title} and {text}. It copies the whole description, including hidden comments."
+    return f"GitHub uses {title} and {text}."
+
+
+def _co_authors(pr):
+    """Trailers for the other people who wrote commits. GitHub adds them only to its own message, so ours has to name them."""
+    people = [person for node in pr["authorCommits"]["nodes"] for person in node["commit"]["authors"]["nodes"] if person["name"] and person["email"]]
+    author = pr["author"] or {}
+
+    def login(person):
+        return (person.get("user") or {}).get("login")
+
+    # Somebody can also commit with an address that GitHub does not know. Then only the name says who it is.
+    accounts = {name: login(person) for person in people if login(person) for name in (person["name"], login(person))}
+    accounts.update({person["name"]: author["login"] for person in people if author and login(person) == author["login"]})
+    accounts.update({name: author["login"] for name in (author.get("name"), author.get("login")) if name})
+    found = {}
+    for person in people:
+        line = f"{person['name']} <{person['email']}>"
+        key = login(person) or accounts.get(person["name"]) or person["email"].lower()
+        if TOOL_AUTHOR.search(line) or (author and key == author["login"]):
+            continue
+        # The address that GitHub made for this person keeps their own one out of the target branch. An unknown one gives no credit.
+        rank = (1 + line.endswith(NO_REPLY)) if login(person) else 0
+        if key not in found or rank > found[key][0]:
+            found[key] = (rank, line)
+    return [f"Co-authored-by: {line}" for _, line in found.values()]
+
+
+def _squash_message(pr):
+    """The parts of our own squash message that come from GitHub. The skill adds the release notes."""
+    suffix = f"(#{pr['number']})"
+    title = pr["title"].strip()
+    return {"title": title if title.endswith(suffix) else f"{title} {suffix}", "coAuthors": _co_authors(pr)}
 
 
 def read_pr(root, number, repo=None):
@@ -158,6 +191,8 @@ def read_pr(root, number, repo=None):
     contexts = (commit.get("statusCheckRollup") or {}).get("contexts") or {"totalCount": 0, "nodes": []}
     incomplete = [title for title, part in (("reviews", pr["reviews"]), ("review threads", pr["reviewThreads"]),
                                             ("checks", contexts), ("files", pr["files"])) if part["totalCount"] > len(part["nodes"])]
+    if any(part["totalCount"] > len(part["nodes"]) for part in [pr["authorCommits"], *(node["commit"]["authors"] for node in pr["authorCommits"]["nodes"])]):
+        incomplete.append("co-authors")
     if answer.get("errors"):
         incomplete.append("GitHub errors: " + "; ".join(item.get("message", "") for item in answer["errors"]))
     auto = pr["autoMergeRequest"]
@@ -174,13 +209,13 @@ def read_pr(root, number, repo=None):
                            "inQueue": pr["isInMergeQueue"], "queue": pr["mergeQueueEntry"]},
         "checks": {**_checks(contexts["nodes"]), "commit": commit.get("oid"), "none": contexts["totalCount"] == 0},
         "reviews": _reviews(pr), "copilot": _copilot(pr, viewer),
-        "issues": pr["closingIssuesReferences"]["nodes"], "files": files,
+        "issues": pr["closingIssuesReferences"]["nodes"], "files": files, "squashMessage": _squash_message(pr),
         "notesFiles": [path for path in files if re.fullmatch(r"_PR\d*_CHANGELOG\.md", path)],
         "ownNotesFile": notes.file_name(number) in files,
         "repositorySettings": {
             "private": data["isPrivate"], "deleteBranchOnMerge": data["deleteBranchOnMerge"], "permission": data["viewerPermission"],
             "methods": [method for method, key in (("squash", "squashMergeAllowed"), ("merge", "mergeCommitAllowed"), ("rebase", "rebaseMergeAllowed")) if data[key]],
-            "defaultMessage": {method: merge_message(data, method) for method in ("squash", "merge", "rebase")}},
+            "defaultMessage": {method: default_message(data, method) for method in ("squash", "merge", "rebase")}},
         "incomplete": incomplete}
 
 
@@ -203,6 +238,7 @@ def protection(root, branch, repo=None):
     classic, classic_error = _api(root, f"repos/{repo}/branches/{name}/protection")
     unreadable = [text for text in (rules_error, None if classic_error == "Branch not protected" else classic_error) if text]
     queue, current, required, approvals, dismiss = False, False, set(), 0, False
+    methods = ["squash", "merge", "rebase"]
     for rule in rules or []:
         parameters = rule.get("parameters") or {}
         if rule["type"] == "merge_queue":
@@ -213,6 +249,9 @@ def protection(root, branch, repo=None):
         elif rule["type"] == "pull_request":
             approvals = max(approvals, parameters.get("required_approving_review_count") or 0)
             dismiss = dismiss or bool(parameters.get("dismiss_stale_reviews_on_push"))
+            methods = [method for method in methods if method in (parameters.get("allowed_merge_methods") or methods)]
+        elif rule["type"] == "required_linear_history":
+            methods = [method for method in methods if method != "merge"]
     by_rules = current
     if classic:
         checks = classic.get("required_status_checks") or {}
@@ -221,12 +260,14 @@ def protection(root, branch, repo=None):
         reviews = classic.get("required_pull_request_reviews") or {}
         approvals = max(approvals, reviews.get("required_approving_review_count") or 0)
         dismiss = dismiss or bool(reviews.get("dismiss_stale_reviews"))
+        if (classic.get("required_linear_history") or {}).get("enabled"):
+            methods = [method for method in methods if method != "merge"]
         if not by_rules and not (classic.get("enforce_admins") or {}).get("enabled"):
             current = False  # only administrators can read this, and the protection does not bind them
     # "Up to date" protects only if at least one check is required: GitHub ignores it otherwise.
     kind = "queue" if queue else "protected" if current and required else "gap"
     return {"branch": branch, "race": kind, "mergeQueue": queue, "mustBeUpToDate": current, "requiredChecks": sorted(required),
-            "requiredApprovals": approvals, "pushDismissesApprovals": dismiss, "unreadable": unreadable}
+            "requiredApprovals": approvals, "pushDismissesApprovals": dismiss, "methods": methods, "unreadable": unreadable}
 
 
 def merged_titles(root, repo=None, limit=100, without=None):

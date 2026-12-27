@@ -1,4 +1,4 @@
-merge-pr 0.13.0 - bring an existing pull request up to date, give it its version number,
+merge-pr 0.14.0 - bring an existing pull request up to date, give it its version number,
 wait for CI, verify the merge and handle optional tags and releases.
 
 Usage:
@@ -43,7 +43,9 @@ Flags of all four skills:
   --set <setting>=<value>        Set any setting for this run. Can be repeated.
 
 Defaults are the built-in ones. Your settings can change them: see --config.
-Merge settings that are missing in the repository file are asked about.
+It normally confirms the version. It asks about tag and release until the
+repository's .ship-request.json decides them. If GitHub cannot prevent a merge
+of another PR in the last seconds, it asks until any settings file decides.
 Tagging before merge needs explicit approval and a merge commit.
 
 Examples:

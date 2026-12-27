@@ -68,7 +68,7 @@ The current model writes directly if it appears anywhere in [the configured list
 
 ## prep-and-merge-pr
 
-This runs [prep-pr](#prep-pr) and then [merge-pr](#merge-pr) on the current branch. It asks about method, tag, release and version at the start where it can.
+This runs [prep-pr](#prep-pr) and then [merge-pr](#merge-pr) on the current branch. At the start, it confirms the version and asks about tag and release unless the repository's settings file decides them.
 
 | After the preparation | What happens next |
 | --- | --- |

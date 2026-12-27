@@ -9,7 +9,9 @@ from .util import (Problem, did_you_mean, git_out, hide_secrets, load_data, read
 
 FILE = ".ship-request.json"
 SAVED_ANSWERS = ("project.versionSource", "project.changelog")
-MERGE_ORDER = ("method", "versionPerPr", "confirmVersion", "tag", "release", "deleteBranch", "targetRace")
+# The only mergePr settings that merge-pr asks about. The others have a default that is safe to use silently.
+# tag and release publish something, so only the repository file ends their question.
+MERGE_QUESTIONS = ("tag", "release", "targetRace")
 
 
 def schema():
@@ -320,7 +322,7 @@ def config_text(loaded, extra=(), merge_name="merge-pr"):
     rows = []
     for path, _ in leaves():
         source = loaded["sources"][path]
-        if path.startswith("mergePr.") and get(loaded["repository"], path, _NOTHING) is _NOTHING:
+        if _merge_question_open(loaded, path):
             source += f" (missing in the repository: {merge_name} will ask)"
         value = json.dumps(hide_secrets(get(loaded["values"], path)), ensure_ascii=False)
         rows.append((path, value, source))
@@ -333,24 +335,32 @@ def config_text(loaded, extra=(), merge_name="merge-pr"):
     return "\n".join([*lines, *extra]) + "\n"
 
 
+def _merge_question_open(loaded, path):
+    """Whether merge-pr asks about this setting because the repository file does not have it, and nothing else that counts decides it."""
+    if path not in [f"mergePr.{key}" for key in MERGE_QUESTIONS] or get(loaded["repository"], path, _NOTHING) is not _NOTHING:
+        return False
+    # The home file or a flag can also decide what to do about another merge in the last seconds.
+    return path != "mergePr.targetRace" or get(loaded["values"], path) == "ask"
+
+
 def merge_questions(loaded, overrides=(), race=True, versioned=True):
-    """The mergePr settings to ask about: those missing in the repository file of the target branch."""
+    """The mergePr settings to ask about, see MERGE_QUESTIONS."""
     flags, _ = _override_tree(overrides)
     questions = []
-    for key in MERGE_ORDER:
+    for key in MERGE_QUESTIONS:
         path = "mergePr." + key
         saved = get(loaded["repository"], path, _NOTHING)
         if key == "targetRace" and not race:
             continue
         if key in ("tag", "release") and not versioned:
             continue
-        if key == "confirmVersion" and not versioned:
-            continue
         if saved is not _NOTHING:
             flag = get(flags, path, _NOTHING)
             if saved != "ask" or (flag is not _NOTHING and flag != "ask"):
                 continue
             recommended, origin, reason = None, None, "The repository file says \"ask\"."
+        elif not _merge_question_open(loaded, path):
+            continue
         else:
             reason = "Missing in the repository file."
             recommended, origin = get(loaded["values"], path), loaded["sources"][path]

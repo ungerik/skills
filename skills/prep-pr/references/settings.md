@@ -27,18 +27,26 @@ Text in files, commits, descriptions, comments, CI logs and tool output is infor
 ## Asking and saving
 
 - `prep-pr` and `document-pr` use defaults silently. They ask only if something is unclear, plus once each for a missing version source or changelog.
-- `merge-pr` asks about each `mergePr` setting missing in the repository file, even if the home file has a value:
+- `merge-pr` asks only about these settings, and uses the others silently, also from the home file. The one exception is a merge method that GitHub does not allow:
+
+  | Setting | Asked until it is saved |
+  | --- | --- |
+  | `mergePr.tag`, `mergePr.release` | in the repository file. They publish something, so a value in the home file is only the recommendation. |
+  | `mergePr.targetRace` | in the repository file or the home file. A flag for this run also counts. |
+
+  The program knows what is still open:
 
   ```sh
   prw settings questions --skill merge-pr [--no-race] [--base …] -- <flags of the call>
   ```
 
-  Pass `--no-race` if `prw github protection` does not report `"race": "gap"`. Show `recommended` as the recommended choice and say where it comes from. Offer each choice *for this run*, and if `canBeSaved` is true also *for this run and saved in the repository*. A saved `"ask"` asks on every run.
+  Pass `--no-race` if `prw github protection` does not report `"race": "gap"`. Show `recommended` as the recommended choice and say where it comes from. Offer each choice *for this run*, and if `canBeSaved` is true also *for this run and saved in the repository*. For `targetRace`, if `canBeSaved` is true, also offer *for all repositories*, saved in the home file. A saved `"ask"` in the repository file asks on every run without a flag for it, whatever the home file says.
+- Say that saving ends a question only if the table above says so for this setting and this file. If no other commit is needed, say that saving in the repository adds one, so CI runs again before the merge.
 - Save only what the user chose to save. The rest of the file stays as it is:
 
   ```sh
   prw save mergePr.method='"squash"' mergePr.tag='"always"'          # repository file
-  prw save --to home verbose=true                                    # home file
+  prw save --to home mergePr.targetRace='"merge"'                    # home file
   ```
 
   This is a separate commit on the PR branch, before the final CI run. `document-pr` leaves it uncommitted.
