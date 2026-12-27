@@ -1,4 +1,4 @@
-merge-pr 0.10.0 - bring an existing pull request up to date, give it its version number,
+merge-pr 0.11.0 - bring an existing pull request up to date, give it its version number,
 wait for CI, verify the merge and handle optional tags and releases.
 
 Usage:
@@ -34,6 +34,8 @@ Flags of all three skills:
   --help                         Print this text and end.
   --skill-version                Print the skill's version and end.
   --install                      Start the installation wizard.
+  --prefix [name]                With --install: call the skills <name>-prep-pr and so on.
+                                 Without a name, it suggests yours, else ship-request.
   --doctor                       Check tools, logins, skills, settings and access.
   --config                       Show every setting, its value and its source.
   --dry-run                      Show what a real run would do. Changes nothing.

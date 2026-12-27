@@ -1,6 +1,6 @@
 ---
 name: prep-pr
-description: Bring the work on the current branch up to date, test, review and fix it, and publish it as a GitHub pull request with release notes. Use only when the user asks to prepare, open, publish or update a pull request, or calls prep-pr. It never merges, tags or releases, for which merge-pr exists.
+description: Bring the work on the current branch up to date, test, review and fix it, and publish it as a GitHub pull request with release notes. Use only when the user asks to prepare, open, publish or update a pull request, or calls prep-pr. It never merges, tags or releases, which another skill does.
 argument-hint: "[--quick | --deep] [--parallel [N] | --sequential] [--base <branch>] [--watch] [--no-fix] [--security] [--coderabbit] [--greptile] [--copilot] [--help]"
 license: MIT
 ---
@@ -11,7 +11,8 @@ license: MIT
 
 Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It prints JSON, never writes to GitHub, and explains its options with `prw <command> --help`. Read a file in `references/` when its step comes, not before.
 
-1. Check the arguments: `prw args --skill prep-pr -- <arguments>`. Show an `error` as it is, and stop.
+1. Check the arguments: `prw args --skill prep-pr --harness claude|codex|antigravity -- <arguments>`. Show an `error` as it is, and stop.
+   `names` in the answer says what `prep-pr`, `document-pr` and `merge-pr` are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
 2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). Then end.
 
 ## Rules

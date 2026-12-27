@@ -9,10 +9,10 @@ import sys
 import tempfile
 import time
 
-from . import checks, ci, coverage, doctor, documentation, flags, github, golang, install, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
+from . import checks, ci, coverage, doctor, documentation, flags, github, golang, install, naming, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
 from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
-SKILLS = ("prep-pr", "document-pr", "merge-pr")
+SKILLS = naming.NAMES
 
 
 def _context(options):
@@ -46,11 +46,11 @@ def _need(value, question):
 
 
 def cmd_help(options):
-    return flags.usage(options.skill)
+    return naming.rename(flags.usage(options.skill), naming.own_prefix())
 
 
 def cmd_skill_version(options):
-    return flags.version_text(options.skill)
+    return naming.rename(flags.version_text(options.skill), naming.own_prefix())
 
 
 def cmd_args(options):
@@ -62,6 +62,10 @@ def cmd_args(options):
         here = github.repository(repo_root())
         if here.lower() != parsed["pr"]["repository"].lower():
             raise Problem(f"This PR belongs to {parsed['pr']['repository']}, but this folder is {here}. Run the skill in a clone of that repository.")
+    if parsed["mode"] not in ("help", "skill-version"):
+        if "prefix" in parsed["options"] and not parsed["options"]["prefix"]:
+            parsed["options"]["prefix"] = install.proposed_prefix(skills.current_root())
+        parsed["names"] = naming.names(options.harness or doctor.detect_harness(), skills.current_root())
     return parsed
 
 
@@ -94,7 +98,7 @@ def cmd_config(options):
         extra += ["", f"Reviewer skills in {harness}"]
         for item in skills.find(harness, root, doctor.chosen_skills(loaded["values"])).values():
             extra.append(f"  {item['title'].ljust(35)}{item['skill']['name'] if item['skill'] else item['state']}")
-    return settings.config_text(loaded, extra)
+    return settings.config_text(loaded, extra, naming.names(harness, root)["merge-pr"] or "merge-pr")
 
 
 def cmd_save(options):
@@ -293,7 +297,7 @@ def cmd_github(options):
 def cmd_schedule(options):
     parsed, loaded = _context(options)
     if options.skill == "document-pr":
-        raise Problem("document-pr does not start reviews.")
+        raise Problem(f"{naming.own_name('document-pr')} does not start reviews.")
     root, target = loaded["root"] or repo_root(), loaded["target"]
     harness = _harness(options)
     candidate = scheduling.candidate(root, target, options.candidate)
@@ -435,12 +439,15 @@ def cmd_document(options):
 
 def cmd_install(options):
     if options.action == "copy":
-        return install.copy(options.name, options.folder, options.replace)
+        if options.prefix == "":
+            raise Problem("--prefix is empty. Use --no-prefix for the names without a prefix.")
+        prefix = "" if options.no_prefix else options.prefix
+        return install.copy(options.folder, options.name, options.replace, prefix, skills.current_root())
     _, loaded = _context(options)
     found = doctor.harnesses()
     present = [name for name, item in found.items() if item["state"] != "not installed"]
     return {"harnesses": found, "missingSkills": {name: install.missing(name, loaded["values"], loaded["root"]) for name in present},
-            "ownSkills": install.status(loaded["root"])}
+            "ownSkills": install.status(loaded["root"]), "proposedPrefix": install.proposed_prefix(loaded["root"])}
 
 
 def cmd_target(options):
@@ -475,7 +482,8 @@ def _parser():
 
     add("usage", cmd_help, "print what --help prints")
     add("skill-version", cmd_skill_version, "print what --skill-version prints")
-    add("args", cmd_args, "read and check the arguments of a skill call")
+    command = add("args", cmd_args, "read and check the arguments of a skill call, and tell what the three skills are called here")
+    command.add_argument("--harness", choices=skills.HARNESSES)
     command = add("settings", cmd_settings, "effective settings, or the merge settings to ask about", ("show", "questions"))
     command.add_argument("--no-race", action="store_true", help="GitHub protects the target, so targetRace does not matter")
     harness(add("config", cmd_config, "the text of --config"))
@@ -565,10 +573,13 @@ def _parser():
     command.add_argument("--stage", choices=("prepare", "release"), default="prepare")
     command.add_argument("--brief", required=True, help="file that describes the change for the writer")
     command.add_argument("--commit", help="document this commit in a temporary copy, and return the changes instead of editing files here")
-    command = add("install", cmd_install, "facts for the wizard, or copy one skill", ("status", "copy"))
-    command.add_argument("--name")
+    command = add("install", cmd_install, "facts for the wizard, or copy these skills", ("status", "copy"))
+    command.add_argument("--name", help="copy only this skill, named without a prefix")
     command.add_argument("--folder")
-    command.add_argument("--replace", action="store_true", help="the user agreed to replace another version")
+    command.add_argument("--replace", action="store_true", help="the user agreed to replace another version, or a copy under another name")
+    choice = command.add_mutually_exclusive_group()
+    choice.add_argument("--prefix", nargs="?", const=True, help=f"put this in front of the names. Without a value, the one already used, else {naming.PROPOSED_PREFIX}")
+    choice.add_argument("--no-prefix", action="store_true", help="use the names without a prefix")
     add("record", cmd_record, "show the stored check results")
     return parser
 
@@ -595,8 +606,8 @@ def main(argv):
     try:
         if options.command in ("release",) and options.pr is None and options.action != "text":
             raise Problem(f"release {options.action} needs --pr.")
-        if options.command == "install" and options.action == "copy" and not (options.name and options.folder):
-            raise Problem("install copy needs --name and --folder.")
+        if options.command == "install" and options.action == "copy" and not options.folder:
+            raise Problem("install copy needs --folder.")
         try:
             answer = options.function(options)
         except OSError as error:

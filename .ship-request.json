@@ -1,0 +1,7 @@
+{
+  "mergePr": {
+    "tag": "always",
+    "release": "always",
+    "targetRace": "merge"
+  }
+}

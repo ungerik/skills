@@ -158,6 +158,8 @@
     {"name": "help", "common": true, "type": "boolean", "help": ["Print this text and end."]},
     {"name": "skill-version", "common": true, "type": "boolean", "help": ["Print the skill's version and end."]},
     {"name": "install", "common": true, "type": "boolean", "help": ["Start the installation wizard."]},
+    {"name": "prefix", "common": true, "type": "string", "value": "[name]", "optional": true,
+     "help": ["With --install: call the skills <name>-prep-pr and so on.", "Without a name, it suggests yours, else ship-request."]},
     {"name": "doctor", "common": true, "type": "boolean", "help": ["Check tools, logins, skills, settings and access."]},
     {"name": "config", "common": true, "type": "boolean", "help": ["Show every setting, its value and its source."]},
     {"name": "dry-run", "common": true, "type": "boolean", "help": ["Show what a real run would do. Changes nothing."]},

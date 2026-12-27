@@ -61,6 +61,7 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prep-p
 | --- | --- |
 | `--help` | Print the usage of this skill and end, see [below](#what---help-does). Wins over all other flags. |
 | `--install` | Start the [installation wizard](#installation). |
+| `--prefix [name]` | Only with `--install`: copy the skills under names with this prefix, see [Names with a prefix](#names-with-a-prefix). Without a name, suggest the one already used, else `ship-request`. |
 | `--doctor` | Check tools, logins, skills, settings and GitHub access. Report what works, what is missing and how to fix it. Changes nothing. |
 | `--config` | Show every effective setting, its value and where it comes from. Changes nothing. |
 | `--dry-run` | Show what a real run would do. Changes nothing, see below. |
@@ -159,6 +160,8 @@ Flags of all three skills:
   --help                         Print this text and end.
   --skill-version                Print the skill's version and end.
   --install                      Start the installation wizard.
+  --prefix [name]                With --install: call the skills <name>-prep-pr and so on.
+                                 Without a name, it suggests yours, else ship-request.
   --doctor                       Check tools, logins, skills, settings and access.
   --config                       Show every setting, its value and its source.
   --dry-run                      Show what a real run would do. Changes nothing.
@@ -528,12 +531,21 @@ A skill with a matching name but another content or origin is not used. Report i
 2. **Name missing third-party skills** that an enabled setting needs. Show source, side effects and the [guide with the commands](docs/review-skills.md), then wait for the user or continue without them.
 3. **Tools and logins.** For a missing tool, show the official installation instructions and offer to run them. Logins are always done by you: the wizard names the command, such as `codex login`, and waits. It never asks for, reads, copies or stores passwords or tokens.
 4. **Settings.** Go through every setting, including `verbose`, with its detected or recommended value. Ask whether each group belongs in the repository or in your home file. Show the resulting files before writing them.
-5. **These three skills.** Ask whether to copy them into the repository, for yourself, or not at all.
+5. **These three skills.** Ask whether to copy them into the repository, for yourself, or not at all, and whether their names get [a prefix](#names-with-a-prefix).
 6. **Verify.** Check that each new skill is found, is the right one, and is loaded. If the harness loads skills only at the start of a session, say that a new session is needed and what to run there. In Claude Code, a short headless call lists the loaded skills, see [below](#calling-claude-code-from-any-harness).
 
 On a feature branch, the wizard offers to commit files it added to the repository. On the default branch, it leaves them uncommitted.
 
-**Rules:** Running it again changes nothing that is already right. Existing files, folders, links, skill selections and settings are never overwritten or removed. If a target name is taken by something else, show both and let you decide. Do not switch an existing gstack installation between long and short names.
+**Rules:** Running it again changes nothing that is already right. Existing files, folders, links, skill selections and settings are never overwritten or removed, except copies of these three skills after you agree. If a target name is taken by something else, show both and let you decide. Do not switch an existing gstack installation between long and short names.
+
+### Names with a prefix
+
+A copy can have a prefix, such as `erik-prep-pr`, so that it does not collide with another skill. Names in a plugin are fixed.
+
+- **Choosing it.** `--install --prefix erik` sets it. `--install --prefix` without a name suggests the one already used, else `ship-request`, and you can change it. Lowercase letters, digits and single hyphens are allowed.
+- **What changes in the copy:** the folder, the name, description, title and first paragraph (the text for `--skill-version`) in `SKILL.md`, and `usage.txt`. Settings, flags of the helper program and all other files keep the names without a prefix. The descriptions in `SKILL.md` do not name the other two skills, because those can have another prefix.
+- **Finding each other.** The name in a copy's `SKILL.md` is the only place that stores the prefix. The helper program recognizes the skills by this name and their program, looks next to the running skill and then in the harness's folders and plugins, and tells the agent the names at the start of each run. So skills with different prefixes, or some with and some without, still name each other correctly.
+- **Updating and safety.** Updating keeps the names, and changing them removes the copy under the old name after you agree, so that no skill appears twice. Before overwriting or removing anything, the installer lists every affected copy with its version and stops until you agree (`--replace`). It refuses if a link in another folder leads to a copy that would be removed, allows only one installation per folder at a time, and leaves untouched any folder whose name differs from its skill's name, such as a backup.
 
 ### Sources
 
@@ -1551,6 +1563,8 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | A repository contains its own skill named `review`. | It is not used as a reviewer. |
 | `--install` with everything missing, then a second time. | The first run shows the guide for each missing review skill, confirms every change of its own and verifies the result. The second changes nothing. |
 | The target folder of a skill contains something else. | Nothing is overwritten. The wizard asks. |
+| `--install --prefix` without a name, and no prefix is used yet. | The wizard suggests `ship-request-prep-pr`, `ship-request-document-pr` and `ship-request-merge-pr`, and you can choose another prefix. |
+| `erik-prep-pr` and `my-team-merge-pr` are installed. | Each names the other correctly, and `document-pr` is reported as not found. |
 
 ### Start, resume and other writers
 

@@ -316,12 +316,12 @@ def load(root=None, target=None, overrides=(), own_pr=False):
     }
 
 
-def config_text(loaded, extra=()):
+def config_text(loaded, extra=(), merge_name="merge-pr"):
     rows = []
     for path, _ in leaves():
         source = loaded["sources"][path]
         if path.startswith("mergePr.") and get(loaded["repository"], path, _NOTHING) is _NOTHING:
-            source += " (missing in the repository: merge-pr will ask)"
+            source += f" (missing in the repository: {merge_name} will ask)"
         value = json.dumps(hide_secrets(get(loaded["values"], path)), ensure_ascii=False)
         rows.append((path, value, source))
     first = max(len(row[0]) for row in rows) + 2

@@ -6,7 +6,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from . import reviewers as reviewer_tools, scheduling, settings, skills
+from . import naming, reviewers as reviewer_tools, scheduling, settings, skills
 from .util import Problem, enclosing_repository, git_out, hide_secrets, run, run_outside
 
 PROGRAMS = {"claude": "claude", "codex": "codex", "antigravity": "agy"}
@@ -253,6 +253,12 @@ def text(harness, overrides=(), base=None, loaded=None, invocation=None):
         row(item["title"], item["state"], f"{skill['name']} ({skill['origin']})" if skill else "", item.get("fix"))
         for other in item["rejected"]:
             row("", f"not used: {other['path']}", other["why"])
+    lines += ["", "Pull request skills"]
+    for name, called in naming.names(harness, root).items():
+        # A harness can list a skill of a plugin without the plugin, but another plugin's skill is another skill.
+        state = "not found" if not called else "ready" if loaded is None or called in loaded or (
+            ":" in called and called.split(":")[-1] in loaded) else "installed, not loaded"
+        row(name, state, f"called {called}" if called and called != name else "")
     lines += ["", "Settings"]
     if problem:
         row(settings.FILE, "wrong", problem, "Correct the file.", True)
