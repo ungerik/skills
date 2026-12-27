@@ -36,35 +36,33 @@ This skill runs all of `prep-pr` and then all of `merge-pr`. Their instructions 
 | --- | --- |
 | The PR is merged | Uncommitted changes, or commits that are not in the PR: say so and stop, because new work needs a new branch. Otherwise go to part 2, which completes what is missing. |
 | It is in a merge queue because of an earlier run, or a tag or publication for it has started | Go to part 2. Never rebase or edit here. If `--base` names another branch than the PR's target, say so and stop. |
-| It has a release commit (`commit` in `prw release find --pr <number> --base <target>`), and `prw notes read --pr <number>` finds no notes file | See [After a release commit](#after-a-release-commit). |
+| A release is prepared: `prw release find --pr <number> --base <target>` finds a commit, and the changelog or the version file here still has its `version` | See [After a release commit](#after-a-release-commit). |
 | Anything else | Start with part 1. |
 
 ### After a release commit
 
-The release commit has moved the notes into the changelog and set the version. If `needsConfirmation` is true, first ask whether it belongs to this PR.
+The release commit has moved the notes into the changelog and set the version. If `needsConfirmation` is true, first ask whether it belongs to this PR. If not, leave it alone and start with part 1.
 
-**Go straight to part 2** if all of this is true:
+**Go straight to part 2** if all of this is true. Part 2 then uses this release and its `version`, as [references/recovery.md](references/recovery.md) says.
 
-- It is the latest commit, here and on GitHub, and nothing is uncommitted.
-- `prw release check --pr <number> --commit <commit>` finds nothing `unexpected`, except files of the version, the changelog and `project.prepareCommand`.
+- The release commit is the latest commit, here and on GitHub. Nothing is uncommitted, and there is no notes file of this PR.
+- Its diff contains only the version number, this version's changelog entry, the deleted notes file and what `project.prepareCommand` writes.
 - The description names the reviewed commit in its invisible line `<!-- ship-request:reviewed <commit> -->`, and only documentation, release notes and the release commit changed after it. A rebase without conflicts does not count as a change.
-- This call and the settings ask for no review that the description does not list as done, and `--base` does not name another target.
-- [The condition between the parts](#between-the-parts) is met. What the description names as failed, not run or open counts as not met.
+- This call asks for nothing new: no review that the description does not mention, no other target with `--base`, and no `--bump` or `--version` that leads to another version.
+- [The condition between the parts](#between-the-parts) is met. The description says what failed or stayed open in the earlier run.
 
-Part 2 then uses this release and its `version`, as [references/recovery.md](references/recovery.md) says.
+**Otherwise take the release back with a new commit, and then run part 1 as usual.** Never remove or rewrite the release commit, because other changes can be in it or build on it. Part 2 prepares the release again.
 
-**Otherwise take the release commit back and start with part 1,** which then finds the notes file again and runs as usual. Part 2 creates the release commit anew.
-
-1. Commit local changes that belong to the PR. Ask about others.
-2. If the release commit contains anything that is `unexpected` as above, somebody has added it: show it, and ask how to keep it.
-3. Remove only this commit and keep all later ones: `git rebase --onto <commit>^ <commit>`. As before any rebase, ask first if others have commits here or the PR has approvals.
-4. If somebody has edited this version's entry in the changelog, carry the edits over to the notes file.
+1. Look at the situation and ask the questions of step 1 of part 1, also about another `--base`, before changing anything. Commit local changes that belong to the PR.
+2. Move this version's entry from the changelog, as it is now, into the notes file `_PR<number>_CHANGELOG.md` under `## Unreleased (<branch>)`. If there already is a notes file, combine both without repeating anything.
+3. Set the version number back to that of the target branch, in the version file and all files that repeat it. Change nothing else in these files.
+4. Check with `git diff` that only this changed, and commit it. `prw notes read --pr <number>` now finds the notes. Part 1 stores the version step in them again.
 
 ### Questions at the start
 
 **Ask now,** together with the questions of step 1 of part 1, so that the rest can run through:
 
-- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Calculate it with `prw version --github --change <kind>` from the change as it is now, unless this run goes straight to part 2 with a prepared release. These `prw` calls belong to part 2, so give them `--skill merge-pr`, its arguments, and always `--base <target>`: its arguments do not contain `--base`, and without a PR the program would use the default branch.
+- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings, the order of merge, tag and release, and the version. Calculate it with `prw version --github --change <kind>` from the change as it is now, unless this run goes straight to part 2 with the prepared release. These `prw` calls belong to part 2, so give them `--skill merge-pr`, its arguments, and always `--base <target>`: its arguments do not contain `--base`, and without a PR the program would use the default branch.
 - If `prepPr.rebase` is false: whether part 2 may rebase if the target moves or the PR is behind it, because step 3 of `merge-pr.md` does that whatever this setting says. If not, stop there instead of rebasing.
 - If the PR is a draft: whether to mark it ready before merging.
 - If the target is the branch of another open PR, that one has to be merged first. Ask whether to do only part 1, or to stop.
