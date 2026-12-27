@@ -1,4 +1,4 @@
-prep-pr 0.10.0 - bring the work on your branch up to date, test, review and fix it,
+prep-pr 0.11.0 - bring the work on your branch up to date, test, review and fix it,
 and publish it as a pull request with release notes.
 
 Usage:
