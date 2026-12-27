@@ -184,7 +184,8 @@ def parse(skill, arguments):
     if "prefix" in result["options"]:
         if result["mode"] != "install":
             raise Problem("--prefix only works together with --install.")
-        result["options"]["prefix"] = naming.check_prefix(result["options"]["prefix"] or naming.suggested_prefix())
+        if result["options"]["prefix"]:
+            result["options"]["prefix"] = naming.check_prefix(result["options"]["prefix"])
     # Named review flags take precedence over --set, even when given first.
     result["overrides"].sort(key=lambda item: item["flag"] != "--set" and item["path"].startswith("reviews."))
     if result["options"].get("quick"):

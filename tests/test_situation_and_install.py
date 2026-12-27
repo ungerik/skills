@@ -371,7 +371,7 @@ class Prefixes(RepositoryTest):
         self.assertRegex(self.installed("erik-merge-pr", "skill-version", "--skill", "merge-pr").stdout, r"^erik-merge-pr \d")
         self.assertIn("erik-merge-pr has no flag --quik", self.installed("erik-merge-pr", "args", "--skill", "merge-pr", "--", "--quik").stdout)
         self.assertIn("erik-merge-pr will ask", self.installed("erik-prep-pr", "config").stdout)
-        doctor = self.installed("erik-prep-pr", "doctor", "--harness", "claude", "--loaded", "x:erik-merge-pr").stdout
+        doctor = self.installed("erik-prep-pr", "doctor", "--harness", "claude", "--loaded", "erik-merge-pr,x:erik-prep-pr").stdout
         self.assertRegex(doctor, r"\n  merge-pr +ready +called erik-merge-pr")
         self.assertRegex(doctor, r"\n  prep-pr +installed, not loaded +called erik-prep-pr")
 
@@ -389,6 +389,13 @@ class Prefixes(RepositoryTest):
         self.assertEqual(self.prw("args", "--skill", "prep-pr", "--", "--install")["options"], {})
         self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
         self.assertEqual(self.copy("--name", "prep-pr", "--prefix")["skills"][0]["name"], "ship-request-prep-pr")
+
+    def test_a_half_finished_change_of_names_is_completed(self):
+        self.copy("--name", "prep-pr", "--prefix", "erik")
+        shutil.copytree(os.path.join(ROOT, "skills/merge-pr"), os.path.join(self.folder, "merge-pr"))
+        self.assertEqual(self.prw("args", "--skill", "prep-pr", "--", "--install", "--prefix")["options"], {"prefix": "erik"})
+        self.copy("--prefix", "--replace")
+        self.assertEqual(sorted(os.listdir(self.folder)), ["erik-document-pr", "erik-merge-pr", "erik-prep-pr"])
 
     def test_a_prefix_that_is_already_used_is_suggested_first(self):
         self.copy("--prefix", "erik")
@@ -428,6 +435,13 @@ class Prefixes(RepositoryTest):
         self.prw("install", "copy", "--folder", folder)
         self.folder = folder
         self.assertEqual(self.names("prep-pr"), {name: "ship-request:" + name for name in ("prep-pr", "document-pr", "merge-pr")})
+        for loaded, state in (("ship-request:merge-pr", "ready"), ("merge-pr", "ready"), ("other:merge-pr", "installed, not loaded")):
+            self.assertRegex(self.installed("prep-pr", "doctor", "--harness", "claude", "--loaded", loaded).stdout, rf"\n  merge-pr +{state} ")
+
+    def test_a_backup_is_not_named_as_an_installed_skill(self):
+        self.copy("--name", "prep-pr")
+        shutil.copytree(os.path.join(ROOT, "skills/merge-pr"), os.path.join(self.folder, "merge-pr.backup"))
+        self.assertIsNone(self.names("prep-pr", "--harness", "claude")["merge-pr"])
 
     def test_names_stay_when_updating(self):
         self.copy("--prefix", "erik")
@@ -474,8 +488,7 @@ class Prefixes(RepositoryTest):
         message = self.prw_error("install", "copy", "--folder", self.folder)
         with open(os.path.join(ROOT, "VERSION"), encoding="utf-8") as file:
             version = file.read().strip()
-        self.assertIn(f"The version to install is {version}", message)
-        self.assertIn("erik-prep-pr contains another version of prep-pr (99.0.0) and would be overwritten", message)
+        self.assertIn(f"erik-prep-pr contains another version of prep-pr (99.0.0) and would be overwritten with {version}", message)
         self.assertIn(f"/prep-pr ({version}) would be removed", message)
         self.assertEqual(sorted(os.listdir(self.folder)), ["erik-merge-pr", "erik-prep-pr", "prep-pr"])
 
@@ -508,6 +521,42 @@ class Prefixes(RepositoryTest):
         self.prw(*rename)
         self.assertEqual(os.listdir(self.folder), ["erik-prep-pr"])
         self.assertIn("erik-prep-pr", os.listdir(shared))
+
+    def test_links_in_the_repository_of_the_folder_count_from_anywhere(self):
+        project = os.path.join(self.temporary, "project")
+        self.prw("install", "copy", "--folder", os.path.join(project, ".agents/skills"))
+        os.makedirs(os.path.join(project, ".claude/skills"))
+        os.symlink("../../.agents/skills/merge-pr", os.path.join(project, ".claude/skills/merge-pr"))
+        message = self.prw_error("install", "copy", "--folder", os.path.join(project, ".agents/skills"), "--prefix", "erik", "--replace")
+        self.assertIn(".claude/skills/merge-pr", message)
+        self.assertTrue(os.path.isfile(os.path.join(project, ".claude/skills/merge-pr/SKILL.md")))
+        self.assertEqual(sorted(os.listdir(os.path.join(project, ".agents/skills"))), ["document-pr", "merge-pr", "prep-pr"])
+
+    def test_a_link_into_the_folder_to_remove_counts(self):
+        self.copy("--name", "prep-pr")
+        nested = os.path.join(self.folder, "prep-pr/erik-prep-pr")
+        self.prw("install", "copy", "--folder", os.path.dirname(nested), "--name", "prep-pr", "--prefix", "erik")
+        os.symlink("prep-pr/erik-prep-pr", os.path.join(self.folder, "erik-prep-pr"))
+        answer = json.loads(self.installed("prep-pr/erik-prep-pr", "install", "copy", "--folder", self.folder, "--name", "prep-pr", "--prefix", "erik", "--replace").stdout)
+        self.assertIn("a link leads to it", answer["error"])
+        self.assertTrue(os.path.isfile(os.path.join(self.folder, "erik-prep-pr/SKILL.md")))
+
+    def test_a_link_to_another_copy_says_where_to_update(self):
+        shared = os.path.join(self.home, ".agents/skills")
+        self.prw("install", "copy", "--folder", shared, "--name", "prep-pr")
+        os.makedirs(self.folder)
+        os.symlink("../../.agents/skills/prep-pr", os.path.join(self.folder, "prep-pr"))
+        self.assertIn(f"Install into {shared} instead", self.prw_error("install", "copy", "--folder", self.folder, "--name", "prep-pr", "--replace"))
+        states = {row["target"]: row["state"] for row in self.prw("install", "status")["ownSkills"]}
+        self.assertEqual(states[os.path.join(self.folder, "prep-pr")], "linked to another copy")
+
+    def test_only_one_installation_at_a_time(self):
+        self.copy("--name", "prep-pr")
+        self.assertEqual(os.listdir(self.folder), ["prep-pr"])  # no lock is left
+        lock = os.path.join(self.folder, ".ship-request-install")
+        os.mkdir(lock)
+        self.assertIn(lock, self.prw_error("install", "copy", "--folder", self.folder, "--prefix", "erik", "--replace"))
+        self.assertEqual(sorted(os.listdir(self.folder)), [".ship-request-install", "prep-pr"])
 
     def test_a_link_stays_while_another_link_leads_through_it(self):
         clone, shared = os.path.join(self.home, "clone"), os.path.join(self.home, ".agents/skills")

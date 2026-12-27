@@ -72,11 +72,6 @@ def own_name(skill):
     return with_prefix(skill, own_prefix())
 
 
-def suggested_prefix():
-    """For a user who wants a prefix but names none: the one this skill already has, else the default."""
-    return own_prefix() or PROPOSED_PREFIX
-
-
 def beside():
     """This copy and those next to it, for each skill the one with the same prefix first."""
     own, copies = identify(own_folder()), inside(os.path.dirname(own_folder()))
@@ -105,7 +100,7 @@ def names(harness=None, root=None):
         found = {name: [] for name in NAMES}
         for path, place, plugin in skills._candidates(harness, root):
             copy = identify(path)
-            if copy:
+            if copy and copy["name"] == os.path.basename(path):  # as in `inside`
                 full = f"{plugin}:{copy['name']}" if plugin and harness != "antigravity" else copy["name"]
                 # The repository last, because a PR can change it. Of several plugin versions, the newest.
                 order = ("repository", "plugin", "personal").index(place)

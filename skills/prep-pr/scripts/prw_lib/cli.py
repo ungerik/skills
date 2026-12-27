@@ -63,6 +63,8 @@ def cmd_args(options):
         if here.lower() != parsed["pr"]["repository"].lower():
             raise Problem(f"This PR belongs to {parsed['pr']['repository']}, but this folder is {here}. Run the skill in a clone of that repository.")
     if parsed["mode"] not in ("help", "skill-version"):
+        if "prefix" in parsed["options"] and not parsed["options"]["prefix"]:
+            parsed["options"]["prefix"] = install.proposed_prefix(skills.current_root())
         parsed["names"] = naming.names(options.harness or doctor.detect_harness(), skills.current_root())
     return parsed
 
@@ -445,7 +447,7 @@ def cmd_install(options):
     found = doctor.harnesses()
     present = [name for name, item in found.items() if item["state"] != "not installed"]
     return {"harnesses": found, "missingSkills": {name: install.missing(name, loaded["values"], loaded["root"]) for name in present},
-            "ownSkills": install.status(loaded["root"]), "proposedPrefix": naming.suggested_prefix()}
+            "ownSkills": install.status(loaded["root"]), "proposedPrefix": install.proposed_prefix(loaded["root"])}
 
 
 def cmd_target(options):

@@ -1,4 +1,5 @@
 """Facts and safe file operations for the installation wizard. The agent asks before each step."""
+import contextlib
 import os
 import shutil
 
@@ -61,11 +62,19 @@ def _same(source, target, prefix):
         return False
 
 
+def _is_link(path):
+    """Also for the junctions of Windows, which os.path.islink does not know."""
+    place = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+    return os.path.islink(path) or os.path.normcase(os.path.realpath(path)) != os.path.normcase(place)
+
+
 def _state(source, target, prefix):
     copy = naming.identify(target)
-    if os.path.islink(target) or os.path.lexists(target) and not os.path.isdir(target):
-        linked = copy and copy["prefix"] == prefix and os.path.realpath(target) == os.path.realpath(source)
-        return "linked to this one" if linked else "taken by something else"
+    if _is_link(target) or os.path.lexists(target) and not os.path.isdir(target):
+        if not copy or copy["skill"] != naming.identify(source)["skill"]:
+            return "taken by something else"
+        this = copy["prefix"] == prefix and os.path.realpath(target) == os.path.realpath(source)
+        return "linked to this one" if this else "linked to another copy"
     if not os.path.isdir(target):
         return "not installed"
     if not copy or copy["skill"] != naming.identify(source)["skill"]:
@@ -104,16 +113,28 @@ def status(root=None):
     return rows
 
 
-def _kept_prefix(name, installed):
-    """Without a choice, names stay: that of this skill in the folder, else that of the other two, else that of the running one."""
+def _kept_prefix(name, installed, wanted=False):
+    """Without a choice, names stay: that of this skill in the folder, else that of the other two, else that of the running one.
+
+    If a prefix is `wanted`, names without one do not count, and there is a default.
+    """
     for copies in (installed[name], [copy for found in installed.values() for copy in found]):
         prefixes = sorted({copy["prefix"] for copy in copies} - {""})
         if len(prefixes) > 1:
             raise Problem(f"The folder contains skills with the prefixes {', '.join(prefixes)}. Ask which one {name} should have, then use "
                           f"--name {name} --prefix. Without --name, all three get the prefix. To update a skill under its present name, use only --name.")
-        if copies:
-            return prefixes[0] if prefixes else ""
-    return naming.own_prefix()
+        if prefixes:
+            return prefixes[0]
+        if copies and not wanted:
+            return ""
+    return naming.own_prefix() or (naming.PROPOSED_PREFIX if wanted else "")
+
+
+def proposed_prefix(root=None):
+    """For a user who wants a prefix but names none: the one already used, if it is clear which, else the default."""
+    folders = {folder for place in targets(root).values() for folder in place.values()}
+    used = {copy["prefix"] for folder in folders for copies in naming.inside(folder).values() for copy in copies} - {""}
+    return naming.own_prefix() or (used.pop() if len(used) == 1 else naming.PROPOSED_PREFIX)
 
 
 def _version(folder):
@@ -125,28 +146,34 @@ def _version(folder):
 
 
 def _leads_through(link, path):
-    """Whether a link leads to this folder or link, directly or through other links."""
-    def place(name):
-        return os.path.join(os.path.realpath(os.path.dirname(name)), os.path.basename(name))
-
-    wanted, seen = place(path), set()
-    while os.path.islink(link) and link not in seen:
-        seen.add(link)
-        link = place(os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(link)), os.readlink(link))))
-        if link == wanted:
-            return True
+    """Whether a link leads to or into this folder or link, directly or through other links."""
+    wanted, steps = os.lstat(path), []
+    step = link
+    while os.path.islink(step) and step not in steps:
+        steps.append(step)
+        step = os.path.normpath(os.path.join(os.path.realpath(os.path.dirname(step)), os.readlink(step)))
+    for step in [*steps[1:], step, os.path.realpath(link)]:
+        while True:
+            # The same file, not the same text, because some file systems ignore capitals.
+            if os.path.lexists(step) and os.path.samestat(os.lstat(step), wanted):
+                return True
+            if os.path.dirname(step) == step:
+                break
+            step = os.path.dirname(step)
     return False
 
 
 def _links_to(path, root):
-    """Links in the folders of the harnesses that would lead nowhere without this folder."""
-    folders = {folder for place in targets(root).values() for folder in place.values()}
-    folders.update(os.path.expanduser(folder) for places in skills.FOLDERS.values() for folder in places)
+    """Links in the folders of the harnesses that would lead nowhere without this folder or link."""
+    folder = os.path.dirname(path)
+    project = os.path.dirname(os.path.dirname(folder))  # the repository or home folder with this folder, which can be another one than `root`
+    folders = {folder, *(other for place in (*targets(root).values(), *targets(project).values()) for other in place.values())}
+    folders.update(os.path.expanduser(other) for places in skills.FOLDERS.values() for other in places)
     found = []
-    for folder in sorted(folders):
-        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
-            link = os.path.join(folder, name)
-            if _leads_through(link, path) or os.path.islink(link) and not os.path.islink(path) and os.path.realpath(link) == os.path.realpath(path):
+    for other in sorted(folders):
+        for name in sorted(os.listdir(other)) if os.path.isdir(other) else ():
+            link = os.path.join(other, name)
+            if link != path and _is_link(link) and _leads_through(link, path):
                 found.append(link)
     return found
 
@@ -157,18 +184,21 @@ def _plan(name, folder, prefix, root):
     if not sources:
         raise Problem(f"{name} is not next to this skill, so it cannot be copied from here.")
     if prefix is None or prefix is True:
-        prefix = _kept_prefix(name, installed) or (naming.PROPOSED_PREFIX if prefix else "")
+        prefix = _kept_prefix(name, installed, wanted=bool(prefix))
     called = naming.with_prefix(name, prefix)
     source, target = sources[0]["path"], os.path.join(folder, called)
     state = _state(source, target, prefix)
     if state == "taken by something else":
         raise Problem(f"{target} contains something else. Nothing was changed.", target=target)
+    if state == "linked to another copy":
+        real = os.path.realpath(target)
+        raise Problem(f"{target} is a link to {real}. Nothing was changed. Install into {os.path.dirname(real)} instead, or remove the link first.", target=target)
     others = [copy["path"] for copy in installed[name] if copy["path"] != target]
     for path in others:
         links = [link for link in _links_to(path, root) if link not in others]
-        if links or os.path.realpath(path) == os.path.realpath(target):
-            raise Problem(f"{path} cannot be removed, because a link leads to it: {', '.join(links or [target])}. Nothing was changed. "
-                          "Install into the folder of the link first.", links=links or [target])
+        if links:
+            raise Problem(f"{path} cannot be removed, because a link leads to it: {', '.join(links)}. Nothing was changed. "
+                          "First install into the folder of the link, or remove the link.", links=links)
     return {"skill": name, "name": called, "prefix": prefix, "source": source, "target": target, "others": others,
             "write": state in ("not installed", "another version"), "replaces": state == "another version", "linked": state == "linked to this one"}
 
@@ -202,10 +232,25 @@ def _remove(plan):
     for path in plan["others"]:
         if not naming.identify(plan["target"]):
             raise Problem(f"{plan['target']} has disappeared. {path} was kept. Is another installation running?", target=plan["target"])
-        if os.path.islink(path):
+        if _is_link(path):
             os.unlink(path)
         else:
             shutil.rmtree(path)
+
+
+@contextlib.contextmanager
+def _alone(folder):
+    """Two installations at the same time could remove each other's copies."""
+    os.makedirs(folder, exist_ok=True)
+    lock = os.path.join(folder, ".ship-request-install")
+    try:
+        os.mkdir(lock)
+    except FileExistsError:
+        raise Problem(f"Another installation into {folder} is running. If not, one was interrupted: check the folder, remove {lock} and try again.") from None
+    try:
+        yield
+    finally:
+        os.rmdir(lock)
 
 
 def copy(folder, name=None, replace=False, prefix=None, root=None):
@@ -218,12 +263,17 @@ def copy(folder, name=None, replace=False, prefix=None, root=None):
         raise Problem(f"Unknown skill {name!r}. Use {', '.join(naming.NAMES)}.")
     folder = os.path.abspath(os.path.expanduser(folder))
     prefix = naming.check_prefix(prefix) if isinstance(prefix, str) and prefix else prefix
-    plans = [_plan(each, folder, prefix, root) for each in ([name] if name else naming.NAMES)]
+    with _alone(folder):
+        return _copy([_plan(each, folder, prefix, root) for each in ([name] if name else naming.NAMES)], replace)
+
+
+def _copy(plans, replace):
     # Name everything that would go in one message, because the user agrees to all of it.
-    gone = [f"{plan['target']} contains another version of {plan['skill']} ({_version(plan['target'])}) and would be overwritten" for plan in plans if plan["replaces"]]
-    gone += [f"{path} ({_version(path)}) would be removed, because {plan['name']} replaces it" for plan in plans for path in plan["others"]]
+    gone = [f"{plan['target']} contains another version of {plan['skill']} ({_version(plan['target'])}) and would be overwritten with {_version(plan['source'])}"
+            for plan in plans if plan["replaces"]]
+    gone += [f"{path} ({_version(path)}) would be removed, because {plan['name']} ({_version(plan['source'])}) replaces it" for plan in plans for path in plan["others"]]
     if gone and not replace:
-        raise Problem(f"The version to install is {_version(plans[0]['source'])}. {'; '.join(gone)}. Nothing was changed. Ask, then use --replace.",
+        raise Problem("; ".join(gone) + ". Nothing was changed. Ask, then use --replace.",
                       overwritten=[plan["target"] for plan in plans if plan["replaces"]], removed=[path for plan in plans for path in plan["others"]])
     for plan in plans:
         if plan["write"]:

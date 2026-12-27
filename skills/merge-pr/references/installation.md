@@ -13,11 +13,11 @@ The same wizard in all three skills. It is the only place where anything is inst
    ```
 
    **Names.** The skills can have a prefix, such as `/erik-prep-pr`, for example because another skill has the same name. They find each other under any name. Copies that are already there keep their names, unless the user asks for others.
-   - With `--install --prefix`, `options.prefix` of `prw args` is the prefix: the one the user gave, else the one this skill already has, else the suggestion `ship-request`. Show the three resulting names and let the user confirm or change the prefix.
+   - With `--install --prefix`, `options.prefix` of `prw args` is the prefix: the one the user gave, else the one already used, else the suggestion `ship-request`. Show the three resulting names and let the user confirm or change the prefix.
    - Without the flag, and only if there are no copies yet, ask: the names without a prefix (recommended), or with one. If the user wants a prefix but names none, suggest `proposedPrefix`.
    - `prw install copy --no-prefix` gives them the names without a prefix. It is not a flag of the skill.
-   - If older copies, or copies with another name, are in the folder, the program lists everything that would be overwritten or removed, with versions. Show the whole list. After the user agreed to it, repeat the command with `--replace`, so that no skill appears twice. If a copy there is newer than this skill, run the program of that copy instead. If `removed` lists the folder of this skill, continue with the program and the references in its new `target`.
-   - If a link in another folder leads to a copy that would be removed, the program refuses. Install into the folder of the link first.
+   - If older copies, or copies with another name, are in the folder, the program lists everything that would be overwritten or removed, with versions. Show the whole list. After the user agreed to it, repeat the command with `--replace`, so that no skill appears twice. If a copy there is newer than its replacement, run the program of that copy instead. If `removed` lists the folder of this skill, continue with the program and the references in its new `target`.
+   - If a link in another folder leads to a copy that would be removed, the program refuses. Install into the folder of the link first, or let the user remove the link.
    - A copy cannot update itself. Run the program of a newer version, such as a current clone, with the folder of the copies.
    - `npx skills` and `gh skill` do not know about a prefix. Their next update can bring the names without a prefix back.
 

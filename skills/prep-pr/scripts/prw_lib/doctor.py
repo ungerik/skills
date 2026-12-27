@@ -255,8 +255,9 @@ def text(harness, overrides=(), base=None, loaded=None, invocation=None):
             row("", f"not used: {other['path']}", other["why"])
     lines += ["", "Pull request skills"]
     for name, called in naming.names(harness, root).items():
-        state = "not found" if not called else "ready" if loaded is None or any(
-            item.split(":")[-1] == called.split(":")[-1] for item in loaded) else "installed, not loaded"
+        # A harness can list a skill of a plugin without the plugin, but another plugin's skill is another skill.
+        state = "not found" if not called else "ready" if loaded is None or called in loaded or (
+            ":" in called and called.split(":")[-1] in loaded) else "installed, not loaded"
         row(name, state, f"called {called}" if called and called != name else "")
     lines += ["", "Settings"]
     if problem:
