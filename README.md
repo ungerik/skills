@@ -1,5 +1,9 @@
 # Erik’s Agent Skills
 
+[![Tests](https://img.shields.io/github/actions/workflow/status/ungerik/skills/tests.yml?branch=main&label=tests)](https://github.com/ungerik/skills/actions/workflows/tests.yml?query=branch%3Amain)
+[![Latest release](https://img.shields.io/github/v/release/ungerik/skills)](https://github.com/ungerik/skills/releases/latest)
+[![License](https://img.shields.io/github/license/ungerik/skills)](LICENSE)
+
 This is Erik’s collection of reusable skills for AI coding agents. They work in Claude Code, Codex, Antigravity and Grok Build (formerly Cursor).
 
 Here’s a typical pull request (PR) workflow for a GitHub project with a version number and a changelog.
