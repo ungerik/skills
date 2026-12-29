@@ -22,6 +22,8 @@ PROJECT_FOLDERS = {
     "grok": [".grok/skills", ".agents/skills", ".claude/skills", ".cursor/skills"],
 }
 GUIDE = "https://github.com/ungerik/skills/blob/main/docs/review-skills.md"
+ANTIGRAVITY_SKILLS_JSON = "~/.gemini/config/skills.json"
+ANTIGRAVITY_CONFIG_JSON = "~/.gemini/config/config.json"
 PLUGINS = {
     "claude": ["~/.claude/plugins/cache"],
     "codex": ["~/.codex/plugins/cache"],
@@ -60,18 +62,153 @@ def front_matter(text):
     return fields
 
 
+def _antigravity_disabled_plugins():
+    """Plugin directory names explicitly disabled in ~/.gemini/config/config.json."""
+    try:
+        with open(os.path.expanduser(ANTIGRAVITY_CONFIG_JSON), encoding="utf-8") as file:
+            plugins = json.load(file).get("plugins")
+    except (OSError, ValueError, AttributeError):
+        return set()
+    if not isinstance(plugins, dict):
+        return set()
+    return {name for name, item in plugins.items() if isinstance(item, dict) and item.get("enabled") is False}
+
+
+def _resolve_config_path(raw, base):
+    if not isinstance(raw, str) or not raw:
+        return None
+    if raw == "~" or raw.startswith("~/") or (os.sep != "/" and raw.startswith("~" + os.sep)):
+        return os.path.normpath(os.path.expanduser(raw))
+    if os.path.isabs(raw):
+        return os.path.normpath(raw)
+    return os.path.normpath(os.path.join(base, raw)) if base else None
+
+
+def read_skills_json(config_path):
+    """Read an Antigravity skills.json file. Returns (data, error); missing file is (None, None)."""
+    if not os.path.lexists(config_path):
+        return None, None
+    try:
+        with open(config_path, encoding="utf-8") as file:
+            data = json.load(file)
+    except OSError as error:
+        return None, f"cannot be read ({error.strerror or error})."
+    except ValueError as error:
+        return None, f"is not valid JSON ({error})."
+    if not isinstance(data, dict):
+        return None, "must contain a JSON object."
+    if "entries" in data and not isinstance(data["entries"], list):
+        return None, "'entries' must be a JSON array."
+    return data, None
+
+
+def _matches_filter(folder, patterns):
+    """Literal directory name or raw path suffix containing `/` (per Antigravity's skills.json spec)."""
+    slash = folder.replace(os.sep, "/")
+    base = os.path.basename(folder)
+    for pattern in patterns:
+        if not isinstance(pattern, str) or not pattern:
+            continue
+        if "/" in pattern:
+            if slash.endswith(pattern):
+                return True
+        elif base == pattern:
+            return True
+    return False
+
+
+def _entry_skill_folders(entry_dir, entry):
+    include_only = entry.get("include_only")
+    exclude = entry.get("exclude")
+    if isinstance(include_only, list):
+        candidates = []
+        for item in include_only:
+            if not isinstance(item, str) or not item or item.startswith("/") or ".." in item.replace("\\", "/").split("/"):
+                continue
+            path = os.path.normpath(os.path.join(entry_dir, item))
+            if os.path.isfile(os.path.join(path, "SKILL.md")):
+                candidates.append(path)
+    else:
+        candidates = [path for path, _, _ in _skill_folders(entry_dir, None, None)]
+    if isinstance(exclude, list):
+        candidates = [path for path in candidates if not _matches_filter(path, exclude)]
+    return candidates
+
+
+def skills_json_folders(config_path, base=None, _seen=frozenset()):
+    """Skill folders declared in an Antigravity skills.json file (entries and inherits)."""
+    real = os.path.normcase(os.path.realpath(config_path))
+    if real in _seen:
+        return []
+    seen = _seen | {real}
+    data, error = read_skills_json(config_path)
+    if error or data is None:
+        return []
+    found = []
+    if isinstance(data.get("inherits"), list):
+        for item in data["inherits"]:
+            if not isinstance(item, dict):
+                continue
+            child = _resolve_config_path(item.get("path"), base)
+            if not child:
+                continue
+            inherited = skills_json_folders(child, os.path.dirname(child), seen)
+            include_only = item.get("include_only")
+            if isinstance(include_only, list):
+                inherited = [path for path in inherited if _matches_filter(path, include_only)]
+            exclude = item.get("exclude")
+            if isinstance(exclude, list):
+                inherited = [path for path in inherited if not _matches_filter(path, exclude)]
+            found.extend(inherited)
+    if isinstance(data.get("entries"), list):
+        for entry in data["entries"]:
+            if not isinstance(entry, dict):
+                continue
+            entry_dir = _resolve_config_path(entry.get("path"), base)
+            if entry_dir:
+                found.extend(_entry_skill_folders(entry_dir, entry))
+    return found
+
+
 def _candidates(harness, root):
     home = os.path.expanduser("~")
+    seen_personal = set()
     for folder in FOLDERS[harness]:
-        yield from _skill_folders(folder.replace("~", home, 1), "personal", None)
+        for path, place, plugin in _skill_folders(folder.replace("~", home, 1), "personal", None):
+            seen_personal.add(os.path.normcase(os.path.realpath(path)))
+            yield path, place, plugin
+    if harness == "antigravity":
+        config = os.path.expanduser(ANTIGRAVITY_SKILLS_JSON)
+        for path in skills_json_folders(config, os.path.dirname(config)):
+            real = os.path.normcase(os.path.realpath(path))
+            if real not in seen_personal:
+                seen_personal.add(real)
+                yield path, "personal", None
     if root:
+        seen_repo = set()
         for folder in PROJECT_FOLDERS[harness]:
-            yield from _skill_folders(os.path.join(root, folder), "repository", None)
+            for path, place, plugin in _skill_folders(os.path.join(root, folder), "repository", None):
+                seen_repo.add(os.path.normcase(os.path.realpath(path)))
+                yield path, place, plugin
+        if harness == "antigravity":
+            project_config = os.path.join(root, ".agents/skills.json")
+            for path in skills_json_folders(project_config, root):
+                real = os.path.normcase(os.path.realpath(path))
+                if real not in seen_repo:
+                    seen_repo.add(real)
+                    yield path, "repository", None
+    disabled = _antigravity_disabled_plugins() if harness == "antigravity" else set()
     for place in PLUGINS[harness]:
         cache = place.replace("~", home, 1)
         for folder, folders, files in os.walk(cache):
-            folders[:] = sorted(name for name in folders if name not in ("node_modules", ".git"))
+            if folder == cache and disabled:
+                folders[:] = sorted(name for name in folders if name not in ("node_modules", ".git") and name not in disabled)
+            else:
+                folders[:] = sorted(name for name in folders if name not in ("node_modules", ".git"))
             if "SKILL.md" in files:
+                if harness == "antigravity" and os.path.normcase(os.path.realpath(folder)) in seen_personal:
+                    folders[:] = []
+                    continue
                 parts = os.path.relpath(folder, cache).split(os.sep)
                 yield folder, "plugin", plugin_name(place, parts)
                 folders[:] = []
@@ -184,6 +321,8 @@ def find(harness, root=None, chosen=None, loaded=None):
             found[reviewer]["fix"] = "Start a new session, so that the harness loads the skill."
             if harness == "grok" and "/.claude/plugins/" in best["path"].replace(os.sep, "/"):
                 found[reviewer]["fix"] += " The Grok Build app does not load plugins of Claude Code. For the app, install it as in the guide: " + GUIDE
+            elif harness == "antigravity" and best["place"] == "plugin":
+                found[reviewer]["fix"] += " Antigravity ACP clients (such as T3 Code) do not load plugins from ~/.gemini/config/plugins/; register the skill folder in ~/.gemini/config/skills.json or install it as in the guide: " + GUIDE
         elif state == "missing":
             found[reviewer]["fix"] = "Run the skill with --install."
     return found

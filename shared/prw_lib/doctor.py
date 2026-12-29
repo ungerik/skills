@@ -283,6 +283,21 @@ def text(harness, overrides=(), base=None, loaded=None, invocation=None, check_u
         state = "not found" if not called else "ready" if loaded is None or called in loaded or (
             ":" in called and called.split(":")[-1] in loaded) else "installed, not loaded"
         row(name, state, f"called {called}" if called and called != name else "")
+    if harness == "antigravity":
+        acp = naming.antigravity_plugin_status()
+        if acp["state"] == "registered":
+            row("Antigravity ACP", "ready", "via ~/.gemini/config/skills.json")
+        elif acp["state"] == "invalid skills.json":
+            fix = f"Fix {acp['skillsJson']}, then run --install or `prw install antigravity` to register {acp['entryPath']}."
+            row("Antigravity ACP", "skills.json unreadable", acp["error"], fix, problem=True)
+        elif acp["state"] == "plugin only":
+            missing_list = ", ".join(acp["unexposed"])
+            more = f"Plugin skills ({missing_list}) are only in ~/.gemini/config/plugins/; ACP clients (such as T3 Code) do not load plugins from there."
+            if acp.get("filteredEntry"):
+                fix = f"Update the {acp['entryPath']} entry in ~/.gemini/config/skills.json so it does not exclude {missing_list}, then start a new session."
+            else:
+                fix = f"Run --install (or `prw install antigravity`) to register {acp['entryPath']} in ~/.gemini/config/skills.json, then start a new session."
+            row("Antigravity ACP", "not exposed to ACP", more, fix, problem=True)
     lines += ["", "Settings"]
     if problem:
         row(settings.FILE, "wrong", problem, "Correct the file.", True)

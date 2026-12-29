@@ -122,3 +122,73 @@ def names(harness=None, root=None):
             if result[name] is None and copies:
                 result[name] = max(copies)[2]
     return result
+
+
+def antigravity_plugin_status():
+    """Whether ship-request is installed as an Antigravity plugin and exposed to ACP clients via skills.json or personal folders."""
+    home = os.path.expanduser("~")
+    config_path = os.path.expanduser(skills.ANTIGRAVITY_SKILLS_JSON)
+    config_dir = os.path.dirname(config_path)
+    disabled = skills._antigravity_disabled_plugins()
+    by_parent = {}
+    for place in skills.PLUGINS["antigravity"]:
+        cache = os.path.expanduser(place)
+        for folder, folders, files in os.walk(cache):
+            if folder == cache and disabled:
+                folders[:] = sorted(name for name in folders if name not in ("node_modules", ".git") and name not in disabled)
+            else:
+                folders[:] = sorted(name for name in folders if name not in ("node_modules", ".git"))
+            if "SKILL.md" in files:
+                copy = identify(folder)
+                if copy and copy["name"] == os.path.basename(folder):
+                    by_parent.setdefault(os.path.dirname(folder), {})[copy["skill"]] = folder
+                folders[:] = []
+    if not by_parent:
+        return {"state": "not installed", "skillsJson": config_path, "pluginSkillsFolder": None, "entryPath": None,
+                "skills": [], "unexposed": []}
+    default_dir = os.path.join(home, ".gemini", "config", "plugins", "ship-request", "skills")
+    plugin_dir = default_dir if default_dir in by_parent else max(by_parent, key=lambda path: (len(by_parent[path]), path))
+    plugin_skills = [name for name in NAMES if name in by_parent[plugin_dir]]
+    try:
+        rel = os.path.relpath(plugin_dir, home)
+        entry_path = "~/" + rel.replace(os.sep, "/") if rel.split(os.sep)[0] != os.pardir and rel != os.curdir else plugin_dir.replace(os.sep, "/")
+    except ValueError:
+        entry_path = plugin_dir.replace(os.sep, "/")
+
+    data, error = skills.read_skills_json(config_path)
+    via_json = set()
+    if error is None and data is not None:
+        for folder in skills.skills_json_folders(config_path, config_dir):
+            copy = identify(folder)
+            if copy and copy["name"] == os.path.basename(folder):
+                via_json.add(copy["skill"])
+    via_personal = set()
+    for folder in skills.FOLDERS["antigravity"]:
+        for name, copies in inside(os.path.expanduser(folder)).items():
+            if copies:
+                via_personal.add(name)
+
+    unexposed = [name for name in plugin_skills if name not in via_json and name not in via_personal]
+    plugin_real = os.path.normcase(os.path.realpath(plugin_dir))
+    has_entry = False
+    if isinstance(data, dict) and isinstance(data.get("entries"), list):
+        for item in data["entries"]:
+            if isinstance(item, dict):
+                resolved = skills._resolve_config_path(item.get("path"), config_dir)
+                if resolved and os.path.normcase(os.path.realpath(resolved)) == plugin_real:
+                    has_entry = True
+                    break
+
+    if not unexposed:
+        state = "registered" if all(name in via_json for name in plugin_skills) else "in personal folder"
+    elif error:
+        state = "invalid skills.json"
+    else:
+        state = "plugin only"
+    result = {"state": state, "skillsJson": config_path, "pluginSkillsFolder": plugin_dir, "entryPath": entry_path,
+              "skills": plugin_skills, "unexposed": unexposed}
+    if error:
+        result["error"] = error
+    if state == "plugin only" and has_entry:
+        result["filteredEntry"] = True
+    return result

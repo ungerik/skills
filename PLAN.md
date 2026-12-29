@@ -551,7 +551,7 @@ Each run, except with [`--help`](#what---help-does), starts with a quick check o
 | --- | --- |
 | Claude Code | `~/.claude/skills`, `.claude/skills`, plugins |
 | Codex | `~/.agents/skills`, `.agents/skills`, `~/.codex/skills`, plugins |
-| Antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `.agents/skills`, plugins |
+| Antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/config/skills.json`, `.agents/skills`, `.agents/skills.json`, plugins |
 | Grok Build, formerly Cursor (`--harness grok`) | `~/.grok/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills`, the same four folders in the repository, its own plugins and, in the terminal, those of Claude Code |
 
 ### Finding a skill under its real name
