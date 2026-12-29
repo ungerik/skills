@@ -242,7 +242,7 @@ A PR cannot give itself permissions. The skills read repository settings from th
 | `shared/` | Source of everything the skills share: instructions, flags and their help texts, and a small Python helper program that only reads from GitHub. |
 | `schema/` | The settings and their defaults. |
 | `.claude-plugin/`, `plugin.json` | What makes this repository installable as a plugin. Claude Code and Codex read the first, Codex and Antigravity the second. Grok Build accepts the same files. |
-| `assets/` | The plugin's icon. `icon.svg` is the original, `icon.png` is made from it. |
+| `assets/` | The plugin's icon and GitHub's social preview image. `icon.svg` and `social-preview.svg` are the originals, the PNG files are made from them. |
 | `tools/`, `tests/` | The build script and the tests. |
 
 Every skill folder has its own copy of the shared files, and `prep-and-merge-pr` also contains the steps of `prep-pr` and `merge-pr`, so that each skill works when copied alone. After a change in `shared/`, `schema/`, or the `SKILL.md` of `prep-pr` or `merge-pr`, create the copies again and run the tests:
