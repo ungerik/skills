@@ -82,8 +82,19 @@ def _antigravity_disabled_plugins():
     return {name for name, item in plugins.items() if isinstance(item, dict) and item.get("enabled") is False}
 
 
-def _resolve_config_path(raw, base):
+def _usable_path(raw):
+    """Whether the system can look up this value of a JSON file at all. A NUL or a lone surrogate raises ValueError, not OSError."""
     if not isinstance(raw, str) or not raw or "\x00" in raw:
+        return False
+    try:
+        os.fsencode(raw)
+    except UnicodeError:
+        return False
+    return True
+
+
+def _resolve_config_path(raw, base):
+    if not _usable_path(raw):
         return None
     if raw == "~" or raw.startswith("~/") or (os.sep != "/" and raw.startswith("~" + os.sep)):
         return os.path.normpath(os.path.expanduser(raw))
@@ -141,7 +152,7 @@ def _entry_skill_folders(entry_dir, entry, within=None):
     if isinstance(include_only, list):
         candidates = []
         for item in include_only:
-            if (not isinstance(item, str) or not item or "\x00" in item or item.startswith(("/", "\\"))
+            if (not _usable_path(item) or item.startswith(("/", "\\"))
                     or os.path.isabs(item) or bool(os.path.splitdrive(item)[0]) or ".." in item.replace("\\", "/").split("/")):
                 continue
             path = os.path.normpath(os.path.join(entry_dir, item))
@@ -163,23 +174,24 @@ def skills_json_folders(config_path, base=None, within=None):
     cache, budget = {}, [_MAX_SKILLS_JSON_FILES]
 
     def walk(path, cur_base, active):
+        """The folders, and the files above this one where a cycle ended the search, so that the folders are not all of them."""
         if "\x00" in path or (within and not belongs_to(within, path)):
-            return []
+            return [], set()
         real = _real(path)
         if real in active:
-            return []
+            return [], {real}
         key = (real, _real(cur_base) if cur_base else None)
         if key in cache:
-            return list(cache[key])
+            return list(cache[key]), set()
         if budget[0] <= 0:
-            return []
+            return [], set()
         budget[0] -= 1
         data, error = read_skills_json(path)
         if error or data is None:
             cache[key] = ()
-            return []
-        next_active = active | {real}
-        found = []
+            return [], set()
+        next_active, cut = active | {real}, set()
+        found = {}  # an ordered set, because files that inherit the same file repeatedly would double a list at each level
         if isinstance(data.get("inherits"), list):
             for item in data["inherits"]:
                 if not isinstance(item, dict):
@@ -187,25 +199,28 @@ def skills_json_folders(config_path, base=None, within=None):
                 child = _resolve_config_path(item.get("path"), cur_base)
                 if not child:
                     continue
-                inherited = walk(child, os.path.dirname(child), next_active)
+                inherited, child_cut = walk(child, os.path.dirname(child), next_active)
+                cut |= child_cut
                 include_only = item.get("include_only")
                 if isinstance(include_only, list):
                     inherited = [folder for folder in inherited if _matches_filter(folder, include_only)]
                 exclude = item.get("exclude")
                 if isinstance(exclude, list):
                     inherited = [folder for folder in inherited if not _matches_filter(folder, exclude)]
-                found.extend(inherited)
+                found.update(dict.fromkeys(inherited))
         if isinstance(data.get("entries"), list):
             for entry in data["entries"]:
                 if not isinstance(entry, dict):
                     continue
                 entry_dir = _resolve_config_path(entry.get("path"), cur_base)
                 if entry_dir and (not within or belongs_to(within, entry_dir)):
-                    found.extend(_entry_skill_folders(entry_dir, entry, within))
-        cache[key] = tuple(found)
-        return found
+                    found.update(dict.fromkeys(_entry_skill_folders(entry_dir, entry, within)))
+        cut.discard(real)
+        if not cut:  # otherwise another way to this file can find more
+            cache[key] = tuple(found)
+        return list(found), cut
 
-    return walk(config_path, base, frozenset())
+    return walk(config_path, base, frozenset())[0]
 
 
 def antigravity_plugin_skill_folders(include_disabled=False):

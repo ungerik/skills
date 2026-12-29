@@ -875,6 +875,13 @@ class AntigravitySkillsJson(RepositoryTest):
         }))
         found = self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]
         self.assertEqual((found["state"], found["skill"]["name"], found["alternatives"]), ("ready", "code-review", []))
+        # Two files that inherit each other: what the first way to b.json leaves out because of the cycle, the second way finds.
+        self.write_home(".gemini/config/a.json", json.dumps({"inherits": [{"path": "b.json"}], "entries": [{"path": "~/matt/engineering"}]}))
+        self.write_home(".gemini/config/b.json", json.dumps({"inherits": [{"path": "a.json"}]}))
+        self.write_home(".gemini/config/skills.json", json.dumps({
+            "inherits": [{"path": "a.json", "include_only": ["other"]}, {"path": "b.json"}],
+        }))
+        self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]["state"], "ready")
         # Excluding it hides it again.
         self.write_home(".gemini/config/skills.json", json.dumps({
             "entries": [{"path": "~/matt/engineering", "exclude": ["code-review"]}],
@@ -904,13 +911,22 @@ class AntigravitySkillsJson(RepositoryTest):
         }))
         self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
         self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["stop"], [])
+        # Neither does a lone surrogate, which no file name can contain.
+        for config in ({"inherits": [{"path": "\ud800"}]}, {"entries": [{"path": "\ud800"}]},
+                       {"entries": [{"path": ".", "include_only": ["\ud800"]}]}):
+            with self.subTest(config=ascii(config)):
+                self.write(".agents/skills.json", json.dumps(config))
+                self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
+                self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["stop"], [])
         # Deeply nested JSON (RecursionError) does not crash prw.
         self.write(".agents/skills.json", "[" * 2000 + "]" * 2000)
         self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
         # Diamond DAG inherits (2^depth without memoization) finishes immediately.
-        for i in range(18):
+        # The last file declares a skill, because the list of found folders must not double at each level either.
+        for i in range(22):
             self.write(f".agents/n{i}.json", json.dumps({"inherits": [{"path": f"n{i + 1}.json"}, {"path": f"n{i + 1}.json"}]}))
-        self.write(".agents/n18.json", json.dumps({"entries": []}))
+        self.write("vendor/some-skill/SKILL.md", "---\nname: some-skill\n---\n")
+        self.write(".agents/n22.json", json.dumps({"entries": [{"path": "../vendor"}]}))
         self.write(".agents/skills.json", json.dumps({"inherits": [{"path": "n0.json"}]}))
         start = time.monotonic()
         self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
