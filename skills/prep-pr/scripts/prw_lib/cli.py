@@ -465,7 +465,7 @@ def cmd_install(options):
     present = [name for name, item in found.items() if item["state"] != "not installed" or name == doctor.detect_harness()]
     return {"harnesses": found, "missingSkills": {name: install.missing(name, loaded["values"], loaded["root"]) for name in present},
             "ownSkills": install.status(loaded["root"]), "proposedPrefix": install.proposed_prefix(loaded["root"]),
-            "antigravityPlugin": install.antigravity_plugin_status()}
+            "antigravityPlugin": naming.antigravity_plugin_status()}
 
 
 def cmd_target(options):
