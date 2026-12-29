@@ -1,11 +1,12 @@
 """Facts and safe file operations for the installation wizard. The agent asks before each step."""
 import contextlib
+import json
 import os
 import shutil
 
 from . import doctor, naming, skills
 from .skills import GUIDE
-from .util import Problem, git_out
+from .util import Problem, git_out, write_atomic
 
 GSTACK = "https://github.com/garrytan/gstack"
 MATT = "https://github.com/mattpocock/skills"
@@ -97,7 +98,7 @@ def targets(root=None):
 
 def status(root=None):
     """Where these skills are, under whatever name, and where they could go."""
-    sources, rows = naming.beside(), []
+    sources, rows, seen = naming.beside(), [], set()
     for place, folders in targets(root).items():
         for folder in sorted(set(folders.values())):
             installed = naming.inside(folder)
@@ -108,11 +109,96 @@ def status(root=None):
                     prefix = naming.own_prefix()
                 called = naming.with_prefix(name, prefix)
                 for copy in copies or [{"name": called, "prefix": prefix, "path": os.path.join(folder, called)}]:
+                    if copies:
+                        seen.add(os.path.normcase(os.path.realpath(copy["path"])))
                     rows.append({"place": place, "harnesses": sorted(harness for harness, path in folders.items() if path == folder),
                                  "skill": name, "name": copy["name"], "target": copy["path"],
                                  "state": _state(sources[name][0]["path"], copy["path"], copy["prefix"]) if sources[name]
                                  else "source not found next to this skill"})
+    config_path = os.path.expanduser(skills.ANTIGRAVITY_SKILLS_JSON)
+    for copy in naming.in_skills_json(config_path):
+        real = skills._real(copy["path"])
+        if real not in seen:
+            seen.add(real)
+            name = copy["skill"]
+            rows.append({"place": "skills.json", "harnesses": ["antigravity"], "skill": name, "name": copy["name"], "target": copy["path"],
+                         "state": _state(sources[name][0]["path"], copy["path"], copy["prefix"]) if sources[name]
+                         else "source not found next to this skill"})
     return rows
+
+
+def register_antigravity_skills():
+    """Register the Antigravity ship-request plugin's skills/ folder in ~/.gemini/config/skills.json."""
+    config_path = os.path.expanduser(skills.ANTIGRAVITY_SKILLS_JSON)
+    config_dir = os.path.dirname(config_path)
+    if not os.path.isdir(config_dir):
+        raise Problem("The ship-request plugin was not found in ~/.gemini/config/plugins/. "
+                      "Install it first with: agy plugin install https://github.com/ungerik/skills")
+    with _alone(config_dir):
+        info = naming.antigravity_plugin_status()
+        if info["state"] == "not installed":
+            raise Problem("The ship-request plugin was not found in ~/.gemini/config/plugins/. "
+                          "Install it first with: agy plugin install https://github.com/ungerik/skills")
+        if info["state"] == "disabled":
+            raise Problem("The ship-request plugin in ~/.gemini/config/plugins/ is disabled in ~/.gemini/config/config.json. "
+                          "Enable it first with: agy plugin enable ship-request")
+        entry_path, plugin_dir = info["entryPath"], info["pluginSkillsFolder"]
+        data, error = skills.read_skills_json(config_path)
+        if error:
+            raise Problem(f"{config_path}: {error} Nothing was changed.", file=config_path)
+        if info["state"] == "registered":
+            return {"file": config_path, "path": entry_path, "changed": False, "state": "already registered"}
+        if info.get("otherCopies"):
+            copies = ", ".join(info["otherCopies"])
+            raise Problem(f"Antigravity already loads ship-request skills from {copies}; registering {entry_path} would expose duplicate copies. "
+                          "Remove those copies first if you want ACP to use the plugin. Nothing was changed.", otherCopies=info["otherCopies"])
+        plugin_real = skills._real(plugin_dir)
+        entries = list((data or {}).get("entries") or [])
+        for item in entries:
+            if isinstance(item, dict):
+                resolved = skills._resolve_config_path(item.get("path"), config_dir)
+                if resolved and skills._real(resolved) == plugin_real:
+                    if item.get("include_only") is not None or item.get("exclude") is not None:
+                        hidden = ", ".join(info["unexposed"]) or "some skills"
+                        raise Problem(f"{config_path} already has an entry for {entry_path}, but its include_only or exclude filter hides {hidden}. "
+                                      "Update that entry manually. Nothing was changed.", file=config_path)
+                    return {"file": config_path, "path": entry_path, "changed": False, "state": "already registered"}
+        updated = dict(data) if data is not None else {}
+        entries.append({"path": entry_path})
+        updated["entries"] = entries
+        write_atomic(config_path, json.dumps(updated, indent=2, ensure_ascii=False) + "\n")
+        return {"file": config_path, "path": entry_path, "changed": True, "state": "registered"}
+
+
+def unregister_antigravity_skills():
+    """Remove the Antigravity ship-request plugin's skills/ entry from ~/.gemini/config/skills.json."""
+    config_path = os.path.expanduser(skills.ANTIGRAVITY_SKILLS_JSON)
+    config_dir = os.path.dirname(config_path)
+    if not os.path.lexists(config_path):
+        return {"file": config_path, "removed": [], "changed": False, "state": "not registered"}
+    with _alone(config_dir):
+        data, error = skills.read_skills_json(config_path)
+        if error:
+            raise Problem(f"{config_path}: {error} Nothing was changed.", file=config_path)
+        if data is None or "entries" not in data:
+            return {"file": config_path, "removed": [], "changed": False, "state": "not registered"}
+        targets_real = {skills._real(naming.antigravity_default_plugin_skills_dir())}
+        info = naming.antigravity_plugin_status()
+        if info["pluginSkillsFolder"]:
+            targets_real.add(skills._real(info["pluginSkillsFolder"]))
+        kept, removed = [], []
+        for item in data["entries"]:
+            resolved = skills._resolve_config_path(item.get("path"), config_dir) if isinstance(item, dict) else None
+            if resolved and skills._real(resolved) in targets_real:
+                removed.append(item.get("path"))
+            else:
+                kept.append(item)
+        if not removed:
+            return {"file": config_path, "removed": [], "changed": False, "state": "not registered"}
+        updated = dict(data)
+        updated["entries"] = kept
+        write_atomic(config_path, json.dumps(updated, indent=2, ensure_ascii=False) + "\n")
+        return {"file": config_path, "removed": removed, "changed": True, "state": "removed"}
 
 
 def _kept_prefix(name, installed, wanted=False):
@@ -136,7 +222,13 @@ def proposed_prefix(root=None):
     """For a user who wants a prefix but names none: the one already used, if it is clear which, else the default."""
     folders = {os.path.expanduser(folder) for places in skills.FOLDERS.values() for folder in places}
     folders.update(os.path.join(root, folder) for places in skills.PROJECT_FOLDERS.values() for folder in places if root)
-    used = {copy["prefix"] for folder in folders for copies in naming.inside(folder).values() for copy in copies} - {""}
+    used = {copy["prefix"] for folder in folders for copies in naming.inside(folder).values() for copy in copies}
+    configs = [(os.path.expanduser(skills.ANTIGRAVITY_SKILLS_JSON), None, None)]
+    if root:
+        configs.append((os.path.join(root, skills.ANTIGRAVITY_PROJECT_SKILLS_JSON), root, root))
+    for config_path, base, within in configs:
+        used.update(copy["prefix"] for copy in naming.in_skills_json(config_path, base, within=within))
+    used.discard("")
     return naming.own_prefix() or (used.pop() if len(used) == 1 else naming.PROPOSED_PREFIX)
 
 

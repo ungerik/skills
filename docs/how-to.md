@@ -170,6 +170,11 @@ the opening summary against GitHub before confirming further work.
 - **A reviewer is missing.** Run `/prep-pr --doctor`. Start a fresh session
   for an installed but unloaded skill. Use `/prep-pr --install` for missing
   tools, and [install missing review skills](review-skills.md) yourself. If no code review succeeds, preparation asks how to proceed.
+- **The skills do not appear in Antigravity ACP clients (such as T3 Code).**
+  `agy acp` does not load plugins from `~/.gemini/config/plugins/`. Register
+  the plugin's `skills/` folder in `~/.gemini/config/skills.json` as shown in
+  [Antigravity in ACP clients](../README.md#antigravity-in-acp-clients), then
+  start a new session. Run `/prep-pr --doctor` to verify.
 - **A Codex review could not read the repository.** Codex reads files through
   commands, so if none of its commands could run, its answer does not count as
   a review. One possible cause is that the calling agent runs inside a sandbox

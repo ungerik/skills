@@ -542,7 +542,7 @@ These were only **examples to learn from**. The skills never call them and do no
 Each run, except with [`--help`](#what---help-does), starts with a quick check of only what this run will use. It does not install anything and asks nothing by default.
 
 1. **Skills loaded in this session.** The harness's own list decides whether a skill can be called.
-2. **Skills on disk.** If one is not loaded, look in the folders and plugins below. "Installed but not loaded" needs only a new session, and the message says so.
+2. **Skills on disk.** If one is not loaded, look in the folders and plugins below. "Installed but not loaded" usually needs only a new session, and the message says so (or names the extra setup step, such as `~/.gemini/config/skills.json` for Antigravity ACP clients).
 3. **Command-line tools.** Distinguish these states: not installed, installed but not logged in, ready. Use `gh auth status`, `claude auth status` (exit code 0 means logged in), `codex login status`, `coderabbit auth status --agent` and `greptile whoami --json`. If CodeRabbit or Greptile cannot tell, for example without a network, say that the login is not confirmed. Greptile must be version 4.1 or newer.
 4. **Report** missing reviewers in one message and continue. `reviews.onMissing` can change that to `"ask"` or `"stop"`.
 5. **If no code review can run at all,** say so now. `prep-pr` asks before publishing, see [No review at all](#no-review-at-all).
@@ -551,7 +551,7 @@ Each run, except with [`--help`](#what---help-does), starts with a quick check o
 | --- | --- |
 | Claude Code | `~/.claude/skills`, `.claude/skills`, plugins |
 | Codex | `~/.agents/skills`, `.agents/skills`, `~/.codex/skills`, plugins |
-| Antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `.agents/skills`, plugins |
+| Antigravity | `~/.gemini/config/skills`, `~/.gemini/antigravity-cli/skills`, `~/.gemini/config/skills.json`, `.agents/skills`, `.agents/skills.json`, plugins |
 | Grok Build, formerly Cursor (`--harness grok`) | `~/.grok/skills`, `~/.agents/skills`, `~/.claude/skills`, `~/.cursor/skills`, the same four folders in the repository, its own plugins and, in the terminal, those of Claude Code |
 
 ### Finding a skill under its real name
@@ -580,7 +580,7 @@ A skill with a matching name but another content or origin is not used. Report i
 2. **Name missing third-party skills** that an enabled setting needs. Show source, side effects and the [guide with the commands](docs/review-skills.md), then wait for the user or continue without them.
 3. **Tools and logins.** For a missing tool, show the official installation instructions and offer to run them. Logins are always done by you: the wizard names the command, such as `codex login`, and waits. It never asks for, reads, copies or stores passwords or tokens.
 4. **Settings.** Go through every setting, including `verbose`, with its detected or recommended value. Ask whether each group belongs in the repository or in your home file. Show the resulting files before writing them.
-5. **These four skills.** Ask whether to copy them into the repository, for yourself, or not at all, and whether their names get [a prefix](#names-with-a-prefix).
+5. **These four skills.** Ask whether to copy them into the repository, for yourself, or not at all, and whether their names get [a prefix](#names-with-a-prefix). If `ship-request` is installed as an Antigravity plugin in `~/.gemini/config/plugins/` without being exposed via `~/.gemini/config/skills.json` or personal skill folders, offer to register `~/.gemini/config/plugins/ship-request/skills` in `~/.gemini/config/skills.json` (`prw install antigravity`; `--remove` removes it before uninstalling or switching to prefixed copies) without touching existing `entries`, `inherits` or filtered entries. `--doctor` detects unexposed Antigravity plugins and unreadable `skills.json` files without editing them.
 6. **Verify.** Check that each new skill is found, is the right one, and is loaded. If the harness loads skills only at the start of a session, say that a new session is needed and what to run there. In Claude Code, a short headless call lists the loaded skills, see [below](#calling-claude-code-from-any-harness).
 
 On a feature branch, the wizard offers to commit files it added to the repository. On the default branch, it leaves them uncommitted.
@@ -1639,6 +1639,7 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | No code review succeeds: missing, failed, timed out, or all turned off in the settings. | `prep-pr` stops before publishing and asks. The agent's own focused review is offered. Nothing is published silently without a review. |
 | Codex with gstack: folder `gstack-review`, skill name `review`. | It is found and used. |
 | Antigravity with Matt Pocock's skill as `code-review`. | It is recognized as his skill by its content, and not taken for Claude Code's review. |
+| Antigravity with `ship-request` only in `~/.gemini/config/plugins/`. | `--doctor` flags `Antigravity ACP` as not exposed to ACP without modifying files; `prw install antigravity` safely merges the plugin's `skills/` path into `~/.gemini/config/skills.json`, preserves existing `entries`/`inherits`, refuses to clobber filtered/invalid files or create duplicates over existing copies, and `--doctor` then reports `ready`. |
 | Grok Build, where Matt Pocock's skills are a plugin of Grok or of Claude Code. | They are found under the plugin's name. If several copies fit, a loaded one is used. |
 | Grok Build with a variable such as `CODEX_API_KEY` in the environment, or only an old `cursor-agent`. | It is recognized as Grok Build. |
 | A repository contains its own skill named `review`. | It is not used as a reviewer. |

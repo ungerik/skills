@@ -839,5 +839,294 @@ class Prefixes(RepositoryTest):
         self.assertEqual(self.prw("install", "status")["ownSkills"][0]["state"], "not installed")
 
 
+class AntigravitySkillsJson(RepositoryTest):
+    def read_home(self, name):
+        with open(os.path.join(self.home, name), encoding="utf-8") as file:
+            return file.read()
+
+    def install_plugin(self, folder=".gemini/config/plugins/ship-request/skills"):
+        target = os.path.join(self.home, folder)
+        self.prw("install", "copy", "--folder", target)
+        return target
+
+    def ready_doctor_env(self):
+        self.publish_main({"a.txt": "1\n"})
+        self.fake_gh([["--version", "gh 2\n"], ["auth status", "ok"],
+                      ["repo view", {"nameWithOwner": "o/r", "viewerPermission": "WRITE", "visibility": "PRIVATE"}]])
+        self.write_home(".ship-request.json", json.dumps({
+            "reviews": {"gstackReview": {"enabled": False}, "standards": {"enabled": False}, "spec": {"enabled": False},
+                        "claudeCodeReview": {"enabled": False}, "adversarial": {"enabled": "never"}},
+            "documentation": {"models": []},
+        }))
+
+    def test_skills_json_discovers_reviewers_and_respects_filters_and_inherits(self):
+        matt_root = os.path.join(self.home, "matt")
+        self.write_home("matt/engineering/code-review/SKILL.md", MATT)
+        self.write_home("matt/engineering/other/SKILL.md", "---\nname: other\n---\nOther\n")
+        self.git("init", "-q", matt_root)
+        self.git("remote", "add", "origin", "https://github.com/mattpocock/skills", cwd=matt_root)
+        # Inherited config with a cycle back to skills.json.
+        self.write_home(".gemini/config/shared.json", json.dumps({
+            "inherits": [{"path": "~/.gemini/config/skills.json"}],
+            "entries": [{"path": "~/matt/engineering"}],
+        }))
+        self.write_home(".gemini/config/skills.json", json.dumps({
+            "inherits": [{"path": "shared.json", "include_only": ["code-review"]}],
+        }))
+        found = self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]
+        self.assertEqual((found["state"], found["skill"]["name"], found["alternatives"]), ("ready", "code-review", []))
+        # Two files that inherit each other: what the first way to b.json leaves out because of the cycle, the second way finds.
+        self.write_home(".gemini/config/a.json", json.dumps({"inherits": [{"path": "b.json"}], "entries": [{"path": "~/matt/engineering"}]}))
+        self.write_home(".gemini/config/b.json", json.dumps({"inherits": [{"path": "a.json"}]}))
+        self.write_home(".gemini/config/skills.json", json.dumps({
+            "inherits": [{"path": "a.json", "include_only": ["other"]}, {"path": "b.json"}],
+        }))
+        self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]["state"], "ready")
+        # Excluding it hides it again.
+        self.write_home(".gemini/config/skills.json", json.dumps({
+            "entries": [{"path": "~/matt/engineering", "exclude": ["code-review"]}],
+        }))
+        self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]["state"], "missing")
+        # include_only with relative subpath works.
+        self.write_home(".gemini/config/skills.json", json.dumps({
+            "entries": [{"path": "~/matt", "include_only": ["engineering/code-review"]}],
+        }))
+        self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]["state"], "ready")
+        # A repository .agents/skills.json ignores entries outside the repository and rejects repo-local reviewer skills.
+        os.remove(os.path.join(self.home, ".gemini/config/skills.json"))
+        self.write(".agents/skills.json", json.dumps({"entries": [{"path": "~/matt/engineering"}]}))
+        outside_found = self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]
+        self.assertEqual((outside_found["state"], outside_found["rejected"]), ("missing", []))
+        self.write("vendor/code-review/SKILL.md", MATT)
+        self.write(".agents/skills.json", json.dumps({"entries": [{"path": "vendor"}]}))
+        repo_found = self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]
+        self.assertEqual(repo_found["state"], "missing")
+        self.assertIn("repository being reviewed", repo_found["rejected"][0]["why"])
+
+    def test_untrusted_project_skills_json_cannot_crash_or_hang(self):
+        # Embedded NUL byte in path or include_only does not crash prw.
+        self.write(".agents/skills.json", json.dumps({
+            "inherits": [{"path": "a\x00b"}],
+            "entries": [{"path": "c\x00d"}, {"path": ".", "include_only": ["e\x00f", "\\abs", "C:\\other"]}],
+        }))
+        self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
+        self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["stop"], [])
+        # Neither does a lone surrogate, which no file name can contain.
+        for config in ({"inherits": [{"path": "\ud800"}]}, {"entries": [{"path": "\ud800"}]},
+                       {"entries": [{"path": ".", "include_only": ["\ud800"]}]}):
+            with self.subTest(config=ascii(config)):
+                self.write(".agents/skills.json", json.dumps(config))
+                self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
+                self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["stop"], [])
+        # Deeply nested JSON (RecursionError) does not crash prw.
+        self.write(".agents/skills.json", "[" * 2000 + "]" * 2000)
+        self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
+        # Diamond DAG inherits (2^depth without memoization) finishes immediately.
+        # The last file declares a skill, because the list of found folders must not double at each level either.
+        for i in range(22):
+            self.write(f".agents/n{i}.json", json.dumps({"inherits": [{"path": f"n{i + 1}.json"}, {"path": f"n{i + 1}.json"}]}))
+        self.write("vendor/some-skill/SKILL.md", "---\nname: some-skill\n---\n")
+        self.write(".agents/n22.json", json.dumps({"entries": [{"path": "../vendor"}]}))
+        self.write(".agents/skills.json", json.dumps({"inherits": [{"path": "n0.json"}]}))
+        start = time.monotonic()
+        self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
+        self.assertLess(time.monotonic() - start, 5)
+        # Non-regular file (e.g. /dev/zero) is refused safely.
+        if os.path.exists("/dev/zero"):
+            self.write_home(".gemini/config/skills.json", json.dumps({"inherits": [{"path": "/dev/zero"}]}))
+            self.assertEqual(self.prw("install", "status")["proposedPrefix"], "ship-request")
+
+    def test_plugin_skill_also_in_skills_json_keeps_plugin_name_and_has_no_duplicate(self):
+        plugin = ".gemini/config/plugins/gstack/skills/gstack-review"
+        self.write_home(plugin + "/SKILL.md", GSTACK.format("gstack-review"))
+        # Unregistered plugin skill that is not loaded mentions skills.json in its fix.
+        not_loaded = self.prw("dependencies", "--harness", "antigravity", "--no-github", "--loaded", "other")["skills"]["gstackReview"]
+        self.assertEqual(not_loaded["state"], "installed, not loaded")
+        self.assertIn("~/.gemini/config/skills.json", not_loaded["fix"])
+        # Registering it in skills.json avoids duplicate alternatives and still matches both qualified and plain names.
+        self.write_home(".gemini/config/skills.json", json.dumps({"entries": [{"path": "~/.gemini/config/plugins/gstack/skills"}]}))
+        found = self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["gstackReview"]
+        self.assertEqual((found["state"], found["alternatives"]), ("ready", []))
+        for loaded in ("gstack:gstack-review", "gstack-review"):
+            with self.subTest(loaded=loaded):
+                matched = self.prw("dependencies", "--harness", "antigravity", "--no-github", "--loaded", loaded)["skills"]["gstackReview"]
+                self.assertEqual((matched["state"], matched["alternatives"]), ("ready", []))
+        qualified = self.prw("dependencies", "--harness", "antigravity", "--no-github", "--", "--set", "reviews.gstackReview.skill=gstack:gstack-review")["skills"]["gstackReview"]
+        self.assertEqual((qualified["state"], qualified["skill"]["name"]), ("ready", "gstack:gstack-review"))
+        # When already registered in skills.json, not-loaded fix does not repeat the skills.json registration hint.
+        still_unloaded = self.prw("dependencies", "--harness", "antigravity", "--no-github", "--loaded", "other")["skills"]["gstackReview"]
+        self.assertNotIn("~/.gemini/config/skills.json", still_unloaded["fix"])
+        # An unrelated plugin skill also listed in skills.json is rejected only once.
+        self.write_home(".gemini/config/plugins/other/skills/code-review/SKILL.md", "---\nname: code-review\n---\nUnrelated.\n")
+        self.write_home(".gemini/config/skills.json", json.dumps({"entries": [{"path": "~/.gemini/config/plugins/other/skills"}]}))
+        self.assertEqual(len(self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]["rejected"]), 1)
+        # Disabling the plugin in config.json hides it when not in skills.json.
+        os.remove(os.path.join(self.home, ".gemini/config/skills.json"))
+        self.write_home(".gemini/config/config.json", json.dumps({"plugins": {"gstack": {"enabled": False}}}))
+        self.assertEqual(self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["gstackReview"]["state"], "missing")
+
+    def test_naming_and_proposed_prefix_read_skills_json(self):
+        custom = os.path.join(self.home, "custom-skills")
+        self.prw("install", "copy", "--folder", custom, "--prefix", "erik")
+        self.write_home(".gemini/config/skills.json", json.dumps({"entries": [{"path": "~/custom-skills"}]}))
+        self.assertEqual(self.prw("install", "status")["proposedPrefix"], "erik")
+        # A single skill in ~/.gemini/config/skills finds the others through skills.json.
+        personal = os.path.join(self.home, ".gemini/config/skills")
+        self.prw("install", "copy", "--folder", personal, "--name", "prep-pr", "--no-prefix")
+        program = os.path.join(personal, "prep-pr", "scripts/prw.py")
+        result = subprocess.run([sys.executable, program, "args", "--skill", "prep-pr", "--harness", "antigravity"],
+                                env=self.env, cwd=self.root, capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(result.stdout)["names"], {
+            "prep-pr": "prep-pr", "document-pr": "erik-document-pr", "merge-pr": "erik-merge-pr", "prep-and-merge-pr": "erik-prep-and-merge-pr",
+        })
+
+    def test_install_antigravity_merges_deduplicates_and_removes_safely(self):
+        # Without the plugin, registration fails cleanly and does not create ~/.gemini/config/.
+        self.assertIn("agy plugin install", self.prw_error("install", "antigravity"))
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".gemini")))
+        self.assertEqual(self.prw("install", "status")["antigravityPlugin"]["state"], "not installed")
+
+        plugin_dir = self.install_plugin()
+        status = self.prw("install", "status")["antigravityPlugin"]
+        self.assertEqual(status["state"], "plugin only")
+        self.assertEqual(status["entryPath"], "~/.gemini/config/plugins/ship-request/skills")
+        self.assertEqual(status["unexposed"], list(naming.NAMES))
+
+        # Existing entries, inherits and extra keys are preserved when registering.
+        self.write_home(".gemini/config/skills.json", json.dumps({
+            "inherits": [{"path": "~/shared-skills.json"}],
+            "entries": [{"path": "~/my-skills", "exclude": ["draft"]}],
+            "custom": True,
+        }))
+        first = self.prw("install", "antigravity")
+        self.assertEqual((first["changed"], first["state"], first["path"]), (True, "registered", "~/.gemini/config/plugins/ship-request/skills"))
+        saved = json.loads(self.read_home(".gemini/config/skills.json"))
+        self.assertEqual(saved["inherits"], [{"path": "~/shared-skills.json"}])
+        self.assertEqual(saved["custom"], True)
+        self.assertEqual(saved["entries"], [
+            {"path": "~/my-skills", "exclude": ["draft"]},
+            {"path": "~/.gemini/config/plugins/ship-request/skills"},
+        ])
+
+        # Second run is a no-op; status reports registered and ownSkills includes skills.json rows.
+        second = self.prw("install", "antigravity")
+        self.assertEqual((second["changed"], second["state"]), (False, "already registered"))
+        after = self.prw("install", "status")
+        self.assertEqual(after["antigravityPlugin"]["state"], "registered")
+        self.assertEqual(after["antigravityPlugin"]["unexposed"], [])
+        self.assertEqual({row["skill"] for row in after["ownSkills"] if row["place"] == "skills.json"}, set(naming.NAMES))
+
+        # Equivalent absolute path with trailing slash is recognized as already registered.
+        self.write_home(".gemini/config/skills.json", json.dumps({"entries": [{"path": plugin_dir + "/"}]}))
+        self.assertEqual(self.prw("install", "antigravity")["changed"], False)
+
+        # Inherited config that already exposes the plugin is recognized as already registered.
+        self.write_home(".gemini/config/team.json", json.dumps({"entries": [{"path": "~/.gemini/config/plugins/ship-request/skills"}]}))
+        self.write_home(".gemini/config/skills.json", json.dumps({"inherits": [{"path": "team.json"}]}))
+        self.assertEqual(self.prw("install", "antigravity")["changed"], False)
+
+        # Removing works even after the plugin directory has been uninstalled, preserving other entries.
+        self.write_home(".gemini/config/skills.json", json.dumps({
+            "inherits": [{"path": "~/shared-skills.json"}],
+            "entries": [{"path": "~/my-skills"}, {"path": "~/.gemini/config/plugins/ship-request/skills"}],
+        }))
+        shutil.rmtree(os.path.join(self.home, ".gemini/config/plugins/ship-request"))
+        removed = self.prw("install", "antigravity", "--remove")
+        self.assertEqual((removed["changed"], removed["state"], removed["removed"]), (True, "removed", ["~/.gemini/config/plugins/ship-request/skills"]))
+        cleaned = json.loads(self.read_home(".gemini/config/skills.json"))
+        self.assertEqual(cleaned, {"inherits": [{"path": "~/shared-skills.json"}], "entries": [{"path": "~/my-skills"}]})
+        self.assertEqual(self.prw("install", "antigravity", "--remove")["changed"], False)
+
+    def test_install_antigravity_refuses_duplicates_disabled_filtered_or_invalid_skills_json(self):
+        self.install_plugin()
+        # Disabled plugin is reported as disabled rather than not installed.
+        self.write_home(".gemini/config/config.json", json.dumps({"plugins": {"ship-request": {"enabled": False}}}))
+        self.assertEqual(self.prw("install", "status")["antigravityPlugin"]["state"], "disabled")
+        self.assertIn("agy plugin enable ship-request", self.prw_error("install", "antigravity"))
+        os.remove(os.path.join(self.home, ".gemini/config/config.json"))
+
+        # Other copies in skills.json are not mistaken for the plugin being registered, and registering refuses duplicates.
+        custom = os.path.join(self.home, "custom-skills")
+        self.prw("install", "copy", "--folder", custom, "--prefix", "erik")
+        other_json = json.dumps({"entries": [{"path": "~/custom-skills"}]})
+        self.write_home(".gemini/config/skills.json", other_json)
+        other_status = self.prw("install", "status")["antigravityPlugin"]
+        self.assertEqual(other_status["state"], "other copies")
+        self.assertIn("duplicate copies", self.prw_error("install", "antigravity"))
+        self.assertEqual(self.read_home(".gemini/config/skills.json"), other_json)
+        shutil.rmtree(custom)
+        os.remove(os.path.join(self.home, ".gemini/config/skills.json"))
+
+        # Personal copies in ~/.gemini/config/skills also prevent duplicate registration.
+        self.prw("install", "copy", "--folder", os.path.join(self.home, ".gemini/config/skills"))
+        self.assertEqual(self.prw("install", "status")["antigravityPlugin"]["state"], "in personal folder")
+        self.assertIn("duplicate copies", self.prw_error("install", "antigravity"))
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".gemini/config/skills.json")))
+        shutil.rmtree(os.path.join(self.home, ".gemini/config/skills"))
+
+        # Filtered entry on the plugin path is never clobbered.
+        filtered = json.dumps({"entries": [{"path": "~/.gemini/config/plugins/ship-request/skills", "exclude": ["merge-pr"]}]})
+        self.write_home(".gemini/config/skills.json", filtered)
+        status = self.prw("install", "status")["antigravityPlugin"]
+        self.assertEqual((status["state"], status["unexposed"], status["filteredEntry"]), ("plugin only", ["merge-pr"], True))
+        self.assertIn("merge-pr", self.prw_error("install", "antigravity"))
+        self.assertEqual(self.read_home(".gemini/config/skills.json"), filtered)
+
+        for broken in ("{not json", "[]", '{"entries": {}}'):
+            with self.subTest(broken=broken):
+                self.write_home(".gemini/config/skills.json", broken)
+                self.assertEqual(self.prw("install", "status")["antigravityPlugin"]["state"], "invalid skills.json")
+                self.assertIn("Nothing was changed", self.prw_error("install", "antigravity"))
+                self.assertIn("Nothing was changed", self.prw_error("install", "antigravity", "--remove"))
+                self.assertEqual(self.read_home(".gemini/config/skills.json"), broken)
+
+    def test_doctor_detects_unexposed_antigravity_plugin_and_verifies_fix(self):
+        self.ready_doctor_env()
+        # No plugin installed: clean report, no ACP row.
+        clean = self.run_prw("doctor", "--harness", "antigravity", "--skip-update-check").stdout
+        self.assertIn("Everything that is needed works.", clean)
+        self.assertNotIn("Antigravity ACP", clean)
+
+        # Plugin installed without skills.json: doctor reports problem and runnable fix for Antigravity only.
+        self.install_plugin()
+        report = self.run_prw("doctor", "--harness", "antigravity", "--skip-update-check").stdout
+        self.assertIn("Antigravity ACP", report)
+        self.assertIn("not exposed to ACP", report)
+        self.assertIn("python3 ~/.gemini/config/plugins/ship-request/skills/prep-pr/scripts/prw.py install antigravity", report)
+        self.assertNotIn("`prw install antigravity`", report)
+        self.assertIn("~/.gemini/config/skills.json", report)
+        self.assertIn("Needs attention: Antigravity ACP", report)
+        self.assertNotIn("Antigravity ACP", self.run_prw("doctor", "--harness", "claude", "--skip-update-check").stdout)
+
+        # Filtered entry gives a tailored fix message (handles both exclude and include_only).
+        self.write_home(".gemini/config/skills.json", json.dumps({
+            "entries": [{"path": "~/.gemini/config/plugins/ship-request/skills", "exclude": ["merge-pr"]}],
+        }))
+        filtered_report = self.run_prw("doctor", "--harness", "antigravity", "--skip-update-check").stdout
+        self.assertIn("merge-pr", filtered_report)
+        self.assertIn("so it includes merge-pr", filtered_report)
+
+        # Broken skills.json reports skills.json unreadable.
+        self.write_home(".gemini/config/skills.json", "{broken")
+        broken_report = self.run_prw("doctor", "--harness", "antigravity", "--skip-update-check").stdout
+        self.assertIn("skills.json unreadable", broken_report)
+        self.assertIn("Needs attention: Antigravity ACP", broken_report)
+
+        # After registering properly, doctor is green.
+        os.remove(os.path.join(self.home, ".gemini/config/skills.json"))
+        self.prw("install", "antigravity")
+        fixed = self.run_prw("doctor", "--harness", "antigravity", "--skip-update-check").stdout
+        self.assertRegex(fixed, r"Antigravity ACP +ready +via ~/.gemini/config/skills\.json")
+        self.assertIn("Everything that is needed works.", fixed)
+
+        # Personal copies in ~/.gemini/config/skills also satisfy ACP exposure without skills.json.
+        os.remove(os.path.join(self.home, ".gemini/config/skills.json"))
+        self.prw("install", "copy", "--folder", os.path.join(self.home, ".gemini/config/skills"))
+        self.assertEqual(self.prw("install", "status")["antigravityPlugin"]["state"], "in personal folder")
+        personal = self.run_prw("doctor", "--harness", "antigravity", "--skip-update-check").stdout
+        self.assertIn("Everything that is needed works.", personal)
+        self.assertNotIn("not exposed to ACP", personal)
+
+
 if __name__ == "__main__":
     unittest.main()

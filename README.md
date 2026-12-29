@@ -41,7 +41,7 @@ Install all four skills as the plugin `ship-request`:
 | --- | --- | --- |
 | Claude Code | `claude plugin install ship-request --marketplace ungerik/skills` | [Turn on automatic updates](#automatic-updates-in-claude-code) once, or run `claude plugin update ship-request@ungerik`. |
 | Codex | `codex plugin marketplace add ungerik/skills`, then `codex plugin add ship-request@ungerik` | Automatic when Codex starts. |
-| Antigravity | `agy plugin install https://github.com/ungerik/skills` | Run the same command again. |
+| Antigravity | `agy plugin install https://github.com/ungerik/skills` (for ACP clients such as T3 Code, also [register `skills.json`](#antigravity-in-acp-clients)) | Run the same command again. |
 | Grok Build in the terminal | `grok plugin marketplace add ungerik/skills`, then `grok plugin install ship-request --trust` | Automatic when a session starts, or run `grok plugin update ship-request`. |
 
 Grok Build in the terminal also loads the plugins you installed in Claude Code. If `ship-request` is one of them, you don't need to install it again. For the Grok Build app and older versions of Cursor, use one of the installers below, with `cursor` as the agent.
@@ -70,11 +70,33 @@ python3 ungerik-skills/skills/prep-pr/scripts/prw.py install copy --folder ~/.cl
 
 Without a name after `--prefix`, the prefix is the one already used, else `ship-request`. The folder is `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and Grok Build, and `~/.gemini/config/skills` for Antigravity. If one of the installers above put the skills for Grok Build into `~/.cursor/skills`, use that folder, or they appear twice. If older copies, or copies without a prefix, are already in the folder, the command stops and lists them with their versions; check the list, then add `--replace`.
 
-If you already installed the plugin, copy first and then remove the plugin (`claude plugin uninstall ship-request@ungerik`, `codex plugin remove ship-request@ungerik` or `agy plugin uninstall ship-request`; in Grok Build, `grok plugin --help` shows how), or the skills appear twice. Grok Build also reads the skills and, in the terminal, the plugins of Claude Code.
+If you already installed the plugin, copy first and then remove the plugin (`claude plugin uninstall ship-request@ungerik`, `codex plugin remove ship-request@ungerik` or `agy plugin uninstall ship-request`; in Grok Build, `grok plugin --help` shows how), or the skills appear twice. In Antigravity, if you registered the plugin in `~/.gemini/config/skills.json`, also remove that entry before uninstalling (or from your clone with `python3 ungerik-skills/skills/prep-pr/scripts/prw.py install antigravity --remove`). Grok Build also reads the skills and, in the terminal, the plugins of Claude Code.
 
 Copies do not update by themselves, and not from themselves: update from a current clone by running `git pull` and `install copy` again (with `--replace` after checking the list). That keeps the existing names, or changes them if you give another `--prefix`. To remove the prefix, use `--no-prefix --replace` instead of `--prefix erik`. `npx skills` and `gh skill` do not know about a prefix, and their next update can bring the names without a prefix back.
 
 In an agent, `/prep-pr --install --prefix erik` runs the wizard step by step using the version of the skill that runs it.
+
+### Antigravity in ACP clients
+
+Antigravity's ACP server (`agy acp`, used by T3 Code and ACP editors) does not load plugins from `~/.gemini/config/plugins/` — it only loads standalone skills and `~/.gemini/config/skills.json`. After installing the plugin with `agy plugin install https://github.com/ungerik/skills`, register its `skills/` directory in `~/.gemini/config/skills.json` by running `/prep-pr --install` in the terminal CLI (`agy`) or:
+
+```sh
+python3 ~/.gemini/config/plugins/ship-request/skills/prep-pr/scripts/prw.py install antigravity
+```
+
+This merges the following entry into `~/.gemini/config/skills.json` without changing any existing `entries` or `inherits`:
+
+```json
+{
+  "entries": [
+    {
+      "path": "~/.gemini/config/plugins/ship-request/skills"
+    }
+  ]
+}
+```
+
+Start a new session for the skills to appear. Antigravity deduplicates by path in the terminal CLI, and `agy plugin install https://github.com/ungerik/skills` continues to update the skills in place. To remove the entry later, pass `--remove` to the command above **before** running `agy plugin uninstall ship-request` (or run `install antigravity --remove` from another copy/clone, or remove the entry from `~/.gemini/config/skills.json` directly).
 
 ### Automatic updates in Claude Code
 
@@ -138,6 +160,7 @@ None of the four commands calls `gstack-ship`, `gstack-document-release`, `catch
 
 - If either review skill is needed, **Skills of others** lists both. It checks names, contents and origin, and whether the skills are loaded if the agent supplies its session list. Only enabled reviewers count toward the result.
 - For Claude Code, CodeRabbit and Greptile, it checks the relevant command-line tools and logins. It also checks whether a personal or project skill hides Claude’s built-in `/code-review`. Claude can show as ready even when its security review cannot cover a merge patch.
+- In Antigravity, **Pull request skills** also checks whether an installed `ship-request` plugin in `~/.gemini/config/plugins/` is exposed to ACP clients via `~/.gemini/config/skills.json` (or `~/.gemini/config/skills/`) and flags unexposed plugins or an unreadable `skills.json` under `Needs attention`.
 - It does not check Copilot access, personal comment rules or unrelated installed skills.
 
 When a run needs gstack, `--doctor` lists all ten checklists and checks each file’s path, heading and body. A fresh installation can have a working core review and lack some files.

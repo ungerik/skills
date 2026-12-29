@@ -457,12 +457,15 @@ def cmd_install(options):
             raise Problem("--prefix is empty. Use --no-prefix for the names without a prefix.")
         prefix = "" if options.no_prefix else options.prefix
         return install.copy(options.folder, options.name, options.replace, prefix, skills.current_root())
+    if options.action == "antigravity":
+        return install.unregister_antigravity_skills() if options.remove else install.register_antigravity_skills()
     _, loaded = _context(options)
     found = doctor.harnesses()
     # The app of the current harness can be there without its terminal program.
     present = [name for name, item in found.items() if item["state"] != "not installed" or name == doctor.detect_harness()]
     return {"harnesses": found, "missingSkills": {name: install.missing(name, loaded["values"], loaded["root"]) for name in present},
-            "ownSkills": install.status(loaded["root"]), "proposedPrefix": install.proposed_prefix(loaded["root"])}
+            "ownSkills": install.status(loaded["root"]), "proposedPrefix": install.proposed_prefix(loaded["root"]),
+            "antigravityPlugin": naming.antigravity_plugin_status()}
 
 
 def cmd_target(options):
@@ -589,10 +592,11 @@ def _parser():
     command.add_argument("--stage", choices=("prepare", "release"), default="prepare")
     command.add_argument("--brief", required=True, help="file that describes the change for the writer")
     command.add_argument("--commit", help="document this commit in a temporary copy, and return the changes instead of editing files here")
-    command = add("install", cmd_install, "facts for the wizard, or copy these skills", ("status", "copy"))
+    command = add("install", cmd_install, "facts for the wizard, copy these skills, or register the Antigravity plugin in skills.json", ("status", "copy", "antigravity"))
     command.add_argument("--name", help="copy only this skill, named without a prefix")
     command.add_argument("--folder")
     command.add_argument("--replace", action="store_true", help="the user agreed to replace another version, or a copy under another name")
+    command.add_argument("--remove", action="store_true", help="for install antigravity: remove the plugin entry from ~/.gemini/config/skills.json")
     choice = command.add_mutually_exclusive_group()
     choice.add_argument("--prefix", nargs="?", const=True, help=f"put this in front of the names. Without a value, the one already used, else {naming.PROPOSED_PREFIX}")
     choice.add_argument("--no-prefix", action="store_true", help="use the names without a prefix")
