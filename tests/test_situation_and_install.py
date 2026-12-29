@@ -956,6 +956,10 @@ class AntigravitySkillsJson(RepositoryTest):
         # When already registered in skills.json, not-loaded fix does not repeat the skills.json registration hint.
         still_unloaded = self.prw("dependencies", "--harness", "antigravity", "--no-github", "--loaded", "other")["skills"]["gstackReview"]
         self.assertNotIn("~/.gemini/config/skills.json", still_unloaded["fix"])
+        # An unrelated plugin skill also listed in skills.json is rejected only once.
+        self.write_home(".gemini/config/plugins/other/skills/code-review/SKILL.md", "---\nname: code-review\n---\nUnrelated.\n")
+        self.write_home(".gemini/config/skills.json", json.dumps({"entries": [{"path": "~/.gemini/config/plugins/other/skills"}]}))
+        self.assertEqual(len(self.prw("dependencies", "--harness", "antigravity", "--no-github")["skills"]["mattpocockReview"]["rejected"]), 1)
         # Disabling the plugin in config.json hides it when not in skills.json.
         os.remove(os.path.join(self.home, ".gemini/config/skills.json"))
         self.write_home(".gemini/config/config.json", json.dumps({"plugins": {"gstack": {"enabled": False}}}))
@@ -977,8 +981,9 @@ class AntigravitySkillsJson(RepositoryTest):
         })
 
     def test_install_antigravity_merges_deduplicates_and_removes_safely(self):
-        # Without the plugin, registration fails cleanly.
+        # Without the plugin, registration fails cleanly and does not create ~/.gemini/config/.
         self.assertIn("agy plugin install", self.prw_error("install", "antigravity"))
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".gemini")))
         self.assertEqual(self.prw("install", "status")["antigravityPlugin"]["state"], "not installed")
 
         plugin_dir = self.install_plugin()

@@ -224,7 +224,7 @@ def skills_json_folders(config_path, base=None, within=None):
 
 
 def antigravity_plugin_skill_folders(include_disabled=False):
-    """Yield (folder, place, plugin_dir_name, disabled) for skills under Antigravity's plugins folder."""
+    """Yield (folder, place, parts, disabled) for skills under Antigravity's plugins folder."""
     disabled = _antigravity_disabled_plugins()
     for place in PLUGINS["antigravity"]:
         cache = os.path.normpath(os.path.expanduser(place))
@@ -385,12 +385,18 @@ def find(harness, root=None, chosen=None, loaded=None):
             if real not in seen_real:
                 seen_real.add(real)
                 unique.append(item)
+        unique_rejected, seen_rejected = [], set()
+        for item in rejected:
+            real = _real(item["realPath"])
+            if real not in seen_rejected:
+                seen_rejected.add(real)
+                unique_rejected.append(item)
         best = unique[0] if unique else None
         state = "missing"
         if best:
             state = "ready" if loaded is None or _loaded_rank(best, loaded) else "installed, not loaded"
         found[reviewer] = {"title": rules["title"], "state": state, "skill": best,
-                           "alternatives": [item["path"] for item in unique[1:]], "rejected": rejected}
+                           "alternatives": [item["path"] for item in unique[1:]], "rejected": unique_rejected}
         if state == "installed, not loaded":
             found[reviewer]["fix"] = "Start a new session, so that the harness loads the skill."
             if harness == "grok" and "/.claude/plugins/" in best["path"].replace(os.sep, "/"):

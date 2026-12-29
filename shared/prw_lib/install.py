@@ -131,6 +131,9 @@ def register_antigravity_skills():
     """Register the Antigravity ship-request plugin's skills/ folder in ~/.gemini/config/skills.json."""
     config_path = os.path.expanduser(skills.ANTIGRAVITY_SKILLS_JSON)
     config_dir = os.path.dirname(config_path)
+    if not os.path.isdir(config_dir):
+        raise Problem("The ship-request plugin was not found in ~/.gemini/config/plugins/. "
+                      "Install it first with: agy plugin install https://github.com/ungerik/skills")
     with _alone(config_dir):
         info = naming.antigravity_plugin_status()
         if info["state"] == "not installed":
