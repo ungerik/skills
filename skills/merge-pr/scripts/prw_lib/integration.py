@@ -127,7 +127,6 @@ def _reuse_checks(root, saved, destination):
 
 def prepare(root, number, head, onto, boundary=None, replay=False):
     """Leave conflicts available for inspection, never check out or move a real branch."""
-    turn_hooks_off()
     head, onto = _commit(root, head), _commit(root, onto)
     saved = _saved(root, number)
     start, changes = head, []
@@ -167,7 +166,6 @@ def prepare(root, number, head, onto, boundary=None, replay=False):
 
 
 def save(root, path):
-    turn_hooks_off()
     if not path or git_out("symbolic-ref", "-q", "HEAD", cwd=path):
         raise Problem("Use --worktree with the detached preparation folder.")
 
@@ -207,6 +205,7 @@ def save(root, path):
 
 
 def command(options):
+    turn_hooks_off()  # updating a ref can run a hook, too
     root, action = repo_root(), options.action
     if options.arguments and flags.parse(options.skill, options.arguments)["mode"] != "run" and action not in ("plan", "show"):
         raise Problem("Use integration plan or show in read-only modes.")

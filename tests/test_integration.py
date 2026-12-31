@@ -86,6 +86,14 @@ class Coordination(RepositoryTest):
         self.fake_gh([[path, {"code": 1}]])
         self.assertFalse(self.prw(*args)["available"])
 
+    def test_dependency_changes_skip_checkout_hooks(self):
+        self.publish_main({})
+        self.write(".githooks/reference-transaction", "#!/bin/sh\ntouch hook-ran\n", executable=True)
+        self.git("config", "core.hooksPath", ".githooks")
+        self.prw("integration", "register", "--pr", "3", "--after", "1")
+        self.prw("integration", "clear", "--pr", "3")
+        self.assertFalse(self.exists("hook-ran"))
+
     def test_invalid_merge_state_is_not_an_empty_plan(self):
         self.publish_main({"bad": '{"5":{"6":"unknown"}}'})
         self.git("update-ref", "refs/ship-request/dependencies", "HEAD:bad")
