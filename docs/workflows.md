@@ -74,7 +74,7 @@ This runs [prep-pr](#prep-pr) and then [merge-pr](#merge-pr) on the current bran
 | --- | --- |
 | Every required check passed, at least one code review succeeded with no unreviewed code after it, nobody requested changes, and nothing that must be fixed or answered is open | Add the release commit, wait for its CI, merge and verify. |
 | Anything else, even if you agreed to publish anyway | Leave the PR open and report what is in the way. Fix it and repeat the command, or run `merge-pr` to merge regardless. |
-| CI fails after the release commit | As in `merge-pr`: fix what the PR caused, review the fix and test again. Otherwise stop before the merge. |
+| CI fails after the release commit | As in `merge-pr`: fix what the PR caused, test again and review the fix. If the [review is incomplete](#review-and-fix-loop), report the gap and continue once blockers are resolved. Stop before the merge if a blocker remains. |
 
 [Conditions and flags](commands.md#prep-and-merge-pr) · [Full instructions](../skills/prep-and-merge-pr/SKILL.md)
 

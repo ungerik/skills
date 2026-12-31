@@ -29,6 +29,8 @@ class GeneratedFiles(unittest.TestCase):
                 self.assertIn("reviews.md#after-either-limit", copilot)
                 integration = build.read(os.path.join(folder, "references/integration.md")).decode()
                 self.assertIn("reviews.md#incomplete-merge-reviews", integration)
+                self.assertIn("Skip saving that candidate", integration)
+                self.assertIn("reviews.md#when-a-reviewer-fails", steps)
                 loop, incomplete = reviews.split("### Incomplete merge reviews")
                 self.assertIn("#incomplete-merge-reviews", loop.split("### Round limit")[0])
                 self.assertIn("#incomplete-merge-reviews", loop.split("### After either limit")[1])

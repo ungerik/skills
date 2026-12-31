@@ -164,13 +164,13 @@ A new run starts at round 1 with a fresh time limit.
 
 ### Incomplete merge reviews
 
-Verify all findings already returned, even if time ran out. Resolve required fixes and run the affected checks. If a potentially serious finding cannot be verified, stop and explain the blocker. Ask only about decisions needed to resolve it.
+Verify all findings already returned, even if time ran out. If a required fix remains and [fixes are turned off](#without-automatic-fixes), ask which fixes to make before editing. Resolve required fixes and run the affected checks. If a potentially serious finding cannot be verified, stop and explain the blocker. Ask only about decisions needed to resolve it.
 
 Report any review gaps in the PR and final report. Never describe an incomplete review as successful. Unreviewed fixes alone require no further permission to push or merge. Continue the merge workflow for the requested PR. Wait for CI and required approvals as usual.
 
 ### When a reviewer fails
 
-A review that **found problems** worked: handle them. A review that **did not work** (not installed, not logged in, crashed, no usable answer, timed out) says nothing about the code. Keep valid peer results. Retry a temporary failure once after confirmed exit if time remains, except for [CodeRabbit and Greptile](#coderabbit-and-greptile), leaving that job pending until the retry. Then continue with the others, and name the review, the reason and the fix in the report and the PR description.
+A review that **found problems** worked: handle them. A review that **did not work** (not installed, not logged in, crashed, no usable answer, timed out) says nothing about the code. Keep valid peer results. Retry a temporary failure once after confirmed exit if time remains, except for [CodeRabbit and Greptile](#coderabbit-and-greptile), leaving that job pending until the retry. Then continue with the others, and name the review, the reason and the fix in the report and the PR description. If no reviewer of a change made by `merge-pr` succeeds, including its first review, follow [Incomplete merge reviews](#incomplete-merge-reviews), unless `action` in the queue's answer says to ask or stop.
 
 ### No review at all
 

@@ -108,7 +108,7 @@ Clear up contradictions here. A release without a tag needs an existing matching
 
 Did this skill change code in a way that matters: a conflict resolved by hand, a fix for CI or for a comment? Commit the intended changes and use `prw schedule --skill merge-pr --round <number>` for **only these changes** with [references/reviews.md](references/reviews.md): one fresh reviewer, the adversarial review if they touch a risk or `--adversarial` was given, and the security review if `--security` was given. Count the rounds up over the whole run. Add `--recheck` only when reviewing fixes of review findings, so that `--adversarial` and `--security` do not repeat for them. Leave it out for a newly resolved conflict or a new fix for CI or a comment. The rules of the review loop apply.
 
-A rebase without conflicts, formatting, documentation and the release commit need no review. If the review rounds or time run out, follow [After either limit](references/reviews.md#after-either-limit). Report any unreviewed fixes and continue once blockers are resolved.
+A rebase without conflicts, formatting, documentation and the release commit need no review. If the review rounds or time run out, follow [After either limit](references/reviews.md#after-either-limit). If the review itself fails, follow [When a reviewer fails](references/reviews.md#when-a-reviewer-fails). Report any unreviewed fixes and continue once blockers are resolved.
 
 ## 5. Prepare the release commit
 

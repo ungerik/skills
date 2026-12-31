@@ -204,8 +204,8 @@
     <g class="ask">
       <rect x="562" width="396" height="92" rx="12"/>
       <text x="578" y="27" class="condition">Round or time limit reached?</text>
-      <text x="578" y="53">Report gaps. During preparation, ask.</text>
-      <text x="578" y="75">During merge, continue if blockers are clear.</text>
+      <text x="578" y="53">Stop reviews and report gaps. prep-pr asks.</text>
+      <text x="578" y="75">merge-pr continues once blockers are clear.</text>
     </g>
   </g>
 </svg>

@@ -133,7 +133,8 @@ Calling `/merge-pr` authorizes each requested merge. For example,
 `/merge-pr 123 124 --after 120` waits for 120, then merges 123 and 124
 in order without asking again. It reports any fixes left unreviewed at
 the [review limits](workflows.md#review-and-fix-loop) and checks that
-each PR is ready to merge.
+each PR is ready to merge. Each PR has its own review limits, including
+work done while waiting for prerequisites.
 
 | Flag | Built-in default | Effect |
 | --- | --- | --- |

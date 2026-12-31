@@ -97,7 +97,7 @@ Check once more whether the PR would merge by itself. Report the PR's link, late
 
 Include a brief CI snapshot for the final commit as in [references/ci.md](references/ci.md). Without `prepPr.watch`, stop here and do not wait for CI. With it, continue until CI has finished and all feedback that arrived has been handled:
 
-- Fix failures caused by this PR, push, and wait again. If no [review round](references/reviews.md#round-limit) is left for a code fix, ask before pushing. Repeat a check once if the infrastructure clearly failed.
+- Fix failures caused by this PR, push, and wait again. If a code fix is out of review rounds or time, follow [After either limit](references/reviews.md#after-either-limit) before pushing. Repeat a check once if the infrastructure clearly failed.
 - Handle Copilot comments. Fix verified comments from people too, but only draft the replies.
 - Stop at `project.ciTimeoutMinutes`, or when a decision is needed.
 
