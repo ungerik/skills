@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from .util import Problem, git_out, inside, markdown_headings, read_text, show_file
+from .util import Problem, git, git_out, inside, markdown_headings, read_text, resolve, show_file
 from .versions import PATTERN, STEPS, Version
 
 UNNUMBERED = "_PR_CHANGELOG.md"
@@ -210,3 +210,69 @@ def effective_changelog(root, ref, setting):
     exists = os.path.isfile(os.path.join(root, "CHANGELOG.md")) or (
         ref and git_out("cat-file", "-e", f"{ref}:CHANGELOG.md", cwd=root) is not None)
     return "CHANGELOG.md" if exists else None
+
+
+def pending(root, commit, number):
+    """Only retain notes that can be consumed later."""
+    name = file_name(number)
+    mode = git("ls-tree", commit, "--", name, cwd=root).out
+    if number < 1 or not mode.startswith("100"):
+        raise Problem(f"{name} must be a tracked regular file.")
+    text = show_file(root, commit, name)
+    item = parse(text)
+    if (item["problem"] or not item["body"].strip() or len(HEADER.findall(text)) != 1
+            or bool(item["bump"]) == bool(item["version"])):
+        raise Problem(f"Check the notes and version request in {name}.")
+    return item
+
+
+def batch(root, target, collect=False, check_draft=False):
+    """Turn a snapshot of numbered notes into the ordinary notes of one release PR."""
+    commit = resolve(root, target) if target else None
+    if not commit:
+        raise Problem("Fetch the release target first.")
+    files = git("ls-tree", "--name-only", "-z", commit, cwd=root).out.split("\0")
+    selected = {}
+    for name in files:
+        match = re.fullmatch(r"_PR([1-9][0-9]*)_CHANGELOG\.md", name)
+        if match:
+            number = int(match[1])
+            selected[number] = pending(root, commit, number)
+    if not selected:
+        raise Problem("No numbered notes await release on this target.")
+    exact = {item["version"] for item in selected.values() if item["version"]}
+    if len({Version(value).bare for value in exact}) > 1:
+        raise Problem("The notes request different exact versions. Resolve them before collecting.")
+    bump = next((step for step in STEPS if any(item["bump"] == step for item in selected.values())), None)
+    numbers = sorted(selected)
+    version = min(exact, default=None)
+    result = {"commit": commit, "prs": numbers, "bump": bump, "version": version}
+    if collect or check_draft:
+        branch = git_out("branch", "--show-current", cwd=root)
+        if not branch or branch == target.removeprefix("origin/") or resolve(root, "HEAD") != commit or (collect and git("status", "--porcelain", cwd=root).out):
+            raise Problem("Collect on a clean release branch at the fetched target.")
+        path = os.path.join(root, UNNUMBERED)
+        if check_draft:
+            expected = {" D " + file_name(n) for n in numbers} | {"?? " + UNNUMBERED}
+            changes = git("status", "--porcelain", "-z", "--untracked-files=all", cwd=root).out
+            if set(changes.split("\0")[:-1]) != expected or os.path.islink(path) or not os.path.isfile(path):
+                raise Problem("Expected only the combined notes and the removal of the planned numbered notes.")
+            text = read_text(path)
+            draft = parse(text)
+            if (draft["problem"] or not draft["body"].strip() or len(HEADER.findall(text)) != 1
+                    or draft["version"] != version or draft["bump"] != (None if version else bump)):
+                raise Problem("Check the combined notes and their version request against the batch plan.")
+            return result
+        if os.path.lexists(path):
+            raise Problem("An unnumbered notes file already exists.")
+        body = "\n\n".join(f"### PR #{n}\n\n{_shift(selected[n]['body'], 3)}" for n in numbers)
+        paths = [inside(root, file_name(n)) for n in numbers]
+        for filename in paths:
+            expected = show_file(root, commit, os.path.basename(filename)).replace("\r\n", "\n")
+            if os.path.islink(filename) or not os.path.isfile(filename) or read_text(filename).replace("\r\n", "\n") != expected:
+                raise Problem("Check out the exact target contents of all numbered notes first.")
+        with open(path, "x", encoding="utf-8") as file:
+            file.write(header(bump, "Combined PR notes", version) + "## Unreleased\n\n" + body + "\n")
+        for filename in paths:
+            os.unlink(filename)
+    return result

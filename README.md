@@ -13,9 +13,11 @@ Here’s a typical pull request (PR) workflow for a GitHub project with a versio
 | Skill | What it does |
 | --- | --- |
 | [`prep-pr`](skills/prep-pr/SKILL.md) | Takes the work on your branch, brings it up to date, tests and reviews it, fixes what it finds, and publishes it as a PR with release notes. It never merges. |
-| [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. The other skills include these steps, and it also works alone. |
-| [`merge-pr`](skills/merge-pr/SKILL.md) | Takes an existing PR, brings it up to date, gives it its version number, waits for CI and verifies the merge. It can [tag before or after merging](docs/release-notes.md#when-the-tag-starts-a-build) and check release downloads. At the end, it names every file it changed. |
+| [`document-pr`](skills/document-pr/SKILL.md) | Keeps documentation, release notes, and the PR's title and description correct. Use `--batch` to combine pending notes without committing. |
+| [`merge-pr`](skills/merge-pr/SKILL.md) | Merges one or more PRs in order, waits for CI and verifies each merge. Can deploy for testing or publish one release for several PRs. It can [tag before or after merging](docs/release-notes.md#when-the-tag-starts-a-build) and check release downloads. At the end, it names every file it changed. |
 | [`prep-and-merge-pr`](skills/prep-and-merge-pr/SKILL.md) | Runs `prep-pr` and then `merge-pr` in one go, if the preparation finishes without errors. If a check fails, no review succeeds or a finding stays open, it leaves the PR open and says why. |
+
+Use `/merge-pr 124 --after 123` to resolve conflicts and test locally while #123 is open. Both PRs keep their existing GitHub targets. For a dependent feature, `/prep-pr --stack-on 123` creates a real stack. See [ordered merges and releases](docs/commands.md#ordered-merges-and-releases).
 
 They support GitHub only. You can install and run each skill on its own.
 
@@ -245,7 +247,7 @@ A PR cannot give itself permissions. The skills read repository settings from th
 | `assets/` | The plugin's icon and GitHub's social preview image. `icon.svg` and `social-preview.svg` are the originals, the PNG files are made from them. |
 | `tools/`, `tests/` | The build script and the tests. |
 
-Every skill folder has its own copy of the shared files, and `prep-and-merge-pr` also contains the steps of `prep-pr` and `merge-pr`, so that each skill works when copied alone. After a change in `shared/`, `schema/`, or the `SKILL.md` of `prep-pr` or `merge-pr`, create the copies again and run the tests:
+Every skill folder has its own copy of the shared files, and the combined workflows include the steps they use, so that each skill works when copied alone. After a change in `shared/`, `schema/`, or a skill entry point, create the copies again and run the tests:
 
 ```sh
 tools/build.py            # with --check, it only reports outdated copies

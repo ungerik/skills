@@ -9,11 +9,11 @@ your names, such as `/erik-prep-pr`.
 | --- | --- | --- |
 | [`/prep-pr`](../skills/prep-pr/usage.txt) | Current branch. Takes no PR number. | Rebase, rename, fix, commit and push the branch. Open or update a GitHub PR. Leave merging and version assignment for later. |
 | [`/document-pr`](../skills/document-pr/usage.txt) | Given PR, otherwise the branch's PR if one exists. | Leave local documentation and notes uncommitted. Update an existing PR's title and description on GitHub to match the pushed changes. |
-| [`/merge-pr`](../skills/merge-pr/usage.txt) | Given PR, otherwise the only open PR of the current branch. | Update and push the branch, prepare the release commit, wait for checks, merge and verify the result. Optionally tag, publish a release and delete the remote branch. |
+| [`/merge-pr`](../skills/merge-pr/usage.txt) | PRs in order, defaulting to the current branch’s only open PR. For release modes see [below](#ordered-merges-and-releases). | Update and push the branch, prepare the release commit, wait for checks, merge and verify the result. Optionally tag, publish a release and delete the remote branch. |
 | [`/prep-and-merge-pr`](../skills/prep-and-merge-pr/usage.txt) | Current branch. Takes no PR number. | Everything that `/prep-pr` and `/merge-pr` can change. Merges only if the preparation finished without errors. |
 
-For a given PR, supply one positive number such as `123`, `#123`, or a GitHub
-PR URL for the repository you have open. A closed, unmerged PR stops the
+Identify each PR by a positive number such as `123`, `#123`, or a GitHub PR URL
+for the repository you have open. A closed, unmerged PR stops the
 run. For a merged PR, `merge-pr` checks the result and resumes unfinished work.
 
 If a proposed version already appears in the PR changelog, the skills keep that
@@ -48,9 +48,9 @@ such as `/erik-prep-pr`. Without a name, it suggests the one already used, else
 [names with your own prefix](../README.md#names-with-your-own-prefix).
 
 All four skills accept `--verbose` for more progress detail (off by default)
-and `--set path=value` for a [one-run setting](settings.md). Only `--set`
-can repeat. Options with a value accept a space or `=`. Boolean flags take
-no value. Giving both forms of a switch, such as `--fix --no-fix`, is an error.
+and `--set path=value` for a [one-run setting](settings.md). `--set`, `--after` and
+`--after-release` can repeat. Options with a value accept a space or `=`.
+Boolean flags take no value. Giving both forms of a switch, such as `--fix --no-fix`, is an error.
 
 Try these calls independently. Each ends before publication.
 
@@ -64,6 +64,7 @@ Try these calls independently. Each ends before publication.
 
 | Flag | Built-in default | Effect |
 | --- | --- | --- |
+| `--stack-on PR` | Off | Create a dependent PR on this open parent. Existing stack membership is detected automatically. Conflicts with `--base`. |
 | `--base BRANCH` | Existing PR target, else repository default | Choose the target. An existing PR with a different target requires a decision before rebasing. |
 | `--rebase`, `--no-rebase` | On | Rebase before checks and review. Prior approvals or other authors' commits can require confirmation. |
 | `--draft` | Off | Open a new PR as a draft. Existing PRs keep their status. |
@@ -85,6 +86,9 @@ either order. See [review settings](settings.md#reviewers).
 Run ordinary `/prep-pr` on the same branch to complete the remaining work.
 
 ## document-pr
+
+Use `/document-pr --batch` without a PR number to collect pending notes for
+a [batch release](#ordered-merges-and-releases). This leaves a draft for review.
 
 `--level full` (default) checks and updates affected documentation as well as
 release notes, title and description. `--level essential` limits edits to
@@ -127,6 +131,11 @@ They draft replies for discussions involving other people and ask before posting
 
 | Flag | Built-in default | Effect |
 | --- | --- | --- |
+| `--after PR` | None | Prepare locally while waiting for the named PR to merge. |
+| `--after-release PR` | None | Also require verified publication of that change. |
+| `--defer-release` | Off | Keep numbered notes for a later release. |
+| `--quick-release` | Off | Deploy merged changes for testing once. |
+| `--full-release` | Off | Collect all pending notes and publish one reviewed release. |
 | `--method METHOD` | `squash` | Choose `squash`, `merge` or `rebase` where allowed. A required queue controls the method. |
 | `--tag WHEN` | `ask` | Normally tag the verified merge. [Tagging before merge](release-notes.md#when-the-tag-starts-a-build) requires explicit approval and `--method merge`. Choose `ask`, `always` or `never`. |
 | `--release WHEN` | `ask` | Publish a GitHub release. Same choices as tagging. Requires a matching tag. |
@@ -162,3 +171,67 @@ the merge, and no later run makes up for it.
 
 See [how to publish, document and merge](how-to.md) and
 [why the version can change](release-notes.md).
+
+## Ordered merges and releases
+
+```text
+/merge-pr 124 --after 123 --after 120
+/merge-pr 125 --after-release 124
+/prep-pr --stack-on 123
+/merge-pr 109 111 115 --after 108 --defer-release
+/merge-pr 110 106 --quick-release
+/document-pr --batch
+/merge-pr --full-release
+```
+
+Each ordering flag accepts a PR number, a same-repository GitHub PR URL,
+or a T3 thread ID or link with a single matching PR. All requirements must
+hold even with `--force`. A closed, unmerged dependency stops the run.
+Only the PRs you ask to merge are authorized. Use `--dry-run` to preview.
+
+A [speculative rebase](../shared/references/integration.md) builds the
+combined changes in detached worktrees. Preparations and dependency links
+are local to one clone and shared by its linked worktrees. Repeat the command
+to resume. The actual merged target determines the final version and checks.
+The remote PR stays independent. A [stack](../shared/references/stacked.md)
+instead targets the parent branch for review. Each parent needs its own
+merge authorization. Both forms work with `prep-and-merge-pr`.
+
+Use `/merge-pr 109 111 115` to merge in that order under the existing
+release policy. External dependencies apply to the first PR. Each later PR
+waits for the preceding one. A blocked PR stops the sequence. Separate threads
+can also run `/merge-pr 111 --after 109` and `/merge-pr 115 --after 111`.
+Both forms use the same local records and detect cycles. Orders survive
+interruption. To replace one, explicitly ask the agent to cancel the saved
+prerequisites for the affected PR, then give the new order. `--after-release`
+requires verified publication, including the requested PR and required
+artifacts. A testing deployment alone cannot satisfy it.
+
+Choose at most one release mode.
+
+- `--defer-release` leaves each PR’s numbered notes and version request
+  on the target. It skips permanent versions, tags and publication.
+  Set `mergePr.deferRelease` to true to make this the repository default.
+  With only `versionPerPr: false`, each PR still updates the shared changelog.
+- `--quick-release` defers publication and verifies a testing deployment
+  of the exact target revision after the last merge. Required checks still
+  run. Configure `project.quickDeploy` for a separate testing workflow.
+  The `--quick` review option remains independent.
+- `--full-release` defers the listed PRs and then prepares one release PR
+  for **all** pending numbered notes, including earlier batches. It checks
+  exact version requests against the highest requested bump. Normal review,
+  CI, tagging and publication rules apply. A supplied `--version` or `--bump` here
+  applies to the release PR. For other modes an exact version requires a single PR.
+
+With no PR numbers, `/merge-pr --quick-release` and `/merge-pr --full-release`
+operate on already merged changes. They leave the current feature PR alone.
+`/merge-pr --defer-release` still merges the current branch’s PR.
+`prep-and-merge-pr` always prepares its own PR first and runs a requested
+deployment or release only after verifying that merge.
+
+To review consolidated notes separately, run `/document-pr --batch` on a
+clean release branch at the fetched target. It replaces the numbered files
+in that checkout with one uncommitted `_PR_CHANGELOG.md`. Review and edit
+the draft, leaving it unstaged. Run `/merge-pr --full-release` there to
+validate and reuse the draft. Without a draft, the full release includes
+this collection step automatically.

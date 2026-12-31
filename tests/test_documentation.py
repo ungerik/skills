@@ -289,6 +289,19 @@ class Writers(RepositoryTest):
         self.assertIn("Stage: prepare\nLevel: essential\n", quick["prompt"])
         self.assertIn("Stage: release\nLevel: essential\n", release["prompt"])
 
+    def test_stack_uses_the_requested_child_from_another_checkout(self):
+        main, parent = self.git("rev-parse", "main"), self.git("rev-parse", "HEAD")
+        self.write("child.py", "child = 2\n")
+        child = self.commit()
+        args = ("--base", "main", "--stack-range", f"{main}...{parent}")
+        self.assertIn("does not extend", self.prw_error("document", "--brief", os.path.join(self.home, "brief.md"),
+                                                        "--commit", main, *args))
+        self.git("switch", "main")
+        result = self.document("--commit", child, *args)
+        self.assertEqual(result["commit"], child)
+        self.assertIn("+child = 2", self.calls()[0]["change"])
+        self.assertNotIn("+new = 1", self.calls()[0]["change"])
+
     def test_a_commit_that_is_not_checked_out(self):
         """`/document-pr 123` while another branch with unfinished work is checked out."""
         # A hook of the PR, and a diff tool of the user that shows nothing.

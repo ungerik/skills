@@ -31,7 +31,13 @@ contain its parent's notes too. The child leaves those alone. Numbering costs
 an extra commit and push after opening a PR, but it gives each PR a file
 of its own and lets a retry recognize which notes were consumed.
 
-The repository chooses versions and a changelog independently.
+With `--defer-release` or `mergePr.deferRelease: true`, each PR keeps its
+numbered file and version request on the target, even without a changelog or
+version file. Deferral takes precedence over `mergePr.versionPerPr`.
+A [batch release](commands.md#ordered-merges-and-releases) collects these
+files in a separate release PR. A testing deployment leaves them in place.
+
+Without deferral the repository chooses versions and a changelog independently.
 
 | Versions | Changelog | Where the notes go |
 | --- | --- | --- |

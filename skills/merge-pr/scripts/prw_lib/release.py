@@ -142,7 +142,7 @@ def changes(root, target, since, head="HEAD"):
 
 
 def verify(root, merged, tested, number, version=None, changelog=None, titles=(), source=None, manifests=(),
-           *, pre_merge_tag=None, tag_base=None, open_target=None):
+           *, pre_merge_tag=None, tag_base=None, open_target=None, deferred=False):
     """Check release files and tag ownership, including an explicit pre-merge tag on a frozen PR."""
     problems = []
     bare = versions.Version(version).bare if version else None
@@ -170,7 +170,14 @@ def verify(root, merged, tested, number, version=None, changelog=None, titles=()
     difference = git("diff", "--name-only", "--no-renames", tested, merged, cwd=root).out.splitlines()
     if trees[0] != trees[1]:
         problems.append(f"The {result_name} files differ from the files CI tested, in {len(difference)} files.")
-    if show_file(root, merged, notes.file_name(number)) is not None:
+    if deferred and not early:
+        if version:
+            problems.append("A deferred release must have no version.")
+        try:
+            notes.pending(root, merged, number)
+        except Problem as error:
+            problems.append(str(error))
+    elif show_file(root, merged, notes.file_name(number)) is not None:
         problems.append(f"{notes.file_name(number)} is still there.")
     if bare:
         if source == "none":

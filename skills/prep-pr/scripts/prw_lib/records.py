@@ -189,10 +189,10 @@ def _valid(record):
             and record.get("result") in ("passed", "failed") and isinstance(record.get("finishedAt"), str))
 
 
-def read(root):
+def read(root, path=None):
     """All usable records. A missing, damaged, unknown or outdated one counts as not there."""
     try:
-        with open(git_path(root, RECORD), encoding="utf-8") as file:
+        with open(path or git_path(root, RECORD), encoding="utf-8") as file:
             content = json.load(file)
     except (OSError, ValueError):
         return []

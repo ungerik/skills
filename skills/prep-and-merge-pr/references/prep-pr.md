@@ -19,7 +19,7 @@
 
 Read [settings.md](settings.md), [dependencies.md](dependencies.md) and [situation.md](situation.md). In T3 Code, also [t3-code.md](t3-code.md).
 
-Fetch. Find the PR of this branch. Its target is the target branch, unless `--base` names another one. It can be another PR's branch. Then read settings, dependencies and situation with this target.
+Fetch. Find the PR of this branch. Its target is the target branch, unless `--base` names another one. For `--stack-on` or an existing PR, follow [stacked.md](stacked.md) before choosing the target. Use the open parent only for the comparison, rebase and PR base. Read settings, dependencies, command trust and permissions with `--base <ultimate-target>`. Use the same trusted target for checks. Inspect the situation and changed range relative to the pinned parent separately.
 
 | Situation | Action |
 | --- | --- |
@@ -76,7 +76,7 @@ Compare the name with the change before the first push. Replace a placeholder or
 7. Request a Copilot review if that is turned on, and wait for it: [copilot.md](copilot.md).
 8. Handle all Copilot comments. If that changed code, run the affected checks and review the fixes as in the loop. Then update notes and description.
 
-In T3 Code, link the PR after every push.
+In T3 Code, link the PR after every push. Complete explicit stack registration and verify membership as in [stacked.md](stacked.md).
 
 ## 6. Finish
 

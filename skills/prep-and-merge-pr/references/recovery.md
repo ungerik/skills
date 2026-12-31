@@ -32,6 +32,7 @@ If already merged, use `release verify` with the same saved arguments and the ac
 | No record of results, or a damaged one | Run the checks again. |
 | The PR is in a merge queue because of an earlier `merge-pr` | Continue waiting. Do not push. |
 | The PR is merged, tags are missing | Check the result, then create only what is missing and allowed. |
+| The PR merged with deferred publication | Verify the tested tree and retained numbered notes with the original deferral setting. Leave them pending until a full release. Never add an individual version on resume. |
 | The PR was merged by hand without a release commit | Report the missing version and leftover notes file, and offer a follow-up PR. Never commit to the target directly. |
 | A tag that points to another commit, or a release with other text | Stop and show both. Never move a tag. |
 | A trial, release or deployment started | Match the workflow, event, commit, ref and attempt as in [ci.md](ci.md). Verify what finished before continuing. |

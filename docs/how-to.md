@@ -103,7 +103,8 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
 ## Merge and tag without publishing a GitHub release
 
 1. Use a versioned project that allows squash merges and assigns a version
-   to each PR ([`mergePr.versionPerPr`](settings.md#merging) must be `true`).
+   to each PR ([`mergePr.versionPerPr`](settings.md#merging) must be `true` and
+   `mergePr.deferRelease` must be `false`).
    Check the PR number, approval state and proposed version in the preview.
 
    ```text

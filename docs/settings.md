@@ -63,6 +63,7 @@ All keys here belong under `project`.
 | `versionSource` | `"auto"` | `auto` looks for `VERSION` and asks if absent. Choose `VERSION`, `tag`, `manifest:<path>` such as `manifest:package.json`, or `none`. |
 | `changelog` | `"auto"` | `auto` looks for `CHANGELOG.md` and asks if absent. Choose a nonempty file path or `none`. |
 | `manifests` | `"auto"` | Discover [known files](../shared/prw_lib/versions.py) repeating the current number, or supply an array of nonempty paths. Use `[]` for no additional files. |
+| `quickDeploy` | `"auto"` | Verify an existing testing deployment or use the documented lightweight path. Set a workflow name for a separate deployment or `"none"` to disable. |
 | `prepareCommand` | `null` | Command or null. Run as the last edit before the release commit. |
 | `tagCommand` | `null` | Command or null. Run the repository's tag or release script in a temporary clone at the verified commit. [Early tagging](release-notes.md#when-the-tag-starts-a-build) requires a script that can target the tested PR commit. |
 
@@ -283,6 +284,7 @@ the version number is confirmed too, see `confirmVersion` below.
 | --- | --- | --- |
 | `method` | `"squash"` | `squash`, `merge`, `rebase`. If GitHub's rules forbid it, the only allowed method is used, or the skill asks. |
 | `message` | `"notes"` | Who writes the message of a squash commit. See below. |
+| `deferRelease` | `false` | Keep each PR’s numbered notes and bump until a [batch release](commands.md#ordered-merges-and-releases). Takes precedence over `versionPerPr`. |
 | `versionPerPr` | `true` | Boolean. With `false`, collect notes under Unreleased if a changelog exists and skip the version, tag and release. |
 | `confirmVersion` | `true` | Boolean. Ask before assigning a number. If the PR changelog already contains the proposed number, the skill repeats the same increment until it finds a free number and skips the routine confirmation. Even when off, first versions, automatic major increases, exact numbers from notes and conflicting sources can require confirmation. |
 | `tag` | `"ask"` | `ask`, `always`, `never` for creating a tag. |

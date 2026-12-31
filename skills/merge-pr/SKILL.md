@@ -1,7 +1,7 @@
 ---
 name: merge-pr
-description: Merge an existing GitHub pull request - bring it up to date, give it its version number and changelog entry, wait for CI, handle optional tags and releases in the approved order, and verify the merge. Use only when the user explicitly asks to merge, land or release a pull request, or calls merge-pr. Never use it for "prepare a PR" or "open a PR", which another skill does.
-argument-hint: "[<number>|<url>] [--force] [--method squash|merge|rebase] [--tag ask|always|never] [--release ask|always|never] [--help]"
+description: Merge one or more GitHub pull requests in order, deploy merged changes for testing or publish a batch release. Prepare locally while waiting for prerequisites, check CI, verify each merge and handle versioning and publication in the approved order. Use only when the user explicitly asks to merge, land, deploy for testing or release, or calls merge-pr. Never use it for "prepare a PR" or "open a PR", which another skill does.
+argument-hint: "[<number>|<url> ...] [--defer-release | --quick-release | --full-release] [--after <PR|thread>] [--after-release <PR|thread>] [--force] [--method squash|merge|rebase] [--tag ask|always|never] [--release ask|always|never] [--help]"
 license: MIT
 ---
 
@@ -12,7 +12,7 @@ license: MIT
 Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It prints JSON, never writes to GitHub, and explains its options with `prw <command> --help`. Read a file in `references/` when its step comes, not before.
 
 1. Check the arguments: `prw args --skill merge-pr --harness claude|codex|antigravity|grok -- <arguments>`. Show an `error` as it is, and stop.
-   `names` in the answer says what `prep-pr`, `document-pr`, `merge-pr` and `prep-and-merge-pr` are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
+   `names` in the answer says what the installed skills are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
 2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). Then end.
 
 ## Rules
@@ -29,13 +29,21 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 
 **Progress messages:** always say what starts and finishes in each larger step, important decisions, skipped or failed reviews with the reason, what is being waited for, blockers, and the final result. If the setting `verbose` is true, add one short line for each smaller action, skip and decision, with reason and evidence. Never show internal reasoning, values of environment variables, tokens, or complete tool output, and do not repeat a waiting message without news.
 
+## Select the operation
+
+- If `prw args` returns `merges`, follow [ordered calls](references/integration.md) for those argument lists. An empty list (`releaseOnly`) skips PR lookup and merging of features entirely. Never infer a current-branch PR in this case.
+- After those calls succeed, follow [publication](references/publication.md) once for `--quick-release` or `--full-release`, retaining the outer arguments for that decision. Then end. With no final action, report the verified merges and end.
+- Otherwise follow the single-PR steps below. `--defer-release` sets `mergePr.deferRelease` for this run. Preserve the requested bump or exact version in numbered notes and skip version, tag and publication decisions for that PR.
+
 ## 1. Find the PR and read its state
 
 Read [references/settings.md](references/settings.md), [references/dependencies.md](references/dependencies.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md).
 
-Fetch. The PR is the given one, else the only open one of the current branch (`prw github find`). A URL must belong to the repository of this folder: `prw args` refuses another one, because all later commands use only the number. Read the PR with `prw github pr` and remember its `headCommit`: the final report lists every file that differs from it. Then read the target's rules with `prw github protection --branch <target>`, and then settings, dependencies and situation with the PR's target as `--base`. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
+Fetch. The PR is the given one, else the only open one of the current branch (`prw github find`). A URL must belong to the repository of this folder: `prw args` refuses another one, because all later commands use only the number. Read the PR with `prw github pr` and remember its `headCommit`: the final report lists every file that differs from it. Resolve [stack membership](references/stacked.md) and the ultimate target before loading any policy. Read `prw github protection --branch <ultimate-target>`. Use `--base <ultimate-target>` for settings, dependencies, checks and permissions. Inspect the child range against the pinned parent separately. `gh` missing or not logged in: stop. Reviewers are needed only for step 4.
 
 **Before edits or version selection, including on resume**, check [release activity](references/ci.md). For an early tag or publication in progress, follow [tagged PR recovery](references/recovery.md#an-early-tag) first. Skip steps 2–5 (version selection through push) for a confirmed tagged PR. Otherwise plan CI, trial builds, release and deployment.
+
+**Before any edits or version decision**, for an open PR inspect [stack membership](references/stacked.md) and run `prw integration plan --pr <number>` and `prw integration show --pr <number>`. For `--after`, `--after-release`, recorded prerequisites, a saved candidate or open parents, first check the worktree and author permissions below, then follow [local preparation and waiting](references/integration.md). Pass open stack parents as additional prerequisites. Resume here only after they land and the actual target and PR are verified. Re-read protection, settings and release activity. Never merge an unrequested parent. Use the stack-specific merge write for an existing native stack.
 
 | Situation | Action |
 | --- | --- |
@@ -64,7 +72,7 @@ Also warn if code changed after `lastReviewedCommit`, other than through a rebas
 
 ## 2. Ask everything at once
 
-Collect, before changing anything: `prw settings questions` ([references/settings.md](references/settings.md)), a missing version source or changelog, and the number from `prw version --github --pr <number>` ([references/versions.md](references/versions.md)). For Go repositories, also run `prw go tags --version <tag>`: its problems and questions belong here. If `skippedVersions` is nonempty and `confirm` is false with no open version questions, report the next free number and skip the version question. Ask the remaining questions in one batch, for example:
+For deferred merges ask only about merge decisions and the request to store in the notes. Skip version, release and tag questions and any Go tag planning. For other merges collect, before changing anything: `prw settings questions` ([references/settings.md](references/settings.md)), a missing version source or changelog, and the number from `prw version --github --pr <number>` ([references/versions.md](references/versions.md)). For Go repositories, also run `prw go tags --version <tag>`: its problems and questions belong here. If `skippedVersions` is nonempty and `confirm` is false with no open version questions, report the next free number and skip the version question. Ask the remaining questions in one batch, for example:
 
 > **PR #123 "Serve Markdown documents" can be prepared for merging.** It adds a feature. No review has run on it.
 >
@@ -100,7 +108,9 @@ A rebase without conflicts, formatting, documentation and the release commit nee
 
 ## 5. Prepare the release commit
 
-Commit settings the user chose to save in their own commit first. If you created or renamed the notes for a manually opened PR, commit the numbered file before consuming it so a retry can recognize its deletion. Skip preparation when resuming a valid release commit. If the project uses neither versions nor a changelog and no file needs changing, skip the empty commit.
+With `mergePr.deferRelease`, retain this PR's valid numbered notes and bump for a future batch. Commit missing notes and approved settings. Require `prw batch check --pr <number> --commit HEAD` before pushing and on the live tested head before merging. Skip the release commit, version, tag, publication and release-only builds. Continue all normal push, CI, merge, verification and deployment checks. Use the retained notes for a squash message. Stop on contradictory explicit publication requests or an existing release commit.
+
+Otherwise commit settings the user chose to save in their own commit first. If you created or renamed the notes for a manually opened PR, commit the numbered file before consuming it so a retry can recognize its deletion. Skip preparation when resuming a valid release commit. If the project uses neither versions nor a changelog and no file needs changing, skip the empty commit.
 
 ```sh
 prw release prepare --pr 123 --version v1.3.0 --date <today> --base <target> --own-pr     # without --version: notes go under Unreleased
@@ -141,7 +151,7 @@ If `pushDismissesApprovals` removed approvals, say who needs to approve again, a
 1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and merging by itself. Check again for early tags or publication. For a tagged PR, verify [the recorded head, target and tag](references/recovery.md#an-early-tag) and the build before merging. Stop on any drift.
 2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. If the version changed, follow the confirmation rules in [references/versions.md](references/versions.md). If the target keeps moving faster than CI, say so and ask.
 3. **Only for an approved early tag**, follow [the tagging and build instructions](references/ci.md#when-the-project-needs-a-tag-before-merge) and the project rules in step 9 (tag and release). Skip completed work. Repeat the readiness check after the build and any required publication. Use only a merge commit.
-4. Merge with the method and the expected commit. `mergePr.message` decides who writes the message, so **never ask about the message or about using `gh` for it**:
+4. Recheck prerequisites and stack membership. For a native stack follow [the stack merge procedure](references/stacked.md) instead of the ordinary write below. Otherwise merge with the method and the expected commit. `mergePr.message` decides who writes the message, so **never ask about the message or about using `gh` for it**:
 
    | Merge | Message | In T3 Code | Elsewhere |
    | --- | --- | --- | --- |
@@ -178,7 +188,7 @@ git fetch --tags origin
 prw release verify --pr 123 --commit <merged commit> --tested <last PR commit that CI tested> --version v1.3.0 --github --base <target> [--manifest <each updated mirror> …]
 ```
 
-For an early tag, add `--pre-merge-tag <exact tag> --tag-base <saved target SHA>` and use full commit IDs. Check the original tag and both merge parents. Never retag the merge.
+For a deferred merge omit `--version` and verify the retained notes with the same deferral flags. For an early tag, add `--pre-merge-tag <exact tag> --tag-base <saved target SHA>` and use full commit IDs. Check the original tag and both merge parents. Never retag the merge.
 
 After a merge queue that combined several PRs, the queue's successful checks take the place of comparing the files.
 

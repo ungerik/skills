@@ -277,3 +277,30 @@ def merged_titles(root, repo=None, limit=100, without=None):
     if not result.ok:
         raise Problem("The merged PRs cannot be listed: " + result.err.strip())
     return [item["title"] for item in json.loads(result.out) if item["number"] != without]
+
+
+def stack(root, number, repo=None):
+    """Native membership is distinct from merely targeting another open branch."""
+    if number < 1:
+        raise Problem("Give a positive PR number.")
+    repo = repo or repository(root)
+    stacks, error = _api(root, f"repos/{repo}/stacks?pull_request={number}")
+    if error:
+        return {"available": False, "reason": error}
+    if not isinstance(stacks, list) or len(stacks) > 1:
+        raise Problem("Cannot establish a unique stack.")
+    if not stacks:
+        return {"available": True, "stack": None}
+    item = stacks[0]
+    if not isinstance(item, dict) or not item.get("number") or not (item.get("base") or {}).get("ref"):
+        raise Problem("GitHub did not return a stack number and target.")
+    layers = item.get("pull_requests") or []
+    if not all(isinstance(layer, dict) and layer.get("number") for layer in layers):
+        raise Problem("GitHub returned an incomplete stack.")
+    numbers = [pr["number"] for pr in layers]
+    if number not in numbers:
+        raise Problem("The stack does not contain the requested PR.")
+    pos = numbers.index(number)
+    return {"available": True, "stack": item["number"], "base": item["base"]["ref"], "layers": numbers,
+            "parents": [pr["number"] for pr in layers[:pos] if not pr.get("merged_at")],
+            "above": numbers[pos+1:]}

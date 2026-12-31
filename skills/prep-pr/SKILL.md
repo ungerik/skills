@@ -1,7 +1,7 @@
 ---
 name: prep-pr
 description: Bring the work on the current branch up to date, test, review and fix it, and publish it as a GitHub pull request with release notes. Use only when the user asks to prepare, open, publish or update a pull request, or calls prep-pr. It never merges, tags or releases, which another skill does.
-argument-hint: "[--quick | --deep] [--parallel [N] | --sequential] [--base <branch>] [--watch] [--no-fix] [--security] [--coderabbit] [--greptile] [--copilot] [--help]"
+argument-hint: "[--quick | --deep] [--parallel [N] | --sequential] [--base <branch> | --stack-on <PR>] [--watch] [--no-fix] [--security] [--coderabbit] [--greptile] [--copilot] [--help]"
 license: MIT
 ---
 
@@ -12,7 +12,7 @@ license: MIT
 Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It prints JSON, never writes to GitHub, and explains its options with `prw <command> --help`. Read a file in `references/` when its step comes, not before.
 
 1. Check the arguments: `prw args --skill prep-pr --harness claude|codex|antigravity|grok -- <arguments>`. Show an `error` as it is, and stop.
-   `names` in the answer says what `prep-pr`, `document-pr`, `merge-pr` and `prep-and-merge-pr` are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
+   `names` in the answer says what the installed skills are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
 2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). Then end.
 
 ## Rules
@@ -32,7 +32,7 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 
 Read [references/settings.md](references/settings.md), [references/dependencies.md](references/dependencies.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md).
 
-Fetch. Find the PR of this branch. Its target is the target branch, unless `--base` names another one. It can be another PR's branch. Then read settings, dependencies and situation with this target.
+Fetch. Find the PR of this branch. Its target is the target branch, unless `--base` names another one. For `--stack-on` or an existing PR, follow [references/stacked.md](references/stacked.md) before choosing the target. Use the open parent only for the comparison, rebase and PR base. Read settings, dependencies, command trust and permissions with `--base <ultimate-target>`. Use the same trusted target for checks. Inspect the situation and changed range relative to the pinned parent separately.
 
 | Situation | Action |
 | --- | --- |
@@ -89,7 +89,7 @@ Compare the name with the change before the first push. Replace a placeholder or
 7. Request a Copilot review if that is turned on, and wait for it: [references/copilot.md](references/copilot.md).
 8. Handle all Copilot comments. If that changed code, run the affected checks and review the fixes as in the loop. Then update notes and description.
 
-In T3 Code, link the PR after every push.
+In T3 Code, link the PR after every push. Complete explicit stack registration and verify membership as in [references/stacked.md](references/stacked.md).
 
 ## 6. Finish
 

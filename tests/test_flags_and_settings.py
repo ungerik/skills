@@ -151,7 +151,7 @@ class Arguments(unittest.TestCase):
         self.fails("prep-pr", ["--force"], "no flag --force")
         self.fails("prep-pr", ["--bump", "minor", "--version", "v2.0.0"], "cannot be used together")
         self.fails("prep-pr", ["123"], "takes no PR number")
-        self.fails("merge-pr", ["1", "2"], "only one PR")
+        self.fails("document-pr", ["1", "2"], "only one PR")
         self.fails("prep-pr", ["--set", "reviews.autofix=false"], "reviews.autoFix")
         self.fails("prep-pr", ["--set", "reviews.claudeCodeReview.level=ultra"], "must be")
         self.fails("prep-pr", ["--base"], "needs a value")

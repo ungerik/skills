@@ -1,10 +1,21 @@
-prep-and-merge-pr 0.16.0 - prepare and publish the work on your branch as a pull request,
+prep-and-merge-pr 0.17.0 - prepare and publish the work on your branch as a pull request,
 and merge it in the same run if nothing went wrong.
 
 Usage:
   /prep-and-merge-pr [flags]  (in Codex: $prep-and-merge-pr [flags])
 
 Flags:
+  --after <PR|thread>            Prepare locally now. Wait for this PR to merge.
+                                 Repeat for multiple PRs or T3 threads.
+  --after-release <PR|thread>    Also require verified publication. Repeatable.
+  --stack-on <PR>                Stack on this open PR in the same repository.
+                                 Conflicts with --base.
+  --defer-release                Keep numbered notes for later. Skip version, tag and release.
+  --quick-release                Deploy for testing once after any requested merges.
+                                 Keep notes and skip permanent versions and publication.
+  --full-release                 After any requested merges, prepare and merge one
+                                 reviewed release PR for all pending notes and publish.
+                                 Apply --bump or --version to that release PR.
   --base <branch>                Target branch. Default: the target of the existing PR,
                                  else the repository's default branch.
   --quick                        Emergency mode: required checks and one short review,
@@ -68,6 +79,7 @@ A normal run can:
   - run the project's checks, and send the code to the AI providers of the reviewers
     and of the models that write the documentation
   - push the branch, create or update the PR, answer Copilot comments
+  - deploy for testing or prepare, review and merge a release PR if requested
   - commit the version number and the changelog entry
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so
