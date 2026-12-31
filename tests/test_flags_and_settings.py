@@ -15,6 +15,29 @@ SKILLS = ("prep-pr", "document-pr", "merge-pr", "prep-and-merge-pr")
 
 
 class GeneratedFiles(unittest.TestCase):
+    def test_merge_authorization_survives_review_limits(self):
+        # Both entry points ship their own instructions for the merge phase.
+        for skill, entry in (("merge-pr", "SKILL.md"), ("prep-and-merge-pr", "references/merge-pr.md")):
+            with self.subTest(skill=skill):
+                folder = os.path.join(ROOT, "skills", skill)
+                steps = build.read(os.path.join(folder, entry)).decode()
+                reviews = build.read(os.path.join(folder, "references/reviews.md")).decode()
+                self.assertIn("Do not ask again whether to merge", steps)
+                self.assertIn('"fix the issues"', steps)
+                self.assertIn("A prerequisite or stack parent is authorized only if", steps)
+                copilot = build.read(os.path.join(folder, "references/copilot.md")).decode()
+                self.assertIn("reviews.md#after-either-limit", copilot)
+                integration = build.read(os.path.join(folder, "references/integration.md")).decode()
+                self.assertIn("reviews.md#incomplete-merge-reviews", integration)
+                self.assertIn("Skip saving that candidate", integration)
+                self.assertIn("reviews.md#when-a-reviewer-fails", steps)
+                loop, incomplete = reviews.split("### Incomplete merge reviews")
+                self.assertIn("#incomplete-merge-reviews", loop.split("### Round limit")[0])
+                self.assertIn("#incomplete-merge-reviews", loop.split("### After either limit")[1])
+                self.assertIn("Verify all findings already returned", incomplete)
+                self.assertIn("Unreviewed fixes alone require no further permission to push or merge", incomplete)
+                self.assertIn("Wait for CI and required approvals", incomplete)
+
     def test_t3_handoff_in_each_installed_copy(self):
         # T3 tools are called by the agent. Check the instructions shipped to it.
         for skill in SKILLS:

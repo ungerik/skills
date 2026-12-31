@@ -41,7 +41,7 @@ Report what changed, finished checks out of those seen, the blocking job and ste
 
 ## Release and deployment
 
-Before asking about the version, identify what merging and tagging trigger, who publishes, which files must be downloadable and whether publication must precede merging. Resolve conflicting choices before triggering anything. Normally merge, verify, then tag the verified merge if authorized. A tag-triggered build alone does not require an early tag.
+Before choosing the version, identify what merging and tagging trigger, who publishes, which files must be downloadable and whether publication must precede merging. Resolve conflicting choices before triggering anything. Normally merge, verify, then tag the verified merge if authorized. A tag-triggered build alone does not require an early tag.
 
 ### When the project needs a tag before merge
 

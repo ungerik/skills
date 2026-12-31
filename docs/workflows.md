@@ -68,13 +68,13 @@ The current model writes directly if it appears anywhere in [the configured list
 
 ## prep-and-merge-pr
 
-This runs [prep-pr](#prep-pr) and then [merge-pr](#merge-pr) on the current branch. At the start, it confirms the version and asks about tag and release unless the repository's settings file decides them.
+This runs [prep-pr](#prep-pr) and then [merge-pr](#merge-pr) on the current branch. It reports the [calculated version](release-notes.md#choosing-the-number) and asks about open tag and release decisions.
 
 | After the preparation | What happens next |
 | --- | --- |
 | Every required check passed, at least one code review succeeded with no unreviewed code after it, nobody requested changes, and nothing that must be fixed or answered is open | Add the release commit, wait for its CI, merge and verify. |
 | Anything else, even if you agreed to publish anyway | Leave the PR open and report what is in the way. Fix it and repeat the command, or run `merge-pr` to merge regardless. |
-| CI fails after the release commit | As in `merge-pr`: fix what the PR caused, review the fix and test again. Otherwise stop before the merge. |
+| CI fails after the release commit | As in `merge-pr`: fix what the PR caused, test again and review the fix. If the [review is incomplete](#review-and-fix-loop), report the gap and continue once blockers are resolved. Stop before the merge if a blocker remains. |
 
 [Conditions and flags](commands.md#prep-and-merge-pr) · [Full instructions](../skills/prep-and-merge-pr/SKILL.md)
 
@@ -113,7 +113,9 @@ This runs [prep-pr](#prep-pr) and then [merge-pr](#merge-pr) on the current bran
 
 **What repeats?** For fixes, a fresh reader reviews only the new patch. New risks can trigger another adversarial review. Initial security and adversarial requests do not automatically repeat. On a merge patch, `--security` can use the gstack specialist. Claude’s security review compares the whole branch, so the agent reports it as unavailable for that patch.
 
-**When does it stop?** When a review finds nothing that must be fixed. Before that, the agent asks how to go on after 10 [rounds](settings.md#reviewers) or 240 minutes of review, fixes and checks, excluding waits for people or CI. You can change or turn off both limits. The agent also asks if a fixed problem returns or a round makes no progress. The agent keeps successful peer results when another reader fails and reports missing coverage. A failed review attempt says nothing about whether the code has defects.
+**When does it stop?** The loop succeeds when a code review or recheck succeeds in the last round, no required fixes remain, checks pass and no code changed after review. The agent asks if a fixed problem returns or a round makes no progress. It keeps successful peer results when another reader fails and reports missing coverage.
+
+**What if reviews reach a limit?** The defaults are 10 [rounds](settings.md#reviewers) or 240 minutes of reviews, fixes and checks, excluding waits for people or CI. You can change or disable either limit. During preparation, the agent asks whether to extend the limit, publish with gaps listed or stop. During a merge, even if the limit expires or a recheck fails, the agent verifies findings already received and reports unreviewed fixes. It stops for unresolved serious findings and continues without another merge prompt once blockers are resolved. Required fixes, CI and approvals still apply.
 
 [Queue and stopping rules](../shared/references/reviews.md) · [Scheduler](../shared/prw_lib/scheduling.py) · [Back to prep-pr](#prep-pr) · [Back to merge-pr](#merge-pr)
 

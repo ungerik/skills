@@ -174,7 +174,7 @@ belong under `reviews`.
 | `execution` | `"auto"` | Run independent readers concurrently when supported. `parallel` also reports any fallback. `sequential` runs one at a time. |
 | `maxParallel` | `4` | Positive integer across providers and nested readers. Available capacity and provider limits may reduce it. |
 | `autoFix` | `true` | Boolean. Fix verified findings automatically. Turning this off also disables Claude Code's fixes. |
-| `maxRounds` | `10` | Nonnegative integer. Review rounds before asking how to go on. The first review is round 1, and each review of the fixes is one more. Findings of the last round are still fixed and checked. Zero removes the limit. |
+| `maxRounds` | `10` | Nonnegative integer. Maximum review rounds per run. The first review is round 1, and each review of the fixes is one more. Findings of the last round are still fixed and checked. Zero removes the limit. |
 | `timeLimitMinutes` | `240` | Nonnegative number. Overall review and fix budget. Zero removes the limit. |
 | `onMissing` | `"continue"` | `continue`, `ask` or `stop` if a reviewer is missing. Preparation still asks before publishing if no code review succeeded. |
 | `copilot.request` | `false` | Boolean. Request a review during preparation. Merging requires an explicit `--copilot` request. |
@@ -277,8 +277,7 @@ you save an answer, and uses the others without asking, also from your home file
   the target branch.
 
 A saved `ask` in the repository file prompts each time unless you give a
-concrete flag override, even if your home file has another value. By default
-the version number is confirmed too, see `confirmVersion` below.
+concrete flag override, even if your home file has another value. Routine versions are automatic by default.
 
 | Key | Default | Accepted values and effect |
 | --- | --- | --- |
@@ -286,7 +285,7 @@ the version number is confirmed too, see `confirmVersion` below.
 | `message` | `"notes"` | Who writes the message of a squash commit. See below. |
 | `deferRelease` | `false` | Keep each PR’s numbered notes and bump until a [batch release](commands.md#ordered-merges-and-releases). Takes precedence over `versionPerPr`. |
 | `versionPerPr` | `true` | Boolean. With `false`, collect notes under Unreleased if a changelog exists and skip the version, tag and release. |
-| `confirmVersion` | `true` | Boolean. Ask before assigning a number. If the PR changelog already contains the proposed number, the skill repeats the same increment until it finds a free number and skips the routine confirmation. Even when off, first versions, automatic major increases, exact numbers from notes and conflicting sources can require confirmation. |
+| `confirmVersion` | `false` | Set to `true` to confirm routine calculated versions. The extra prompt does not apply when you supply `--version` or the skill skips numbers already in the PR changelog. First versions, automatic major increases, exact numbers from PR notes and conflicting sources still require a decision. |
 | `tag` | `"ask"` | `ask`, `always`, `never` for creating a tag. |
 | `release` | `"ask"` | `ask`, `always`, `never` for publishing a GitHub release. |
 | `deleteBranch` | `"auto"` | `auto` follows GitHub's repository policy. `always` or `never` controls remote branch deletion by the skill. |

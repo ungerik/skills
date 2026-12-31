@@ -1,4 +1,4 @@
-merge-pr 0.17.0 - prepare and merge pull requests in order, verify each merge,
+merge-pr 0.17.1 - prepare and merge pull requests in order, verify each merge,
 and optionally deploy or publish accumulated changes.
 
 Usage:
@@ -33,7 +33,7 @@ Flags:
   --adversarial <reviewer>       Run this review now: auto, codex or claude.
                                  Default: only for risky changes.
   --copilot                      Request a GitHub Copilot review. Default: off.
-  --review-rounds <count>        Review rounds before asking how to go on. 0: no limit.
+  --review-rounds <count>        Maximum review rounds per run. 0: no limit.
                                  Default: 10.
   --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
   --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.
@@ -54,7 +54,7 @@ Flags of all four skills:
   --set <setting>=<value>        Set any setting for this run. Can be repeated.
 
 Defaults are the built-in ones. Your settings can change them: see --config.
-It normally confirms the version. It asks about tag and release until the
+Routine versions are automatic. It asks about tag and release until the
 repository's .ship-request.json decides them. If GitHub cannot prevent a merge
 of another PR in the last seconds, it asks until any settings file decides.
 Tagging before merge needs explicit approval and a merge commit.
@@ -79,4 +79,4 @@ A normal run can:
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so
   - save your answers in .ship-request.json
-It asks about everything that is still open before it merges.
+Each requested merge is authorized. It asks only about open decisions.

@@ -120,7 +120,7 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
    proceed. For a full review, run `/prep-pr` on the PR branch first.
 
 3. **The following command authorizes a merge and a tag.** Run it only when
-   you want both. Answer the version and repository questions. Choose
+   you want both. Answer any open questions. Choose
    one-run answers to leave the repository defaults alone.
 
    ```text
@@ -140,8 +140,8 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
    /prep-and-merge-pr --dry-run
    ```
 
-2. **The following command authorizes a merge.** Answer the questions about
-   version, tag and release at the start, if your settings leave them open.
+2. **The following command authorizes a merge.** The skill reports the
+   calculated version and asks about any open tag or release decisions.
 
    ```text
    /prep-and-merge-pr
@@ -181,8 +181,10 @@ the opening summary against GitHub before confirming further work.
   a review. One possible cause is that the calling agent runs inside a sandbox
   of its own, which keeps Codex's sandbox from starting (seen on macOS). Run
   the review again outside that sandbox.
-- **The agent stopped at the review round limit.** Continue, publish or merge
-  with the open points listed, or stop. For another limit, use
+- **The review round limit was reached.** During preparation, choose whether
+  to continue reviews, publish with open points listed or stop. During a merge,
+  the agent reports unreviewed fixes and proceeds once blockers are resolved.
+  To change the limit, use
   `--review-rounds COUNT` or save [`reviews.maxRounds`](settings.md#reviewers).
   Zero removes it.
 - **A documentation writer was skipped.** Run `/prep-pr --doctor` to see

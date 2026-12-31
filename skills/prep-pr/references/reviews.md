@@ -129,16 +129,15 @@ The queue only contains them if they are turned on, with `--coderabbit`, `--grep
 4. **Fix** confirmed in-scope defects once with one writer, add regression tests and commit. List other findings. Respect [fix settings](#without-automatic-fixes). Documentation findings wait for the [documentation writer](documentation.md).
 5. **Claude Code** runs alone with `--fix` only if `claudeFix` was selected, once in the initial round. Use the resulting commit and remaining time. Omit `--candidate` for this writer because a pinned review is always read-only. Inspect each edit, keep, correct or undo it and commit.
 6. **Check** affected tests and commit any further intended changes.
-7. **Recheck** changed code with the same queue, `--recheck` and the next `--round`, limited to the delta since the last reviewed commit. Pass `--risk` for newly introduced risks. The initial `--adversarial` and `--security` requests do not repeat automatically. If rechecking failed, explain the gap and ask before declaring convergence.
+7. **Recheck** changed code with the same queue, `--recheck` and the next `--round`, limited to the delta since the last reviewed commit. Pass `--risk` for newly introduced risks. The initial `--adversarial` and `--security` requests do not repeat automatically. If out of rounds or time, follow [After either limit](#after-either-limit). If a recheck [fails](#when-a-reviewer-fails) even after permitted retries, `prep-pr` reports the gap and asks how to proceed. In `merge-pr`, follow [Incomplete merge reviews](#incomplete-merge-reviews).
 8. **Repeat from step 3 (verification)** for new findings.
-9. **Converged** when the last review found nothing that must be fixed, all affected checks pass, and no edit followed.
+9. **Converged** when a code review or recheck succeeded in the last round, nothing that must be fixed remains open, all affected checks pass, and no edit followed.
 
 **The number of findings does not matter.** New real findings are progress, even if a round finds as many as the one before, or more. Keep a short list of all findings with their state, so that you notice returning ones. Ask instead of continuing only when:
 
 - a fixed finding comes back, or a fix undoes an earlier one
 - a round ends without any fix, dismissal or new evidence, although findings are still open
 - reviewers contradict each other, or the intention is unclear
-- the round limit or the time limit is reached
 
 ### Round limit
 
@@ -146,17 +145,32 @@ The queue only contains them if they are turned on, with `--coderabbit`, `--grep
 
 Pass the number as `--round` on every queue call with `--recheck`, and on every call in `merge-pr`. `remainingRounds` is 0 in the last allowed round and `null` without a limit. Beyond the limit the queue starts nothing. `readersStopped` is then false because nothing was reviewed, not because a reader is still active.
 
-Handle the findings of the last allowed round like any others: verify, fix, run the affected checks and commit. If the loop has then [converged](#the-review-and-fix-loop) (at least one code review or the recheck of that round succeeded, nothing that must be fixed is open, no code changed after it), continue as usual. Otherwise do not start another reviewer, and do not review the changes yourself instead. Write down which changes were not reviewed and which findings are open. Then ask: continue for the same number of rounds again, publish (in `merge-pr`: merge) with the unreviewed changes and open findings listed in the PR, or stop. If the PR already exists, ask before pushing them. After "continue", count from 1 again. A later run also starts at 1.
+Verify and fix the findings of the last allowed round, run the affected checks and commit. If the loop has [converged](#the-review-and-fix-loop), continue as usual. Otherwise follow [After either limit](#after-either-limit), including for later fixes to CI, conflicts or comments.
 
 ### Time limit
 
 `reviews.timeLimitMinutes` limits the elapsed time of reviewing, fixing and checking. `0` means no limit. Note the start time (`date +%s`). Reviewers running in parallel count once. Waiting for the user or for CI does not count.
 
-Pass cumulative counted seconds as `--elapsed` on every queue call, including later rounds. At expiry stop dispatch, cancel and confirm exit of readers, mark unstarted jobs failed, finish or undo the edit in progress, run the fast checks, commit, and write down open findings and reviews that did not finish. Then ask: continue for the same time again, publish with the open points listed, or stop. A later run gets a new time limit. Both parts of `prep-and-merge-pr` are one run.
+Pass cumulative counted seconds as `--elapsed` on every queue call, including later rounds. At expiry stop dispatch, cancel and confirm exit of readers, mark unstarted jobs failed, finish or undo the edit in progress, run the fast checks and commit. Then follow [After either limit](#after-either-limit).
+
+### After either limit
+
+Start no more reviewers and do not review the changes yourself instead. Report unreviewed changes, unfinished reviews and open findings to the user. Include them in the PR description when publishing or updating it and in the final report. Both parts of `prep-and-merge-pr` share the limits. Follow the rule for the part currently running.
+
+- **`prep-pr`** asks whether to extend the exhausted limit by the same amount, publish with the gaps listed, or stop. If the user extends the limit, restart only that counter (round 1 or zero elapsed seconds). Ask before pushing to an existing PR. Permission to publish leaves the conditions for entering the merge part unchanged.
+- **`merge-pr`** follows [Incomplete merge reviews](#incomplete-merge-reviews).
+
+A new run starts at round 1 with a fresh time limit.
+
+### Incomplete merge reviews
+
+Verify all findings already returned, even if time ran out. If a required fix remains and [fixes are turned off](#without-automatic-fixes), ask which fixes to make before editing. Resolve required fixes and run the affected checks. If a potentially serious finding cannot be verified, stop and explain the blocker. Ask only about decisions needed to resolve it.
+
+Report any review gaps in the PR and final report. Never describe an incomplete review as successful. Unreviewed fixes alone require no further permission to push or merge. Continue the merge workflow for the requested PR. Wait for CI and required approvals as usual.
 
 ### When a reviewer fails
 
-A review that **found problems** worked: handle them. A review that **did not work** (not installed, not logged in, crashed, no usable answer, timed out) says nothing about the code. Keep valid peer results. Retry a temporary failure once after confirmed exit if time remains, except for [CodeRabbit and Greptile](#coderabbit-and-greptile), leaving that job pending until the retry. Then continue with the others, and name the review, the reason and the fix in the report and the PR description.
+A review that **found problems** worked: handle them. A review that **did not work** (not installed, not logged in, crashed, no usable answer, timed out) says nothing about the code. Keep valid peer results. Retry a temporary failure once after confirmed exit if time remains, except for [CodeRabbit and Greptile](#coderabbit-and-greptile), leaving that job pending until the retry. Then continue with the others, and name the review, the reason and the fix in the report and the PR description. If no reviewer of a change made by `merge-pr` succeeds, including its first review, follow [Incomplete merge reviews](#incomplete-merge-reviews), unless `action` in the queue's answer says to ask or stop.
 
 ### No review at all
 

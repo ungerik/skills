@@ -16,6 +16,10 @@ Identify each PR by a positive number such as `123`, `#123`, or a GitHub PR URL
 for the repository you have open. A closed, unmerged PR stops the
 run. For a merged PR, `merge-pr` checks the result and resumes unfinished work.
 
+By default, merge commands report the [calculated version](release-notes.md#choosing-the-number)
+and proceed without asking for routine increments. To confirm them, set
+`mergePr.confirmVersion` to `true`.
+
 If a proposed version already appears in the PR changelog, the skills keep that
 entry and pick the next free number without asking. For example, a minor bump
 from `0.13.0` skips an existing `0.14.0` and proposes `0.15.0`. Preparation
@@ -115,7 +119,7 @@ during the merge run, such as manual conflict resolutions and CI fixes.
 | `--security` | Off | Enable the configured security reviews. For merge fixes, Claude’s whole-branch review is reported as unavailable. The gstack specialist can review the patch. |
 | `--adversarial REVIEWER` | Risky changes only | Request a review looking for failure cases. Choose `auto`, `codex` or `claude`. |
 | `--copilot` | Off | Request a GitHub Copilot review. Existing feedback gets handled even without this flag. |
-| `--review-rounds COUNT` | 10 | Review rounds before asking how to go on. The first review counts as one, and so does each review of the fixes. Zero removes the limit. |
+| `--review-rounds COUNT` | 10 | Maximum review rounds per run. The first review counts as one, and so does each review of the fixes. Zero removes the limit. |
 | `--review-time MINUTES` | 240 | Whole minutes for review, fixes and rechecks, excluding waits for people or CI. Zero removes the overall limit. |
 | `--coverage-min PERCENT` | 60 | Offer more tests below this percentage of changed code. Zero disables the offer. |
 | `--coverage-target PERCENT` | 75 | List gaps below this percentage. Both coverage flags take integers from 0 to 100. The effective target is at least the minimum. |
@@ -129,6 +133,13 @@ They draft replies for discussions involving other people and ask before posting
 
 ## merge-pr
 
+Calling `/merge-pr` authorizes each requested merge. For example,
+`/merge-pr 123 124 --after 120` waits for 120, then merges 123 and 124
+in order without asking again. It reports any fixes left unreviewed at
+the [review limits](workflows.md#review-and-fix-loop) and checks that
+each PR is ready to merge. Each PR has its own review limits, including
+work done while waiting for prerequisites.
+
 | Flag | Built-in default | Effect |
 | --- | --- | --- |
 | `--after PR` | None | Prepare locally while waiting for the named PR to merge. |
@@ -140,7 +151,7 @@ They draft replies for discussions involving other people and ask before posting
 | `--tag WHEN` | `ask` | Normally tag the verified merge. [Tagging before merge](release-notes.md#when-the-tag-starts-a-build) requires explicit approval and `--method merge`. Choose `ask`, `always` or `never`. |
 | `--release WHEN` | `ask` | Publish a GitHub release. Same choices as tagging. Requires a matching tag. |
 | `--delete-branch`, `--no-delete-branch` | GitHub repository policy | Request deletion or retention of the remote PR branch after merge. |
-| `--force` | Off | Skip waiting for unfinished optional checks and reviews. Report failures and ask about them. Required checks, approvals and queues still apply. |
+| `--force` | Off | Skip waiting for unfinished optional checks and reviews. Ask about failed checks or failed GitHub reviews. Local reviewer failures follow the [usual review rules](workflows.md#review-and-fix-loop). Required checks, approvals and queues still apply. |
 
 With no required checks, `--force` can skip waiting for all pending CI.
 If checks were still running, tagging and release wait for success or your

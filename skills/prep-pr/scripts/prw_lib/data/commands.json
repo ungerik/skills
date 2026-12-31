@@ -56,7 +56,7 @@
       "pr": ["PRs in merge order. Default: this branch's only open PR.",
              "Without PRs, --quick-release and --full-release use",
              "already merged changes and skip the current branch."],
-      "notes": ["It normally confirms the version. It asks about tag and release until the",
+      "notes": ["Routine versions are automatic. It asks about tag and release until the",
                 "repository's .ship-request.json decides them. If GitHub cannot prevent a merge",
                 "of another PR in the last seconds, it asks until any settings file decides.",
                 "Tagging before merge needs explicit approval and a merge commit."],
@@ -80,7 +80,7 @@
         ["push tags and publish a GitHub release, if you agree or your settings say so"],
         ["save your answers in .ship-request.json"]
       ],
-      "limits": ["It asks about everything that is still open before it merges."]
+      "limits": ["Each requested merge is authorized. It asks only about open decisions."]
     },
     "prep-and-merge-pr": {
       "combines": ["prep-pr", "merge-pr"],
@@ -196,7 +196,7 @@
      "help": ["Request a GitHub Copilot review. Default: {default}."]},
     {"name": "review-rounds", "skills": ["prep-pr", "merge-pr"], "type": "integer", "value": "<count>",
      "sets": {"reviews.maxRounds": "$value"}, "default": 10,
-     "help": ["Review rounds before asking how to go on. 0: no limit.", "Default: {default}."]},
+     "help": ["Maximum review rounds per run. 0: no limit.", "Default: {default}."]},
     {"name": "review-time", "skills": ["prep-pr", "merge-pr"], "type": "integer", "value": "<minutes>",
      "sets": {"reviews.timeLimitMinutes": "$value"}, "default": 240,
      "help": ["Time for reviews and fixes. 0: no limit. Default: {default}."]},
