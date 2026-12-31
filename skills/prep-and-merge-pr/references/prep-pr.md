@@ -19,7 +19,7 @@
 
 Read [settings.md](settings.md), [dependencies.md](dependencies.md) and [situation.md](situation.md). In T3 Code, also [t3-code.md](t3-code.md).
 
-Fetch. Find the PR of this branch. Its target is the target branch, unless `--base` names another one. For `--stack-on` or an existing PR, follow [stacked.md](stacked.md) before choosing the target. An open parent supplies the comparison base. Then read settings, dependencies and situation with this target.
+Fetch. Find the PR of this branch. Its target is the target branch, unless `--base` names another one. For `--stack-on` or an existing PR, follow [stacked.md](stacked.md) before choosing the target. Use the open parent only for the comparison, rebase and PR base. Read settings, dependencies, command trust and permissions with `--base <ultimate-target>`. Use the same trusted target for checks. Inspect the situation and changed range relative to the pinned parent separately.
 
 | Situation | Action |
 | --- | --- |

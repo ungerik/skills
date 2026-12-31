@@ -7,6 +7,7 @@ from . import naming, settings
 from .util import DATA, Problem, did_you_mean, load_data, read_text
 
 MODES = ("help", "skill-version", "install", "doctor", "config", "dry-run")
+VERSION_FLAGS = ("version", "bump")
 SCHEDULING = ("reviews.execution", "reviews.maxParallel")  # a limit for the whole run, also in a part that has no flag for it
 
 
@@ -193,7 +194,7 @@ def parse(skill, arguments):
         if skill == "merge-pr":
             merge_flags.append((flag["name"], arguments[start:index]))
         for part in parts:
-            if part == "prep-pr" and flag["name"] in ("version", "bump") and "--full-release" in arguments:
+            if part == "prep-pr" and flag["name"] in VERSION_FLAGS and "--full-release" in arguments:
                 continue  # The request applies to the final release, not to the feature.
             if flag.get("common") or part in flag["skills"]:
                 result["arguments"][part] += arguments[start:index]
@@ -290,7 +291,7 @@ def _route_merges(result, flags):
         result["releaseOnly"] = not numbers
         if release == "full-release":
             result["releaseArguments"] = common + ["--set", "mergePr.deferRelease=false", "--set", "mergePr.versionPerPr=true"]
-        final_only = ("tag", "release", "version", "bump") if release == "full-release" else ()
+        final_only = ("tag", "release", *VERSION_FLAGS) if release == "full-release" else ()
         feature = [arg for name, args in flags if name not in (*dependencies, release, *final_only)
                    for arg in args] + ["--defer-release"]
         # A --set object can contain publication decisions as well as other merge settings.

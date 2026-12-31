@@ -53,6 +53,9 @@ files from the other services in the table.
   of the files they depend on. They let a later run skip unchanged checks.
   Results older than 14 days are ignored, and removed when the next one is
   stored. You can delete the file at any time.
+- **Ordered merges** use local Git refs under `refs/ship-request/` for PR
+  dependencies and prepared commits. Linked worktrees share these refs and
+  local check results for saved candidates. Never push these refs.
 - **Settings** in `.ship-request.json`, in your home folder or the repository. The
   skills write them only after you agree.
 - **Temporary files** for reviewers and writers, which are deleted afterwards.

@@ -11,12 +11,36 @@ GRAPH = "refs/ship-request/dependencies"
 MARKER = "ship-request-candidate.json"
 
 
+def _read_ref(root, ref):
+    result = git("rev-parse", "--verify", "--quiet", ref, cwd=root, check=False)
+    if result.code == 1 and not result.err.strip():
+        return None
+    if not result.ok or result.err.strip():
+        raise Problem(f"Cannot read local merge state at {ref}.")
+    return result.out.strip()
+
+
+def _object(text, source):
+    try:
+        value = json.loads(text)
+    except ValueError as error:
+        raise Problem(f"Invalid local merge state at {source}.") from error
+    if not isinstance(value, dict):
+        raise Problem(f"Expected a JSON object at {source}.")
+    return value
+
+
 def dependencies(root, numbers, after=(), releases=(), *, deferred=(), save=False, clear=False):
     """Add constraints monotonically. A single compare-and-swap prevents concurrent cycles."""
     if not numbers or min([*numbers, *after, *releases, *deferred]) <= 0 or len(set(numbers)) != len(numbers):
         raise Problem("Use distinct positive PR numbers for the queue.")
-    old = git_out("rev-parse", "--verify", GRAPH, cwd=root)
-    graph = json.loads(git("cat-file", "blob", old, cwd=root).out) if old else {}
+    old = _read_ref(root, GRAPH)
+    graph = _object(git("cat-file", "blob", old, cwd=root).out, GRAPH) if old else {}
+    for child, edges in graph.items():
+        if (not re.fullmatch(r"[1-9][0-9]*", child) or not isinstance(edges, dict)
+                or any(not re.fullmatch(r"[1-9][0-9]*", parent) or kind not in ("merged", "released")
+                       for parent, kind in edges.items())):
+            raise Problem(f"Invalid dependencies at {GRAPH}.")
     for index, number in enumerate(numbers):
         key = str(number)
         if clear:
@@ -32,7 +56,7 @@ def dependencies(root, numbers, after=(), releases=(), *, deferred=(), save=Fals
 
     def visit(key):
         if key in visiting:
-            raise Problem(f"Circular dependency involving PR #{key}.")
+            raise Problem(f"Circular dependency involving PR #{key}. Check saved prerequisites and cancel any obsolete order explicitly.")
         if key in order:
             return
         visiting.add(key)
@@ -54,7 +78,7 @@ def dependencies(root, numbers, after=(), releases=(), *, deferred=(), save=Fals
 
 
 def _commit(root, value):
-    if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", value or "") or resolve(root, value) != value:
+    if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", value or "") or resolve(root, value) != value:
         raise Problem("Give full, locally fetched commit IDs.")
     return value
 
@@ -67,12 +91,38 @@ def _ref(number):
 
 def _saved(root, number):
     ref = _ref(number)
-    commit = resolve(root, ref)
+    commit = _read_ref(root, ref)
     if not commit:
         return None
     # The parents keep the original and the prepared range reachable through Git GC.
-    data = json.loads(git("show", "-s", "--format=%B", commit, cwd=root).out)
+    data = _object(git("show", "-s", "--format=%B", commit, cwd=root).out, ref)
+    for name in ("head", "candidate", "onto"):
+        _commit(root, data.get(name))
     return {**data, "record": commit}
+
+
+def _checks_path(root, record):
+    common = git("rev-parse", "--git-common-dir", cwd=root).out.strip()
+    return os.path.join(root, common, "ship-request", "prepared", record + ".json")
+
+
+def _discard_checks(root, record):
+    try:
+        os.unlink(_checks_path(root, record))
+    except FileNotFoundError:
+        pass
+
+
+def _reuse_checks(root, saved, destination):
+    # Keep check metadata out of Git objects. Reuse is still subject to the normal
+    # age, session, command, tool and input comparisons in records and checks.
+    existing = records.read(destination)
+    for check in records.read(root, _checks_path(root, saved["record"])):
+        if check.get("commit") != saved["candidate"] or "cwd" not in check:
+            continue
+        if not any(old["command"] == check["command"] and old.get("cwd") == check["cwd"]
+                   and old["inputs"] == check["inputs"] and old["finishedAt"] >= check["finishedAt"] for old in existing):
+            records.add(destination, check)
 
 
 def prepare(root, number, head, onto, boundary=None, replay=False):
@@ -110,6 +160,9 @@ def prepare(root, number, head, onto, boundary=None, replay=False):
             detail = "Rebase left no child commits. Check whether the change is still needed."
         elif replay and not changes and git("diff", "--quiet", start, "HEAD", cwd=path, check=False).code:
             detail = "Replay changed files although the anticipated base matched. Inspect the range."
+    if replay and detail is None:
+        _reuse_checks(root, saved, path)
+        _reuse_checks(root, saved, root)
     return {**state, "worktree": path, "conflicts": conflicts, "ready": detail is None, "errorDetail": detail}
 
 
@@ -123,7 +176,14 @@ def save(root, path):
 
     if not os.path.samefile(common(path), common(root)):
         raise Problem("The worktree belongs to another clone.")
-    state = json.loads(read_text(git_path(path, MARKER)))
+    state = _object(read_text(git_path(path, MARKER)), MARKER)
+    if not isinstance(state.get("pr"), int) or not isinstance(state.get("previous"), str):
+        raise Problem("Invalid preparation marker.")
+    _ref(state["pr"])
+    if state["previous"]:
+        _commit(root, state["previous"])
+    for name in ("head", "onto", "boundary", "start"):
+        _commit(root, state.get(name))
     unfinished = ("rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "MERGE_HEAD")
     if git("status", "--porcelain", cwd=path).out or any(os.path.exists(git_path(path, name)) for name in unfinished):
         raise Problem("Finish the rebase and commit only the reviewed changes first.")
@@ -135,12 +195,14 @@ def save(root, path):
     record = git("commit-tree", f"{candidate}^{{tree}}", "-p", state["head"], "-p", candidate,
                  "-m", json.dumps(data), cwd=root).out.strip()
     git("update-ref", _ref(state["pr"]), record, state["previous"], cwd=root)
-    # Carry local observations out of the disposable checkout. Normal check planning
-    # still compares the command, all inputs, tool version and session before reuse.
-    for check in records.read(path):
-        if (check.get("commit") == candidate and not check.get("uncommittedChanges")
-                and check.get("reusable") and check.get("observedBy") != "ci" and "cwd" in check):
-            records.add(root, check)
+    checks = [check for check in records.read(path)
+              if check.get("commit") == candidate and not check.get("uncommittedChanges")
+              and check.get("reusable") and check.get("observedBy") != "ci" and "cwd" in check]
+    if checks:
+        write_atomic(_checks_path(root, record), json.dumps({"schema": 1, "records": checks}))
+        _reuse_checks(root, {**data, "record": record}, root)
+    if state["previous"] and state["previous"] != record:
+        _discard_checks(root, state["previous"])
     return {**state, "candidate": candidate, "record": record}
 
 
@@ -162,5 +224,6 @@ def command(options):
         return {"prepared": _saved(root, number)}
     if action == "forget":
         git("update-ref", "-d", _ref(number), _commit(root, options.record), cwd=root)
+        _discard_checks(root, options.record)
         return {"forgot": number}
     return prepare(root, number, options.head, options.onto, options.boundary, action == "replay")

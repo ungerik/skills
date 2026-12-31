@@ -241,6 +241,8 @@ def cmd_release(options):
         raise Problem("Use --pre-merge-tag and --tag-base only with release resume or verify.")
     _, loaded = _context(options)
     root, target = loaded["root"] or repo_root(), loaded["target"]
+    if options.action == "changes":
+        return release.changes(root, target, _need(options.since, "changes needs --since <commit of the PR before this run>."), options.commit or "HEAD")
     source, changelog = _source(options, root, target, loaded)
     if options.action == "find":
         return {"prepared": release.find_prepared(root, target, options.pr, options.commit or "HEAD", source, changelog)}
@@ -272,8 +274,6 @@ def cmd_release(options):
     if options.action == "check":
         allowed = [name for name in (versions.source_file(source), changelog if changelog != "none" else None, *options.manifest) if name]
         return release.check_commit(root, options.commit or "HEAD", options.pr, allowed)
-    if options.action == "changes":
-        return release.changes(root, target, _need(options.since, "changes needs --since <commit of the PR before this run>."), options.commit or "HEAD")
     resume = options.action == "resume"
     if resume:
         if not target or not target.startswith("origin/"):

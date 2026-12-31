@@ -17,6 +17,7 @@ Flags:
                                  Keep notes and skip permanent versions and publication.
   --full-release                 After any requested merges, prepare and merge one
                                  reviewed release PR for all pending notes and publish.
+                                 Apply --bump or --version to that release PR.
   --force                        Do not wait for optional checks that are still running.
                                  Never bypasses required ones. Default: off.
   --method <method>              squash, merge or rebase. Default: squash.

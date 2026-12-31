@@ -86,6 +86,13 @@ class Coordination(RepositoryTest):
         self.fake_gh([[path, {"code": 1}]])
         self.assertFalse(self.prw(*args)["available"])
 
+    def test_invalid_merge_state_is_not_an_empty_plan(self):
+        self.publish_main({"bad": '{"5":{"6":"unknown"}}'})
+        self.git("update-ref", "refs/ship-request/dependencies", "HEAD:bad")
+        self.assertIn("Invalid dependencies", self.prw_error("integration", "plan", "--pr", "5"))
+        self.git("update-ref", "refs/ship-request/prepared/5", "HEAD")
+        self.assertIn("Invalid local merge state", self.prw_error("integration", "show", "--pr", "5"))
+
     def test_transitive_durable_order(self):
         self.publish_main({})
         self.assertIn("read-only", self.prw_error("integration", "register", "--pr", "3", "--after", "1", "--", "--dry-run"))
@@ -140,6 +147,7 @@ class Coordination(RepositoryTest):
         self.git("switch", "feature")
         replay = self.detached("replay", *args, "--onto", actual)
         self.assertTrue(replay["ready"])
+        self.assertFalse(self.prw("checks", "run", "test", cwd=replay["worktree"])["ran"])
         self.assertEqual(replay["changedBaseFiles"], [])
         self.assertEqual(self.git("show", "HEAD:file", cwd=replay["worktree"]), "both")
         self.assertEqual(self.git("rev-list", "--count", actual + "..HEAD", cwd=replay["worktree"]), "1")
@@ -227,6 +235,11 @@ class Batch(RepositoryTest):
         self.assertEqual(self.read(name), "Local")
         self.assertFalse(self.exists(notes.UNNUMBERED))
 
+    def test_version_prefix_does_not_split_a_batch(self):
+        self.publish_main({notes.file_name(1): notes.header(version="v1.2.3") + "One",
+                           notes.file_name(2): notes.header(version="1.2.3") + "Two"})
+        self.assertEqual(self.prw("batch", "plan")["version"], "1.2.3")
+
     def test_reject_inconsistent_requests(self):
         self.publish_main({"_PR1_CHANGELOG.md": notes.header(version="1.0.0") + "One",
                            "_PR2_CHANGELOG.md": notes.header(version="2.0.0") + "Two"})
@@ -239,6 +252,7 @@ class Batch(RepositoryTest):
         head = self.commit()
         args = ("--skill", "merge-pr", "--", "--defer-release")
         self.assertIsNone(self.prw("version", "--pr", "5", *args)["next"])
+        self.prw("release", "changes", "--pr", "5", "--since", head, *args)
         questions = self.prw("settings", "questions", *args)["questions"]
         self.assertFalse(any(q["setting"] in ("mergePr.release", "mergePr.tag") for q in questions))
         self.assertTrue(self.prw("release", "verify", "--pr", "5", "--tested", head, "--commit", head, *args)["ok"])

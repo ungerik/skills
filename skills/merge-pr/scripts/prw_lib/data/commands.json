@@ -125,7 +125,7 @@
     {"name": "quick-release", "skills": ["merge-pr"], "type": "boolean", "conflicts": ["defer-release", "full-release"],
      "help": ["Deploy for testing once after any requested merges.", "Keep notes and skip permanent versions and publication."]},
     {"name": "full-release", "skills": ["merge-pr"], "type": "boolean", "conflicts": ["defer-release", "quick-release"],
-     "help": ["After any requested merges, prepare and merge one", "reviewed release PR for all pending notes and publish."]},
+     "help": ["After any requested merges, prepare and merge one", "reviewed release PR for all pending notes and publish.", "Apply --bump or --version to that release PR."]},
     {"name": "batch", "skills": ["document-pr"], "type": "boolean",
      "help": ["Combine pending notes from the target on a release branch.", "Leave edits uncommitted. Takes no PR number."]},
     {"name": "base", "skills": ["prep-pr"], "conflicts": ["stack-on"], "type": "string", "value": "<branch>",

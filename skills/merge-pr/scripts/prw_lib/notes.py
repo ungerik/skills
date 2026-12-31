@@ -241,11 +241,11 @@ def batch(root, target, collect=False, check_draft=False):
     if not selected:
         raise Problem("No numbered notes await release on this target.")
     exact = {item["version"] for item in selected.values() if item["version"]}
-    if len(exact) > 1:
+    if len({Version(value).bare for value in exact}) > 1:
         raise Problem("The notes request different exact versions. Resolve them before collecting.")
     bump = next((step for step in STEPS if any(item["bump"] == step for item in selected.values())), None)
     numbers = sorted(selected)
-    version = next(iter(exact), None)
+    version = min(exact, default=None)
     result = {"commit": commit, "prs": numbers, "bump": bump, "version": version}
     if collect or check_draft:
         branch = git_out("branch", "--show-current", cwd=root)

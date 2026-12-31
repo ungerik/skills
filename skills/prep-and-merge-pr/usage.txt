@@ -15,6 +15,7 @@ Flags:
                                  Keep notes and skip permanent versions and publication.
   --full-release                 After any requested merges, prepare and merge one
                                  reviewed release PR for all pending notes and publish.
+                                 Apply --bump or --version to that release PR.
   --base <branch>                Target branch. Default: the target of the existing PR,
                                  else the repository's default branch.
   --quick                        Emergency mode: required checks and one short review,

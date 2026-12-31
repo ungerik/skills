@@ -201,7 +201,9 @@ Use `/merge-pr 109 111 115` to merge in that order under the existing
 release policy. External dependencies apply to the first PR. Each later PR
 waits for the preceding one. A blocked PR stops the sequence. Separate threads
 can also run `/merge-pr 111 --after 109` and `/merge-pr 115 --after 111`.
-Both forms use the same local records and detect cycles. `--after-release`
+Both forms use the same local records and detect cycles. Orders survive
+interruption. To replace one, explicitly ask the agent to cancel the saved
+prerequisites for the affected PR, then give the new order. `--after-release`
 requires verified publication, including the requested PR and required
 artifacts. A testing deployment alone cannot satisfy it.
 
@@ -218,8 +220,8 @@ Choose at most one release mode.
 - `--full-release` defers the listed PRs and then prepares one release PR
   for **all** pending numbered notes, including earlier batches. It checks
   exact version requests against the highest requested bump. Normal review,
-  CI, tagging and publication rules apply. A supplied `--version` here
-  applies to the release PR. For other modes it requires a single PR.
+  CI, tagging and publication rules apply. A supplied `--version` or `--bump` here
+  applies to the release PR. For other modes an exact version requires a single PR.
 
 With no PR numbers, `/merge-pr --quick-release` and `/merge-pr --full-release`
 operate on already merged changes. They leave the current feature PR alone.
