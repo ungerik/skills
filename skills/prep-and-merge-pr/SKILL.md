@@ -1,7 +1,7 @@
 ---
 name: prep-and-merge-pr
 description: Prepare the work on the current branch as a GitHub pull request and merge it in the same run - test, review, fix and publish it, then give it its version number, wait for CI, merge, and handle optional tags and releases. It merges only if the preparation finished without errors. Use only when the user explicitly asks to both prepare and merge in one go, or calls prep-and-merge-pr. Never use it when the user asks for only one of the two, such as "open a PR" or "merge PR 123", which other skills do.
-argument-hint: "[--quick | --deep] [--base <branch>] [--bump major|minor|patch] [--no-fix] [--security] [--force] [--method squash|merge|rebase] [--tag ask|always|never] [--release ask|always|never] [--help]"
+argument-hint: "[--quick | --deep] [--base <branch> | --stack-on <PR>] [--bump major|minor|patch] [--no-fix] [--security] [--after <PR|thread>] [--after-release <PR|thread>] [--defer-release | --quick-release | --full-release] [--force] [--method squash|merge|rebase] [--tag ask|always|never] [--release ask|always|never] [--help]"
 license: MIT
 ---
 
@@ -12,7 +12,7 @@ license: MIT
 Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It prints JSON, never writes to GitHub, and explains its options with `prw <command> --help`. Read a file in `references/` when its step comes, not before.
 
 1. Check the arguments: `prw args --skill prep-and-merge-pr --harness claude|codex|antigravity|grok -- <arguments>`. Show an `error` as it is, and stop.
-   `names` in the answer says what `prep-pr`, `document-pr`, `merge-pr` and `prep-and-merge-pr` are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
+   `names` in the answer says what the installed skills are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
 2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). A dry run covers both parts, each with its own name and flags, and the condition between them. Then end.
 
 ## How the two parts fit together
@@ -64,10 +64,10 @@ Take it back with a new commit. Never remove or rewrite the release commit, beca
 
 **Ask now,** together with the questions of step 1 of part 1, so that the rest can run through:
 
-- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings that `prw settings questions` still lists, the order of merge, tag and release, and the version. Calculate it with `prw version --github --change <kind>` from the change as it is now, unless this run goes straight to part 2 with the prepared release. These `prw` calls belong to part 2, so give them `--skill merge-pr`, its arguments, and always `--base <target>`: its arguments do not contain `--base`, and without a PR the program would use the default branch. Without a PR, read the merge methods that the repository allows with `gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed`, so that a method that is not allowed is noticed now.
+- the questions of step 2 of `merge-pr.md` that can be answered now: the merge settings that `prw settings questions` still lists, the order of merge, tag and release, and the version. With a release mode, skip feature version and publication questions and use `--set mergePr.deferRelease=true` in place of the mode for preliminary questions until the PR number exists. Defer version selection until the actual target is ready for ordered or stacked merges. Otherwise calculate it with `prw version --github --change <kind>` from the change as it is now, unless this run goes straight to part 2 with the prepared release. These `prw` calls belong to part 2, so give them `--skill merge-pr`, its arguments, and always `--base <target>`: its arguments do not contain `--base`, and without a PR the program would use the default branch. Without a PR, read the merge methods that the repository allows with `gh repo view --json squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed`, so that a method that is not allowed is noticed now.
 - If `prepPr.rebase` is false: whether part 2 may rebase if the target moves or the PR is behind it, because step 3 of `merge-pr.md` does that whatever this setting says. If not, stop there instead of rebasing.
 - If the PR is a draft: whether to mark it ready before merging.
-- If the target is the branch of another open PR, that one has to be merged first. Ask whether to do only part 1, or to stop.
+- If the target is the branch of another open PR, that one has to be merged first. Prepare the child, then follow the stack wait in part 2. Never merge the parent implicitly.
 
 Save answers about `mergePr` settings only in part 2, as its step 5 says. Save those about a missing version source or changelog in part 1, because it needs them.
 
@@ -95,10 +95,10 @@ If the PR is a draft, mark it as ready only now that all of this is true, and re
 
 ## Part 2: merge
 
-Follow [references/merge-pr.md](references/merge-pr.md) from its step 1 to its step 10, with these differences:
+Prepend the prepared PR number to `arguments.merge-pr` and run `prw args --skill merge-pr -- <number> <arguments.merge-pr>`. Follow [references/merge-pr.md](references/merge-pr.md) from selection of the operation through its final report. A quick or full release runs only after this PR's verified merge. Apply these differences to the feature PR:
 
 - In step 1, read the PR, the protection and the settings anew, because this part has other flags and the PR now exists. Do not repeat the check whether the work is still needed, unless the target moved. Take a new `prw writers snapshot`.
-- In step 2, ask only what is still open or has changed. Unless this run came straight here with a prepared release, calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask unless the version picker skipped occupied numbers and requires no confirmation or other answer.
+- In step 2, ask only what is still open or has changed. Unless publication is deferred or this run came straight here with a prepared release, calculate the version again with `--pr <number>`. If it is the one the user agreed to, do not ask again. If it differs, say why and ask unless the version picker skipped occupied numbers and requires no confirmation or other answer.
 - In step 4, continue the count of review rounds from part 1.
 - In step 5, `headCommit` for the list of changed files is the commit that part 1 published. If part 1 did not run, follow what `merge-pr.md` says about continuing an earlier run.
 

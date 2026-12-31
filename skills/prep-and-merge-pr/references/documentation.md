@@ -95,7 +95,9 @@ prw notes read [--pr <number>]
 
 **When the PR has a number,** rename the file with `git mv _PR_CHANGELOG.md _PR123_CHANGELOG.md`. Later updates change this file. Keep text the user edited, and ask only if it contradicts the code. `prw notes read` reports `rename needed`, or `both, different`, which needs a question.
 
-**When merging,** `prw release prepare` moves the notes into the changelog and deletes this PR's notes file. Never change another entry or another PR's file.
+**With `mergePr.deferRelease`**, always keep a numbered file with a version request, even without a changelog. For the suggested step only, call `prw version --change <type>` without release mode flags and append `--set mergePr.deferRelease=false --set mergePr.versionPerPr=true` after the separator. Store only the step or an explicit exact request. Never assign a version here. If there is no version source agree on a step for the later batch.
+
+**When merging without deferral,** `prw release prepare` moves the notes into the changelog and deletes this PR's notes file. Never change another entry or another PR's file.
 
 ## Version step
 

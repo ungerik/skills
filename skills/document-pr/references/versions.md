@@ -34,6 +34,7 @@ The program reads the target branch, all tags, the changelog and, with `--github
 - **Older release lines:** the number is counted from the highest one of the whole repository. For a fix on a branch such as `release-1.x`, the user gives the exact number (`--version v1.9.4`). It only has to be higher than the branch's own and free. `latest` is then false, so create the GitHub release with `--latest=false`.
 - `manifests` lists further files that repeat the version. `prw release prepare` changes them.
 - Pre-releases: `v1.0.0-beta.5` is followed by `v1.0.0-beta.6`. Leaving the pre-release needs `--version v1.0.0` from the user.
+- `mergePr.deferRelease: true` takes precedence. Keep numbered notes with the requested bump on the target until the batch release. Skip per-PR version selection and publication.
 - `mergePr.versionPerPr: false`: there is no number, tag or release for this PR. Its notes go under `## [Unreleased]`.
 
 `prep-pr` only stores the step in the notes file. Only `merge-pr` assigns the number.

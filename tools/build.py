@@ -19,10 +19,10 @@ sys.path.insert(0, os.path.join(ROOT, "shared"))
 SKILLS = {
     # Which shared instructions each skill needs. The documentation rules are in all of them,
     # so that prep-pr and merge-pr work without document-pr.
-    "prep-pr": ["checks.md", "ci.md", "copilot.md", "dependencies.md", "documentation.md", "installation.md", "recovery.md",
+    "prep-pr": ["stacked.md", "checks.md", "ci.md", "copilot.md", "dependencies.md", "documentation.md", "installation.md", "recovery.md",
                 "reviews.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
-    "document-pr": ["dependencies.md", "documentation.md", "installation.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
-    "merge-pr": ["checks.md", "ci.md", "copilot.md", "dependencies.md", "documentation.md", "go-modules.md", "installation.md", "recovery.md",
+    "document-pr": ["batch.md", "dependencies.md", "documentation.md", "installation.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
+    "merge-pr": ["batch.md", "publication.md", "integration.md", "checks.md", "ci.md", "copilot.md", "dependencies.md", "documentation.md", "go-modules.md", "installation.md", "recovery.md",
                  "reviews.md", "settings.md", "situation.md", "stacked.md", "t3-code.md", "versions.md"],
 }
 
@@ -34,7 +34,11 @@ def read(path):
 
 # A combined skill needs the shared instructions of its parts, and their steps, so that it works without them.
 COMBINED = {skill: text["combines"] for skill, text in json.loads(read(os.path.join(ROOT, "shared/commands.json")))["skills"].items() if "combines" in text}
-SKILLS.update({skill: sorted({name for part in parts for name in SKILLS[part]}) for skill, parts in COMBINED.items()})
+for skill, parts in COMBINED.items():
+    SKILLS[skill] = sorted({name for part in parts for name in SKILLS[part]})
+
+# Full releases prepare a release PR even if only merge-pr is installed.
+COMBINED["merge-pr"] = ["prep-pr"]
 
 
 def steps(skill, content):

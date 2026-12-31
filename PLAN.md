@@ -48,6 +48,11 @@ Implemented in this repository: [how to install and use the skills](README.md)
 /merge-pr 123
 /merge-pr 123 --method squash --tag always --release ask
 /merge-pr 123 --force
+/merge-pr 124 --after 123
+/prep-pr --stack-on 123
+/merge-pr 123 124 --quick-release
+/document-pr --batch
+/merge-pr --full-release
 /prep-and-merge-pr
 /prep-and-merge-pr --bump minor --tag always --release never
 /prep-and-merge-pr --deep --security --method squash
@@ -77,6 +82,7 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prep-p
 | Skill | Flag | Setting it overrides, or meaning |
 | --- | --- | --- |
 | `prep-pr` | `--base <branch>` | `project.base` |
+| | `--stack-on <PR>` | Explicitly stack a child on a parent PR. |
 | | `--quick` | [Quick mode](#quick-mode). Only a flag, never a saved setting. |
 | | `--parallel [N]` | Set `reviews.execution` to `parallel`. An optional positive integer overrides `reviews.maxParallel`. |
 | | `--sequential` | Set `reviews.execution` to `sequential`. |
@@ -85,10 +91,13 @@ The slash is the Claude Code spelling. In Codex, skills are called with `$prep-p
 | | `--draft` | `prepPr.draft` |
 | | `--watch` | `prepPr.watch` |
 | | `--[no-]coderabbit`, `--[no-]greptile` | `reviews.coderabbit.enabled`, `reviews.greptile.enabled` |
-| `merge-pr` | `<number>` or `<url>` | The PR. Default: the only open PR of the current branch. |
+| `merge-pr` | `<number>` or `<url>` | One or more PRs in merge order. Defaults to the current PR except for testing deployments and full releases. |
+| | `--after`, `--after-release` | Prepare locally while waiting for a merge or verified release. Repeatable. |
+| | `--defer-release`, `--quick-release`, `--full-release` | Keep notes for later, deploy for testing or release a batch. Choose at most one. |
 | | `--force` | [Force mode](#force-mode). Only a flag, never a saved setting. |
 | | `--method`, `--tag`, `--release`, `--[no-]delete-branch` | The `mergePr` setting of that name. `--delete-branch` sets `always`, `--no-delete-branch` sets `never`. |
 | `document-pr` | `<number>` or `<url>` | The PR. Default: the PR of the current branch, if there is one. |
+| | `--batch` | Consolidate numbered notes for a release and leave the draft uncommitted. |
 | | `--level full\|essential` | `documentation.level` |
 | `prep-pr`, `merge-pr` | `--bump <step>`, `--version <number>` | Version step or exact version for this PR. Together they are an error. |
 | | `--[no-]fix` | `reviews.autoFix` |
@@ -130,6 +139,8 @@ Usage:
   /prep-pr [flags]            (in Codex: $prep-pr [flags])
 
 Flags:
+  --stack-on <PR>                Stack on this open PR in the same repository.
+                                 Conflicts with --base.
   --base <branch>                Target branch. Default: the target of the existing PR,
                                  else the repository's default branch.
   --quick                        Emergency mode: required checks and one short review,
@@ -196,15 +207,17 @@ It never merges, tags, releases or changes the version number.
 
 ```text
 document-pr <version> - keep documentation, release notes, and the title and description
-of a pull request correct.
+of a pull request correct, or collect notes for a batch release.
 
 Usage:
-  /document-pr [<number>|<url>] [flags]     (in Codex: $document-pr ...)
+  /document-pr [<number>|<url>|--batch] [flags]     (in Codex: $document-pr ...)
 
   <number>|<url>                 The PR. Default: the PR of the current branch,
                                  if there is one.
 
 Flags:
+  --batch                        Combine pending notes from the target on a release branch.
+                                 Leave edits uncommitted. Takes no PR number.
   --level <level>                full: also check and update the documentation.
                                  essential: only notes, title and description.
                                  Default: full.
@@ -216,6 +229,7 @@ Defaults are the built-in ones. Your settings can change them: see --config.
 
 Examples:
   /document-pr
+  /document-pr --batch
   /document-pr 123 --level essential
   /document-pr 123 --dry-run
 
@@ -230,15 +244,25 @@ It never commits, pushes, creates or merges PRs, tags or releases.
 `/merge-pr --help` prints:
 
 ```text
-merge-pr <version> - bring an existing pull request up to date, give it its version number,
-wait for CI, verify the merge and handle optional tags and releases.
+merge-pr <version> - prepare and merge pull requests in order, verify each merge,
+and optionally deploy or publish accumulated changes.
 
 Usage:
-  /merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)
+  /merge-pr [<number>|<url> ...] [flags]    (in Codex: $merge-pr ...)
 
-  <number>|<url>                 The PR. Default: the only open PR of the current branch.
+  <number>|<url>                 PRs in merge order. Default: this branch's only open PR.
+                                 Without PRs, --quick-release and --full-release use
+                                 already merged changes and skip the current branch.
 
 Flags:
+  --after <PR|thread>            Prepare locally now. Wait for this PR to merge.
+                                 Repeat for multiple PRs or T3 threads.
+  --after-release <PR|thread>    Also require verified publication. Repeatable.
+  --defer-release                Keep numbered notes for later. Skip version, tag and release.
+  --quick-release                Deploy for testing once after any requested merges.
+                                 Keep notes and skip permanent versions and publication.
+  --full-release                 After any requested merges, prepare and merge one
+                                 reviewed release PR for all pending notes and publish.
   --force                        Do not wait for optional checks that are still running.
                                  Never bypasses required ones. Default: off.
   --method <method>              squash, merge or rebase. Default: squash.
@@ -261,6 +285,10 @@ Tagging before merge needs explicit approval and a merge commit.
 
 Examples:
   /merge-pr 123
+  /merge-pr 124 --after 123
+  /merge-pr 123 124 --defer-release
+  /merge-pr 125 126 --quick-release
+  /merge-pr --full-release
   /merge-pr 123 --method squash --tag always --release ask
   /merge-pr 123 --force
   /merge-pr 123 --dry-run
@@ -270,6 +298,7 @@ A normal run can:
   - run the project's checks, and have its own larger changes reviewed, which sends
     code to the reviewers' AI providers
   - let other models correct documentation, which sends the change to their providers
+  - deploy for testing or prepare, review and merge a release PR if requested
   - commit the version number and the changelog entry
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so
@@ -307,6 +336,7 @@ A normal run can:
   - run the project's checks, and send the code to the AI providers of the reviewers
     and of the models that write the documentation
   - push the branch, create or update the PR, answer Copilot comments
+  - deploy for testing or prepare, review and merge a release PR if requested
   - commit the version number and the changelog entry
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so
@@ -363,6 +393,7 @@ A JSON Schema, `ship-request.schema.json`, describes every key, type, allowed va
 | `project.versionSource` | `"auto"` | `"auto"`: `VERSION` if it exists, else ask once. Also `"VERSION"`, `"tag"`, `"manifest:<path>"` or `"none"`. |
 | `project.changelog` | `"auto"` | `"auto"`: `CHANGELOG.md` if it exists, else ask once. Also a path, or `"none"`. |
 | `project.manifests` | `"auto"` | Further files that repeat the version, such as `package.json`. Auto: files that contain the current version in their version field. |
+| `project.quickDeploy` | `"auto"` | Use an existing testing deployment or documented lightweight path. A workflow name selects the testing workflow and `"none"` disables it. |
 | `project.prepareCommand` | `null` | Used by `merge-pr` and `prep-and-merge-pr`: runs after the new version is written, as the last edit before the release commit. |
 | `project.tagCommand` | `null` | Used by `merge-pr` and `prep-and-merge-pr`: the repository's own tag or release script, instead of the built-in steps. |
 | `documentation.level` | `"full"` | `"full"`, or `"essential"` for only the notes, title and description. |
@@ -414,6 +445,7 @@ Every reviewer except CodeRabbit, Greptile and Copilot has these keys: `enabled`
 | `prepPr.watch` | `false` | After publishing, stay for CI and feedback. Ignored by `prep-and-merge-pr`. |
 | `mergePr.method` | `"squash"` | `"squash"`, `"merge"` or `"rebase"`. |
 | `mergePr.message` | `"notes"` | Message of a squash commit. `"notes"`: the PR's title and number, its release notes, and other people who wrote commits. `"github"`: what the repository setting on GitHub produces. See [step 7](#7-merge). |
+| `mergePr.deferRelease` | `false` | Retain numbered notes for a later batch release. Overrides per-PR versioning. |
 | `mergePr.versionPerPr` | `true` | One version per PR. `prep-pr` reads it too. |
 | `mergePr.confirmVersion` | `true` | Confirm the actual number before using it. |
 | `mergePr.tag` | `"ask"` | `"ask"`, `"always"` or `"never"`. |
@@ -1066,6 +1098,8 @@ Inside T3 Code, use its own tools for PRs and checks, so that the PR is visible 
 
 ## document-pr
 
+`--batch` follows [batch notes](shared/references/batch.md) and ends with an uncommitted draft. The steps below apply to one branch or PR.
+
 `document-pr` replaces the need for a separate documentation skill. It does three jobs: keep the documentation correct, manage the release notes and changelog, and write the PR's title and description.
 
 ### What it may change
@@ -1273,6 +1307,8 @@ Unless `--watch` or `prepPr.watch` enables watching, stop here without waiting f
 If a check fails or a required one cannot run, say so and ask whether to publish anyway, as a draft or not. The description says at the top that this was a quick PR, and lists what has not been checked.
 
 ## merge-pr, step by step
+
+For several PRs, use [ordered calls](shared/references/integration.md) to plan and prepare the chain, then apply the single-PR steps below to each PR in order. With `--defer-release` retain the numbered notes and version request through verification. `--quick-release` and `--full-release` defer each listed feature, then run [deployment or publication](shared/references/publication.md) once. Without PR numbers these two modes use the target directly.
 
 ### 1. Find the PR and read its state
 
@@ -1529,15 +1565,9 @@ GitHub starts no tag-triggered workflows when more than three tags are pushed at
 
 ### Stacked pull requests
 
-PR #124 builds on #123. Its branch therefore also contains `_PR123_CHANGELOG.md`, but it owns only `_PR124_CHANGELOG.md`.
+Use [local speculative preparation](shared/references/integration.md) by default for ordered PRs. Only `--stack-on` requests creating a native stack. Detect existing layers, verify parent boundaries and merge only the bottom open PR as described in [stack handling](shared/references/stacked.md).
 
-1. Merge #123 first. Before that, note the last commit of its branch.
-2. If the branch of #123 is deleted, GitHub points #124 at the target of #123 by itself. Check that, and change it if needed.
-3. The squash gave the changes of #123 a new commit. Move only the commits of #124: `git rebase --onto origin/main <last commit of #123>`.
-4. Compare the diff of #124 before and after. It must contain only its own changes.
-5. Continue with `/merge-pr 124`. Its version is counted from the new state of the target.
-
-If the boundary between the two PRs cannot be found, ask. The notes file of #123 disappears through its own release commit, never by hand. Reviews of #124 always compare with the branch of #123, not with `main`.
+For multiple predecessors, follow [ordered merges and releases](docs/commands.md#ordered-merges-and-releases). `merge-pr` can retain numbered notes until a full release. Quick deployments leave that batch open.
 
 ## Adding parallel reviews to an existing implementation
 
@@ -1601,7 +1631,7 @@ schema/
 tests/
 ```
 
-- **Each skill folder is complete.** `prep-pr`, `merge-pr` and `prep-and-merge-pr` contain a copy of the documentation instructions, and `prep-and-merge-pr` also contains the steps of `prep-pr` and `merge-pr`, so each skill works without the others being installed. A script (`tools/build.py`) copies shared files from `shared/` and `schema/` and extracts those steps from the `SKILL.md` of `prep-pr` and `merge-pr`, so it has to run again after changing any of them. A test fails if the generated files are out of date.
+- **Each skill folder is complete.** `prep-pr`, `merge-pr` and `prep-and-merge-pr` contain a copy of the documentation instructions, `merge-pr` includes the preparation steps for full releases, and `prep-and-merge-pr` also contains the steps of `prep-pr` and `merge-pr`, so each skill works without the others being installed. A script (`tools/build.py`) copies shared files from `shared/` and `schema/` and extracts those steps from the `SKILL.md` of `prep-pr` and `merge-pr`, so it has to run again after changing any of them. A test fails if the generated files are out of date.
 - **`SKILL.md` stays short:** first the rule for [`--help`](#what---help-does), then the steps, decisions and safety rules. Details such as calling reviewers, Copilot, versions and settings are in `references/` and are read when that step comes.
 - **The helper program does what must be exact:** reading, merging and explaining settings, checking them against the schema, finding and identifying skills, measuring inputs and keeping the record of results, calculating versions, reading the notes file, inserting the changelog entry, and listing Go modules and tags. It uses only the Python 3 standard library, prints JSON, and never writes to GitHub.
 - **The agent does what needs judgment:** whether work is outdated, conflicts, notes, checking findings, fixes, questions, and all writes to GitHub.

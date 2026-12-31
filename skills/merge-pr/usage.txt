@@ -1,12 +1,22 @@
-merge-pr 0.16.0 - bring an existing pull request up to date, give it its version number,
-wait for CI, verify the merge and handle optional tags and releases.
+merge-pr 0.16.0 - prepare and merge pull requests in order, verify each merge,
+and optionally deploy or publish accumulated changes.
 
 Usage:
-  /merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)
+  /merge-pr [<number>|<url> ...] [flags]    (in Codex: $merge-pr ...)
 
-  <number>|<url>                 The PR. Default: the only open PR of the current branch.
+  <number>|<url>                 PRs in merge order. Default: this branch's only open PR.
+                                 Without PRs, --quick-release and --full-release use
+                                 already merged changes and skip the current branch.
 
 Flags:
+  --after <PR|thread>            Prepare locally now. Wait for this PR to merge.
+                                 Repeat for multiple PRs or T3 threads.
+  --after-release <PR|thread>    Also require verified publication. Repeatable.
+  --defer-release                Keep numbered notes for later. Skip version, tag and release.
+  --quick-release                Deploy for testing once after any requested merges.
+                                 Keep notes and skip permanent versions and publication.
+  --full-release                 After any requested merges, prepare and merge one
+                                 reviewed release PR for all pending notes and publish.
   --force                        Do not wait for optional checks that are still running.
                                  Never bypasses required ones. Default: off.
   --method <method>              squash, merge or rebase. Default: squash.
@@ -50,6 +60,10 @@ Tagging before merge needs explicit approval and a merge commit.
 
 Examples:
   /merge-pr 123
+  /merge-pr 124 --after 123
+  /merge-pr 123 124 --defer-release
+  /merge-pr 125 126 --quick-release
+  /merge-pr --full-release
   /merge-pr 123 --method squash --tag always --release ask
   /merge-pr 123 --force
   /merge-pr 123 --dry-run
@@ -59,6 +73,7 @@ A normal run can:
   - run the project's checks, and have its own larger changes reviewed, which sends
     code to the reviewers' AI providers
   - let other models correct documentation, which sends the change to their providers
+  - deploy for testing or prepare, review and merge a release PR if requested
   - commit the version number and the changelog entry
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so

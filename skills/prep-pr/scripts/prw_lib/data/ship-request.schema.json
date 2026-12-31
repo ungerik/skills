@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Settings of prep-pr, document-pr, merge-pr and prep-and-merge-pr (.ship-request.json)",
+  "title": "Ship Request settings (.ship-request.json)",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "$schema": {"type": "string", "description": "Path to a local copy of this schema, for editors."},
-    "verbose": {"type": "boolean", "default": false, "description": "More detailed progress messages, in all four skills."},
+    "verbose": {"type": "boolean", "default": false, "description": "More detailed progress messages, in all skills."},
     "project": {
       "type": "object",
       "additionalProperties": false,
@@ -40,6 +40,7 @@
           "description": "Further files that repeat the version, such as package.json.",
           "anyOf": [{"const": "auto"}, {"type": "array", "items": {"type": "string", "minLength": 1}}]
         },
+        "quickDeploy": {"type": "string", "default": "auto", "minLength": 1, "description": "Testing deployment workflow name, auto for existing deployments or none to disable."},
         "prepareCommand": {"default": null, "description": "Used by merge-pr: runs as the last edit before the release commit.", "anyOf": [{"type": "null"}, {"$ref": "#/$defs/command"}]},
         "tagCommand": {"default": null, "description": "Used by merge-pr: the repository's own tag or release script.", "anyOf": [{"type": "null"}, {"$ref": "#/$defs/command"}]}
       }
@@ -188,6 +189,7 @@
       "properties": {
         "method": {"enum": ["squash", "merge", "rebase"], "default": "squash"},
         "message": {"enum": ["notes", "github"], "default": "notes", "description": "Message of a squash commit. notes: title, number, release notes and co-authors. github: what the repository setting on GitHub produces."},
+        "deferRelease": {"type": "boolean", "default": false, "description": "Keep numbered notes on merge for a later batch release. Overrides versionPerPr."},
         "versionPerPr": {"type": "boolean", "default": true, "description": "One version per PR. prep-pr reads it too."},
         "confirmVersion": {"type": "boolean", "default": true, "description": "Confirm the number unless the PR changelog already contains the proposed version and the skill picks the next free one. Other required confirmations still apply."},
         "tag": {"enum": ["ask", "always", "never"], "default": "ask"},

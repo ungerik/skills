@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from . import checks, ci, coverage, doctor, documentation, flags, github, golang, install, naming, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
+from . import checks, ci, coverage, doctor, documentation, flags, github, golang, install, integration, naming, notes, records, release, reviewers, scheduling, settings, situation, skills, versions
 from .util import Problem, hide_secrets, inside, read_text, repo_root, resolve, show_file, target_ref, time_limit, turn_hooks_off, without_secrets, write_atomic
 
 SKILLS = naming.NAMES
@@ -57,11 +57,15 @@ def cmd_args(options):
     parsed = flags.parse(options.skill, options.arguments)
     if parsed["mode"] not in ("help", "skill-version"):
         settings._override_tree(parsed["overrides"])  # report a wrong value now, not in the middle of the run
-    if parsed["mode"] in ("run", "dry-run") and (parsed["pr"] or {}).get("repository"):
-        # All later commands use only the number, which exists in this repository, too.
-        here = github.repository(repo_root())
-        if here.lower() != parsed["pr"]["repository"].lower():
-            raise Problem(f"This PR belongs to {parsed['pr']['repository']}, but this folder is {here}. Run the skill in a clone of that repository.")
+    if parsed["mode"] in ("run", "dry-run"):
+        refs = [parsed["pr"], parsed["options"].get("stack-on"), *parsed.get("queue", [])]
+        for key in ("after", "after-release"):
+            refs.extend(parsed["options"].get(key, []))
+        repositories = {ref["repository"] for ref in refs if ref and ref.get("repository")}
+        here = github.repository(repo_root()) if repositories else None
+        for repo in sorted(repositories):
+            if here.lower() != repo.lower():
+                raise Problem(f"This PR belongs to {repo}, but this folder is {here}. Run the skill in a clone of that repository.")
     if parsed["mode"] not in ("help", "skill-version"):
         if "prefix" in parsed["options"] and not parsed["options"]["prefix"]:
             parsed["options"]["prefix"] = install.proposed_prefix(skills.current_root())
@@ -73,7 +77,7 @@ def cmd_settings(options):
     parsed, loaded = _context(options)
     root, target = loaded["root"], loaded["target"]
     if options.action == "questions":
-        versioned = loaded["values"]["mergePr"]["versionPerPr"] and (
+        versioned = not loaded["values"]["mergePr"]["deferRelease"] and loaded["values"]["mergePr"]["versionPerPr"] and (
             not root or versions.effective_source(root, target, loaded["values"]["project"]["versionSource"]) != "none")
         return {"questions": settings.merge_questions(loaded, parsed["overrides"], not options.no_race, versioned)}
     source, changelog = _source(options, root, target, loaded) if root else (None, None)
@@ -183,6 +187,8 @@ def cmd_version(options):
     parsed, loaded = _context(options)
     root, target = loaded["root"] or repo_root(), loaded["target"]
     source, changelog = _source(options, root, target, loaded)
+    if loaded["values"]["mergePr"]["deferRelease"]:
+        return {"source": source, "next": None, "why": "Keep the numbered notes for a batch release."}
     source = _need(source, "There is no VERSION file. Ask where versions should come from, and save the answer.")
     if source == "none":
         return {"source": "none", "next": None, "why": "This repository has no versions."}
@@ -244,9 +250,13 @@ def cmd_release(options):
         if not text:
             raise Problem(f"The changelog contains no section for {options.version}.")
         return text
-    source = _need(source, "There is no VERSION file. Ask where versions should come from, and save the answer.")
-    changelog = _need(changelog, "There is no CHANGELOG.md. Ask where release notes should go, and save the answer.")
+    deferred = loaded["values"]["mergePr"]["deferRelease"]
+    if not deferred or options.action not in ("verify", "prepare") or options.pre_merge_tag:
+        source = _need(source, "There is no VERSION file. Ask where versions should come from, and save the answer.")
+        changelog = _need(changelog, "There is no CHANGELOG.md. Ask where release notes should go, and save the answer.")
     if options.action == "prepare":
+        if deferred:
+            raise Problem("Keep numbered notes for a batch release. Skip release preparation.")
         version = options.version
         if version and not options.manifest:
             current = versions.survey(root, target, source, changelog)["current"]
@@ -275,7 +285,7 @@ def cmd_release(options):
     mirrors = options.manifest or loaded["values"]["project"]["manifests"]
     return release.verify(root, options.commit, options.tested, options.pr, options.version, changelog, [*titles, *options.title],
                           source, () if mirrors == "auto" else mirrors, pre_merge_tag=options.pre_merge_tag,
-                          tag_base=options.tag_base, open_target=target if resume else None)
+                          tag_base=options.tag_base, open_target=target if resume else None, deferred=deferred)
 
 
 def cmd_go(options):
@@ -285,13 +295,25 @@ def cmd_go(options):
     return golang.tags(root, _need(options.version, "tags needs --version."), options.include)
 
 
+def cmd_batch(options):
+    parsed, loaded = _context(options)
+    if options.action == "collect" and parsed["mode"] != "run":
+        raise Problem("Use batch plan in read-only modes.")
+    root = loaded["root"] or repo_root()
+    if options.action == "check":
+        return notes.pending(root, options.commit or "HEAD", _need(options.pr, "check needs --pr."))
+    return notes.batch(root, loaded["target"], collect=options.action == "collect", check_draft=options.action == "check-draft")
+
+
 def cmd_github(options):
     root = repo_root()
     if options.action == "ci":
         with time_limit(options.started + 15):
             return ci.snapshot(root, options.repo, options.commit, options.workflow, options.event)
     if options.action == "find":
-        return github.find_number(root)
+        return github.find_number(root, options.branch)
+    if options.action == "stack":
+        return github.stack(root, _need(options.pr, "stack needs --pr."), options.repo)
     if options.action == "protection":
         return github.protection(root, _need(options.branch, "protection needs --branch."), options.repo)
     return github.read_pr(root, _need(options.pr, "pr needs --pr."), options.repo)
@@ -480,7 +502,7 @@ def cmd_record(options):
 
 
 def _parser():
-    parser = argparse.ArgumentParser(prog="prw.py", description="Exact, repeatable parts of prep-pr, document-pr, merge-pr and prep-and-merge-pr. Never writes to GitHub.",
+    parser = argparse.ArgumentParser(prog="prw.py", description="Exact, repeatable parts of Ship Request. Never writes to GitHub.",
                                      epilog="Everything after -- are the arguments of the skill call.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
@@ -557,7 +579,7 @@ def _parser():
     command = add("go", cmd_go, "Go modules and their tags", ("modules", "tags"))
     command.add_argument("--version")
     command.add_argument("--include", action="append", default=[], help="folder of a module confirmed as released")
-    command = add("github", cmd_github, "read a PR, Actions progress or branch protection", ("find", "pr", "ci", "protection"))
+    command = add("github", cmd_github, "read a PR, Actions progress or branch protection", ("find", "pr", "ci", "protection", "stack"))
     command.add_argument("--commit", help="ci: full commit SHA for a single Actions snapshot")
     command.add_argument("--workflow", help="ci: workflow filename or ID for a duration preview")
     command.add_argument("--event", help="ci: trigger for the preview, such as pull_request")
@@ -600,6 +622,15 @@ def _parser():
     choice = command.add_mutually_exclusive_group()
     choice.add_argument("--prefix", nargs="?", const=True, help=f"put this in front of the names. Without a value, the one already used, else {naming.PROPOSED_PREFIX}")
     choice.add_argument("--no-prefix", action="store_true", help="use the names without a prefix")
+    command = add("batch", cmd_batch, "validate or collect pending notes for one release PR", ("plan", "collect", "check", "check-draft"))
+    command.add_argument("--pr", type=int)
+    command.add_argument("--commit")
+    command = add("integration", integration.command, "order PRs and prepare local rebases",
+                  ("plan", "register", "clear", "prepare", "save", "show", "replay", "forget"))
+    for flag in ("pr", "after", "after-release", "defer"):
+        command.add_argument("--" + flag, type=int, action="append", default=[])
+    for flag in ("head", "onto", "boundary", "worktree", "record"):
+        command.add_argument("--" + flag)
     add("record", cmd_record, "show the stored check results")
     return parser
 

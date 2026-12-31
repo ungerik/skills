@@ -5,6 +5,8 @@ Usage:
   /prep-pr [flags]            (in Codex: $prep-pr [flags])
 
 Flags:
+  --stack-on <PR>                Stack on this open PR in the same repository.
+                                 Conflicts with --base.
   --base <branch>                Target branch. Default: the target of the existing PR,
                                  else the repository's default branch.
   --quick                        Emergency mode: required checks and one short review,

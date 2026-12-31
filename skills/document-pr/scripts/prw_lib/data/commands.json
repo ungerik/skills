@@ -26,15 +26,16 @@
     "document-pr": {
       "summary": [
         "document-pr - keep documentation, release notes, and the title and description",
-        "of a pull request correct."
+        "of a pull request correct, or collect notes for a batch release."
       ],
-      "usage": "/document-pr [<number>|<url>] [flags]     (in Codex: $document-pr ...)",
+      "usage": "/document-pr [<number>|<url>|--batch] [flags]     (in Codex: $document-pr ...)",
       "pr": [
         "The PR. Default: the PR of the current branch,",
         "if there is one."
       ],
       "examples": [
         "/document-pr",
+        "/document-pr --batch",
         "/document-pr 123 --level essential",
         "/document-pr 123 --dry-run"
       ],
@@ -48,17 +49,23 @@
     },
     "merge-pr": {
       "summary": [
-        "merge-pr - bring an existing pull request up to date, give it its version number,",
-        "wait for CI, verify the merge and handle optional tags and releases."
+        "merge-pr - prepare and merge pull requests in order, verify each merge,",
+        "and optionally deploy or publish accumulated changes."
       ],
-      "usage": "/merge-pr [<number>|<url>] [flags]        (in Codex: $merge-pr ...)",
-      "pr": ["The PR. Default: the only open PR of the current branch."],
+      "usage": "/merge-pr [<number>|<url> ...] [flags]    (in Codex: $merge-pr ...)",
+      "pr": ["PRs in merge order. Default: this branch's only open PR.",
+             "Without PRs, --quick-release and --full-release use",
+             "already merged changes and skip the current branch."],
       "notes": ["It normally confirms the version. It asks about tag and release until the",
                 "repository's .ship-request.json decides them. If GitHub cannot prevent a merge",
                 "of another PR in the last seconds, it asks until any settings file decides.",
                 "Tagging before merge needs explicit approval and a merge commit."],
       "examples": [
         "/merge-pr 123",
+        "/merge-pr 124 --after 123",
+        "/merge-pr 123 124 --defer-release",
+        "/merge-pr 125 126 --quick-release",
+        "/merge-pr --full-release",
         "/merge-pr 123 --method squash --tag always --release ask",
         "/merge-pr 123 --force",
         "/merge-pr 123 --dry-run"
@@ -67,6 +74,7 @@
         ["rebase and push the PR's branch, fix failures, and answer Copilot comments"],
         ["run the project's checks, and have its own larger changes reviewed, which sends", "code to the reviewers' AI providers"],
         ["let other models correct documentation, which sends the change to their providers"],
+        ["deploy for testing or prepare, review and merge a release PR if requested"],
         ["commit the version number and the changelog entry"],
         ["merge the PR, and delete its branch on GitHub"],
         ["push tags and publish a GitHub release, if you agree or your settings say so"],
@@ -95,6 +103,7 @@
         ["rebase, rename and commit to your branch, and edit files to fix findings"],
         ["run the project's checks, and send the code to the AI providers of the reviewers", "and of the models that write the documentation"],
         ["push the branch, create or update the PR, answer Copilot comments"],
+        ["deploy for testing or prepare, review and merge a release PR if requested"],
         ["commit the version number and the changelog entry"],
         ["merge the PR, and delete its branch on GitHub"],
         ["push tags and publish a GitHub release, if you agree or your settings say so"],
@@ -105,7 +114,21 @@
     }
   },
   "flags": [
-    {"name": "base", "skills": ["prep-pr"], "type": "string", "value": "<branch>",
+    {"name": "after", "skills": ["merge-pr"], "type": "dependency", "repeat": true, "value": "<PR|thread>",
+     "help": ["Prepare locally now. Wait for this PR to merge.", "Repeat for multiple PRs or T3 threads."]},
+    {"name": "after-release", "skills": ["merge-pr"], "type": "dependency", "repeat": true, "value": "<PR|thread>",
+     "help": ["Also require verified publication. Repeatable."]},
+    {"name": "stack-on", "skills": ["prep-pr"], "type": "pr", "value": "<PR>", "conflicts": ["base"],
+     "help": ["Stack on this open PR in the same repository.", "Conflicts with --base."]},
+    {"name": "defer-release", "skills": ["merge-pr"], "type": "boolean", "conflicts": ["quick-release", "full-release"],
+     "help": ["Keep numbered notes for later. Skip version, tag and release."]},
+    {"name": "quick-release", "skills": ["merge-pr"], "type": "boolean", "conflicts": ["defer-release", "full-release"],
+     "help": ["Deploy for testing once after any requested merges.", "Keep notes and skip permanent versions and publication."]},
+    {"name": "full-release", "skills": ["merge-pr"], "type": "boolean", "conflicts": ["defer-release", "quick-release"],
+     "help": ["After any requested merges, prepare and merge one", "reviewed release PR for all pending notes and publish."]},
+    {"name": "batch", "skills": ["document-pr"], "type": "boolean",
+     "help": ["Combine pending notes from the target on a release branch.", "Leave edits uncommitted. Takes no PR number."]},
+    {"name": "base", "skills": ["prep-pr"], "conflicts": ["stack-on"], "type": "string", "value": "<branch>",
      "sets": {"project.base": "$value"}, "default": "auto",
      "help": ["Target branch. Default: the target of the existing PR,", "else the repository's default branch."]},
     {"name": "quick", "skills": ["prep-pr"], "type": "boolean", "default": false, "conflicts": ["deep"],

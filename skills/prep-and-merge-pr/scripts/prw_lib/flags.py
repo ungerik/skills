@@ -94,6 +94,15 @@ def parse_pr(text):
 
 
 def _convert(flag, text):
+    if flag["type"] in ("pr", "dependency"):
+        pr = parse_pr(text)
+        if pr:
+            return pr
+        if flag["type"] == "dependency":
+            match = re.fullmatch(r"(?:t3-thread://v2/([\w-]+)/)?([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}|mcp:launch:[0-9a-fA-F]+)", text)
+            if match:
+                return {"threadId": match[2], **({"environmentId": match[1]} if match[1] else {})}
+        raise Problem(f"--{flag['name']} needs {flag['value']}.")
     if flag["type"] == "integer":
         if not re.fullmatch(r"[0-9]+", text):
             raise Problem(f"--{flag['name']} needs a whole number, not {text!r}.")
@@ -137,6 +146,7 @@ def parse(skill, arguments):
         if flag.get("negatable"):
             known["--no-" + flag["name"]] = (flag, False)
 
+    merge_flags = []
     modes, index, limits = [], 0, {part: [] for part in parts}
     while index < len(arguments):
         start, argument = index, arguments[index]
@@ -148,6 +158,9 @@ def parse(skill, arguments):
                     "Expected a PR number, a PR URL or a flag." if takes_pr else "Expected a flag."))
             if not takes_pr:
                 raise Problem(f"{naming.own_name(skill)} works on the current branch and takes no PR number.")
+            if skill == "merge-pr":
+                result.setdefault("queue", []).append(pr)
+                continue
             if result["pr"]:
                 raise Problem("Give only one PR.")
             result["pr"] = pr
@@ -177,7 +190,11 @@ def parse(skill, arguments):
             if other in result["given"]:
                 raise Problem(f"--{flag['name']} and --{other} cannot be used together.")
         result["given"].append(flag["name"])
+        if skill == "merge-pr":
+            merge_flags.append((flag["name"], arguments[start:index]))
         for part in parts:
+            if part == "prep-pr" and flag["name"] in ("version", "bump") and "--full-release" in arguments:
+                continue  # The request applies to the final release, not to the feature.
             if flag.get("common") or part in flag["skills"]:
                 result["arguments"][part] += arguments[start:index]
             else:
@@ -195,6 +212,8 @@ def parse(skill, arguments):
         elif flag.get("sets"):
             for path, setting in _settings_for(flag, value):
                 result["overrides"].append({"path": path, "value": setting, "flag": name})
+        elif flag.get("repeat"):
+            result["options"].setdefault(flag["name"], []).append(value)
         else:
             result["options"][flag["name"]] = value
     for part in parts:
@@ -203,6 +222,10 @@ def parse(skill, arguments):
         raise Problem("Use only one of " + ", ".join("--" + mode for mode in modes) + ".")
     if modes:
         result["mode"] = modes[0]
+    if result["pr"] and result["options"].get("batch"):
+        raise Problem("--batch collects merged notes and takes no PR number.")
+    if skill in ("merge-pr", "prep-and-merge-pr"):
+        _route_merges(result, merge_flags)
     if "prefix" in result["options"]:
         if result["mode"] != "install":
             raise Problem("--prefix only works together with --install.")
@@ -215,3 +238,63 @@ def parse(skill, arguments):
         if settings.get(explicit, "reviews.gstackReview.level") in ("deep", "all"):
             raise Problem("--quick cannot be used together with deep or all reviews.")
     return result
+
+
+def _route_merges(result, flags):
+    """Expand ordered merges into ordinary, independently resumable single-PR calls."""
+    options = result["options"]
+    queue = result.get("queue", [])
+    numbers = [pr["number"] for pr in queue]
+    if len(set(numbers)) != len(numbers):
+        raise Problem("Give each PR only once, in merge order.")
+    if len(queue) == 1:
+        result["pr"] = result.pop("queue")[0]
+    dependencies = ("after", "after-release")
+    if any(item.get("number") in numbers for key in dependencies for item in options.get(key, [])):
+        raise Problem("A PR cannot depend on itself or a later PR in the list.")
+
+    release = next((name for name in ("quick-release", "full-release") if options.get(name)), None)
+    combined = "arguments" in result
+    standalone = bool(release) and not numbers and not combined
+    if standalone and any(key in options for key in dependencies):
+        raise Problem("Give the PR to merge when combining a release with --after or --after-release.")
+    if standalone and release == "quick-release" and ("bump" in options or "version" in options):
+        raise Problem("A testing deployment has no version. Give a PR to record a version request.")
+    if len(numbers) > 1 and "version" in options and release != "full-release":
+        raise Problem("An exact --version needs one PR or --full-release.")
+    publication = ("mergePr.tag", "mergePr.release")
+    if release or options.get("defer-release"):
+        explicit, _ = settings._override_tree(result["overrides"])
+        if release != "full-release" and any(settings.get(explicit, path) == "always"
+                                             for path in publication):
+            raise Problem("Deferred changes cannot be tagged or published. Use --full-release.")
+        if release == "full-release" and any(settings.get(explicit, path) == "never"
+                                             for path in publication):
+            raise Problem("--full-release requires both tagging and publication.")
+        flag = "--" + (release or "defer-release")
+        publishing = standalone and release == "full-release"
+        result["overrides"].append({"path": "mergePr.deferRelease", "value": not publishing, "flag": flag})
+        if publishing:
+            result["overrides"].append({"path": "mergePr.versionPerPr", "value": True, "flag": flag})
+        if combined:
+            result["arguments"]["prep-pr"] += ["--set", "mergePr.deferRelease=true"]
+            return
+    if not release and len(numbers) < 2:
+        return
+
+    # Only the first PR takes external dependencies. The rest inherit them transitively.
+    common = [arg for name, args in flags if name not in (*dependencies, "quick-release", "full-release") for arg in args]
+    first = [arg for name, args in flags if name in dependencies for arg in args]
+    feature = common
+    if release:
+        result["releaseOnly"] = not numbers
+        if release == "full-release":
+            result["releaseArguments"] = common + ["--set", "mergePr.deferRelease=false", "--set", "mergePr.versionPerPr=true"]
+        final_only = ("tag", "release", "version", "bump") if release == "full-release" else ()
+        feature = [arg for name, args in flags if name not in (*dependencies, release, *final_only)
+                   for arg in args] + ["--defer-release"]
+        # A --set object can contain publication decisions as well as other merge settings.
+        if release == "full-release" and any(settings.get(explicit, path) == "always" for path in publication):
+            feature += ["--tag", "never", "--release", "never"]
+    result["merges"] = [[str(number), *feature, *(["--after", str(numbers[i - 1])] if i else first)]
+                        for i, number in enumerate(numbers)]

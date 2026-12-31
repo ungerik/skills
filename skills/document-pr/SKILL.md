@@ -1,7 +1,7 @@
 ---
 name: document-pr
-description: Check and update documentation, release notes, and the title and description of a GitHub pull request, so that they match the change. Use when the user asks to document a pull request or branch, write or update a PR description or release notes for it, or calls document-pr. It never commits, pushes, merges or releases.
-argument-hint: "[<number>|<url>] [--level full|essential] [--dry-run] [--help]"
+description: Check and update documentation, release notes, and the title and description of a GitHub pull request, so that they match the change. Use --batch to consolidate pending notes for a release. Use when the user asks to document a pull request or branch, write or update a PR description or release notes for it, or calls document-pr. It never commits, pushes, merges or releases.
+argument-hint: "[<number>|<url>|--batch] [--level full|essential] [--dry-run] [--help]"
 license: MIT
 ---
 
@@ -12,7 +12,7 @@ license: MIT
 Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It prints JSON, never writes to GitHub, and explains its options with `prw <command> --help`. Read a file in `references/` when its step comes, not before.
 
 1. Check the arguments: `prw args --skill document-pr --harness claude|codex|antigravity|grok -- <arguments>`. Show an `error` as it is, and stop.
-   `names` in the answer says what `prep-pr`, `document-pr`, `merge-pr` and `prep-and-merge-pr` are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
+   `names` in the answer says what the installed skills are called here, because a copy can have a prefix, such as `erik-merge-pr`. Use these names in everything the user sees, including commands to run next. `null` means that this skill was not found: say so when you name it. The names in these instructions and in `prw` commands stay as they are.
 2. If `mode` is `install`, follow [references/installation.md](references/installation.md). If it is `config`, `doctor` or `dry-run`, follow "Modes that change nothing" in [references/settings.md](references/settings.md). Then end.
 
 ## Rules
@@ -34,6 +34,8 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 **Progress messages:** always say what starts and finishes in each larger step, important decisions, blockers, and the final result. If the setting `verbose` is true, add one short line for each smaller action, skip and decision, with reason and evidence. Never show internal reasoning, tokens or complete tool output.
 
 ## Steps
+
+For `--batch`, follow [batch notes](references/batch.md) and end before the single-PR steps below.
 
 1. **Look.** Read [references/settings.md](references/settings.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md). Check with `prw dependencies` ([references/dependencies.md](references/dependencies.md)) only `updateNotice`, `git`, `gh` and `documentationWriters`: this skill uses no reviewers. Find the PR: the given one, else the PR of the current branch, else work without one. A URL must belong to the repository of this folder, which `prw args` checks.
    - The PR is already merged or closed: say so and stop.
