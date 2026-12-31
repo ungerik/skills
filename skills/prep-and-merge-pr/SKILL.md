@@ -30,6 +30,8 @@ This skill runs all of `prep-pr` and then all of `merge-pr`. Their instructions 
 
 ## Before part 1
 
+For an existing PR or `--stack-on`, resolve [stack membership](references/stacked.md) before recovery and preliminary questions. Use the ultimate target for policy, protection and merge questions. Keep the parent as the child’s PR base until it lands.
+
 **Continue an earlier run where it stopped.** Find the PR of this branch and check it before any edit, with [references/recovery.md](references/recovery.md) and "Before the first push" in [references/ci.md](references/ci.md). The first row that fits counts:
 
 | Situation | Action |

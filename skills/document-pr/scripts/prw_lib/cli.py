@@ -125,10 +125,17 @@ def cmd_doctor(options):
     return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options), parsed, check_updates=not options.skip_update_check)[0]
 
 
+def _comparison_base(options, loaded):
+    """Policy always comes from --base. Only the comparison can use the pinned stack parent."""
+    if options.stack_range is None:
+        return loaded["target"]
+    return integration.stack_parent(loaded["root"] or repo_root(), loaded["target"], options.stack_range)
+
+
 def cmd_situation(options):
     _, loaded = _context(options)
     root = loaded["root"] or repo_root()
-    return situation.read(root, loaded["target"], options.pr)
+    return situation.read(root, _comparison_base(options, loaded), options.pr)
 
 
 def cmd_writers(options):
@@ -222,7 +229,7 @@ def cmd_version(options):
 def cmd_notes(options):
     _, loaded = _context(options)
     root = loaded["root"] or repo_root()
-    found = notes.find(root, options.pr, loaded["target"])
+    found = notes.find(root, options.pr, _comparison_base(options, loaded))
     if options.action == "read":
         return found
     name = options.file or found["file"] or found["expected"]
@@ -331,7 +338,7 @@ def cmd_schedule(options):
     parsed, loaded = _context(options)
     if options.skill == "document-pr":
         raise Problem(f"{naming.own_name('document-pr')} does not start reviews.")
-    root, target = loaded["root"] or repo_root(), loaded["target"]
+    root, target = loaded["root"] or repo_root(), _comparison_base(options, loaded)
     harness = _harness(options)
     candidate = scheduling.candidate(root, target, options.candidate)
     if parsed["mode"] != "dry-run" and situation.status(root):
@@ -381,14 +388,14 @@ def cmd_review(options):
         turn_hooks_off()
     with time_limit(None if options.remaining is None else options.started + options.remaining):
         loaded = _review_context(options)
-    root, target = loaded["root"], loaded["target"]
+    root = loaded["root"]
     if options.kind in scheduling.SERVICES:
         os.chdir(root)  # the current folder can disappear during the review, and Git would no longer start
     answer = _run_review(options, loaded)
     if options.candidate:
         try:
             with time_limit(time.monotonic() + reviewers.VERIFY_SECONDS):
-                scheduling.candidate(root, target, options.candidate)
+                scheduling.candidate(root, _comparison_base(options, loaded), options.candidate)
         except (Problem, OSError) as error:
             if options.kind not in scheduling.SERVICES:
                 raise
@@ -413,7 +420,7 @@ def _review_context(options):
         if not options.candidate:
             raise Problem(f"{options.kind} needs --candidate, so that nothing else is sent than what was looked at.")
     if options.candidate:
-        scheduling.candidate(root, loaded["target"], options.candidate)
+        scheduling.candidate(root, _comparison_base(options, loaded), options.candidate)
         if situation.status(root):
             raise Problem("The candidate changed before review. Stop readers and check the working tree.")
     if not loaded["target"] or not resolve(root, loaded["target"]):
@@ -422,7 +429,7 @@ def _review_context(options):
 
 
 def _run_review(options, loaded):
-    root, target, reviews = loaded["root"], loaded["target"], loaded["values"]["reviews"]
+    root, target, reviews = loaded["root"], _comparison_base(options, loaded), loaded["values"]["reviews"]
 
     def timeout(rules):
         """The minutes that are left. What this call did before the review counts too."""
@@ -469,7 +476,7 @@ def cmd_document(options):
         raise Problem(f"With --{parsed['mode']}, nobody writes documentation.")
     rules = loaded["values"]["documentation"]
     level = "essential" if parsed["options"].get("quick") else rules["level"]
-    root, how = loaded["root"] or repo_root(), (loaded["target"], rules["models"], options.stage, level, read_text(options.brief), rules["timeoutMinutes"])
+    root, how = loaded["root"] or repo_root(), (_comparison_base(options, loaded), rules["models"], options.stage, level, read_text(options.brief), rules["timeoutMinutes"])
     return documentation.propose(root, options.commit, *how) if options.commit is not None else documentation.write(root, *how)
 
 
@@ -513,6 +520,8 @@ def _parser():
         command.add_argument("--skill", choices=SKILLS, default="prep-pr", help="the skill that runs")
         command.add_argument("--base", help="target branch, such as the target of the existing PR")
         command.add_argument("--own-pr", action="store_true", help="the PR is in this repository and by the user")
+        if name in ("schedule", "review", "notes", "document", "situation"):
+            command.add_argument("--stack-range", help="pinned ultimate-target SHA...parent SHA for a stacked child")
         command.set_defaults(function=function)
         return command
 

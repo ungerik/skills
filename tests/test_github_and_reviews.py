@@ -295,6 +295,24 @@ class Reviewers(RepositoryTest):
             self.assertIn(mode, self.prw_error("review", "code-review", "--candidate", candidate, "--", mode))
         self.assertFalse(os.path.exists(os.path.join(self.temporary, "claude.json")))
 
+    def test_stack_uses_trusted_settings_but_only_reviews_the_child(self):
+        self.fake_claude()
+        main = self.git("rev-parse", "origin/main")
+        self.write(".ship-request.json", '{"reviews":{"claudeCodeReview":{"level":"high"}}}')
+        self.write("_PR_CHANGELOG.md", "Parent notes")
+        parent = self.commit()
+        self.write("child", "new")
+        child = self.commit()
+        args = ("--base", "main", "--stack-range", f"{main}...{parent}")
+        candidate = self.prw("schedule", "--harness", "codex", *args)["candidate"]
+        self.assertEqual(candidate, f"{parent}...{child}")
+        self.prw("review", "code-review", *args, "--candidate", candidate)
+        self.assertEqual(self.call()["stdin"], "/code-review medium " + candidate)
+        self.assertIn("_PR_CHANGELOG.md", self.prw("notes", "read", *args)["inherited"])
+        self.assertIn("stack target changed", self.prw_error("schedule", "--harness", "codex", "--base", "main",
+                                                            "--stack-range", f"{parent}...{parent}"))
+        self.assertIn("head changed", self.prw_error("review", "code-review", *args, "--candidate", f"{main}...{child}"))
+
     def test_queued_review_pins_both_commits_and_cannot_fix(self):
         self.fake_claude()
         candidate = self.prw("schedule", "--harness", "codex")["candidate"]

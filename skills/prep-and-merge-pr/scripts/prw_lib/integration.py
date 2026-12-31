@@ -83,6 +83,16 @@ def _commit(root, value):
     return value
 
 
+def stack_parent(root, target, stack_range):
+    trusted, _, parent = stack_range.partition("...")
+    if not target or resolve(root, target) != _commit(root, trusted):
+        raise Problem("The stack target changed. Fetch and check the stack again.")
+    parent = _commit(root, parent)
+    if not git("merge-base", "--is-ancestor", parent, "HEAD", cwd=root, check=False).ok:
+        raise Problem("The child does not extend the pinned stack parent. Check the stack again.")
+    return parent
+
+
 def _ref(number):
     if not number or number < 1:
         raise Problem("Give a positive --pr.")
@@ -159,10 +169,14 @@ def prepare(root, number, head, onto, boundary=None, replay=False):
             detail = "Rebase left no child commits. Check whether the change is still needed."
         elif replay and not changes and git("diff", "--quiet", start, "HEAD", cwd=path, check=False).code:
             detail = "Replay changed files although the anticipated base matched. Inspect the range."
+    answer = {**state, "worktree": path, "conflicts": conflicts, "ready": detail is None, "errorDetail": detail}
     if replay and detail is None:
-        _reuse_checks(root, saved, path)
-        _reuse_checks(root, saved, root)
-    return {**state, "worktree": path, "conflicts": conflicts, "ready": detail is None, "errorDetail": detail}
+        try:
+            _reuse_checks(root, saved, path)
+            _reuse_checks(root, saved, root)
+        except OSError as error:
+            answer["cacheWarning"] = str(error)
+    return answer
 
 
 def save(root, path):
@@ -193,15 +207,19 @@ def save(root, path):
     record = git("commit-tree", f"{candidate}^{{tree}}", "-p", state["head"], "-p", candidate,
                  "-m", json.dumps(data), cwd=root).out.strip()
     git("update-ref", _ref(state["pr"]), record, state["previous"], cwd=root)
-    checks = [check for check in records.read(path)
-              if check.get("commit") == candidate and not check.get("uncommittedChanges")
-              and check.get("reusable") and check.get("observedBy") != "ci" and "cwd" in check]
-    if checks:
-        write_atomic(_checks_path(root, record), json.dumps({"schema": 1, "records": checks}))
-        _reuse_checks(root, {**data, "record": record}, root)
-    if state["previous"] and state["previous"] != record:
-        _discard_checks(root, state["previous"])
-    return {**state, "candidate": candidate, "record": record}
+    answer = {**state, "candidate": candidate, "record": record}
+    try:
+        checks = [check for check in records.read(path)
+                  if check.get("commit") == candidate and not check.get("uncommittedChanges")
+                  and check.get("reusable") and check.get("observedBy") != "ci" and "cwd" in check]
+        if checks:
+            write_atomic(_checks_path(root, record), json.dumps({"schema": 1, "records": checks}))
+            _reuse_checks(root, {**data, "record": record}, root)
+        if state["previous"] and state["previous"] != record:
+            _discard_checks(root, state["previous"])
+    except OSError as error:
+        answer["cacheWarning"] = str(error)
+    return answer
 
 
 def command(options):
@@ -223,6 +241,9 @@ def command(options):
         return {"prepared": _saved(root, number)}
     if action == "forget":
         git("update-ref", "-d", _ref(number), _commit(root, options.record), cwd=root)
-        _discard_checks(root, options.record)
+        try:
+            _discard_checks(root, options.record)
+        except OSError as error:
+            return {"forgot": number, "cacheWarning": str(error)}
         return {"forgot": number}
     return prepare(root, number, options.head, options.onto, options.boundary, action == "replay")

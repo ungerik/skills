@@ -1,6 +1,6 @@
 # Prepare while waiting
 
-An ordering constraint never authorizes merging another PR or changing a PR's base. Even with `--force`, wait for every prerequisite. An already published tag, pending publication, queued PR or auto-merge takes precedence over preparation. Stop on incompatible orders. Do not rewrite those heads.
+Report any `cacheWarning` and rerun checks without reusable results. The returned worktree or ref change remains valid. An ordering constraint never authorizes merging another PR or changing a PR's base. Even with `--force`, wait for every prerequisite. An already published tag, pending publication, queued PR or auto-merge takes precedence over preparation. Stop on incompatible orders. Do not rewrite those heads.
 
 ## Ordered calls and shared dependencies
 

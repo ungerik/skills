@@ -4,8 +4,8 @@ import json
 import os
 import re
 
-from . import golang, records
-from .util import (Problem, command_has_secret, git, git_out, glob_regex, hide_secrets, matches_any, read_text, resolve,
+from . import golang, integration, records
+from .util import (Problem, command_has_secret, git, git_out, git_path, glob_regex, hide_secrets, matches_any, read_text, resolve,
                    run, show_file, split_command)
 
 KINDS = ("generate", "format", "lint", "typecheck", "build", "test", "custom")
@@ -650,7 +650,11 @@ def run_step(root, step, observed_by, retest=False, check_only=False, confirmed=
     base = {"id": step["id"], "kind": step["kind"], "reason": decision["reason"]}
     if decision["action"] in ("reuse", "known-failed"):
         record = decision["record"]
-        if record.get("uncommittedChanges") and record.get("observedBy") != "ci" and not git_out("status", "--porcelain", cwd=root):
+        # A replay can change the commit without changing any input. Only carry
+        # results that decide() actually validated on the clean replayed tree.
+        replayed = decision["action"] == "reuse" and os.path.isfile(git_path(root, integration.MARKER))
+        if ((record.get("uncommittedChanges") or replayed) and record.get("observedBy") != "ci"
+                and git("status", "--porcelain", cwd=root).out == ""):
             # The same files are committed now. With a commit, later changes can be compared with this result.
             records.add(root, {**record, "commit": git_out("rev-parse", "HEAD", cwd=root), "uncommittedChanges": False})
         return {**base, "result": "passed" if decision["action"] == "reuse" else "failed", "ran": False,

@@ -156,6 +156,9 @@ class Coordination(RepositoryTest):
         replay = self.detached("replay", *args, "--onto", actual)
         self.assertTrue(replay["ready"])
         self.assertFalse(self.prw("checks", "run", "test", cwd=replay["worktree"])["ran"])
+        prepared = self.prw("integration", "save", "--worktree", replay["worktree"])
+        again = self.detached("replay", *args, "--onto", actual)
+        self.assertFalse(self.prw("checks", "run", "test", cwd=again["worktree"])["ran"])
         self.assertEqual(replay["changedBaseFiles"], [])
         self.assertEqual(self.git("show", "HEAD:file", cwd=replay["worktree"]), "both")
         self.assertEqual(self.git("rev-list", "--count", actual + "..HEAD", cwd=replay["worktree"]), "1")
@@ -169,7 +172,13 @@ class Coordination(RepositoryTest):
         self.write("file", "more changes")
         self.assertTrue(self.prw("checks", "run", "test")["ran"])
         self.assertIn("changed", self.prw_error("integration", "replay", "--pr", "22", "--head", parent, "--onto", actual))
-        self.prw("integration", "forget", "--pr", "22", "--record", prepared["record"])
+        # A failed cleanup of the disposable cache must not mask a successful ref deletion.
+        cache = os.path.join(self.root, ".git", "ship-request", "prepared", prepared["record"] + ".json")
+        os.unlink(cache)
+        os.mkdir(cache)
+        forgotten = self.prw("integration", "forget", "--pr", "22", "--record", prepared["record"])
+        self.assertIn("cacheWarning", forgotten)
+        self.assertEqual(forgotten["forgot"], 22)
         self.assertIsNone(self.prw("integration", "show", "--pr", "22")["prepared"])
 
     def test_combined_layers_and_drift(self):
