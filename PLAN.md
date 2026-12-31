@@ -965,8 +965,8 @@ Only the parent authorizes writes, one at a time. This includes generation, form
 5. **Claude Code's `/code-review --fix`** runs alone on the resulting commit if selected, once in the initial round. Inspect every edit, keep, correct or undo it, and commit accepted changes.
 6. **Check** with the affected tests. Include any further edits in the committed candidate.
 7. **Review the fixes.** If code changed, use the same scheduler on the delta since the last reviewed commit, including its wider effects. Run one fresh reviewer plus the adversarial reviewer for new risks. Skip unrelated reviews and the full initial round.
-8. **Repeat from step 3 (verification)** for new findings. If the delta review failed, report the gap and ask how to proceed before declaring convergence.
-9. **Converged** when the last review found nothing that must be fixed, all affected checks pass, and no edit followed. Then `document-pr` updates documentation, notes and description to the final state.
+8. **Repeat from step 3 (verification)** for new findings. If a recheck fails, report the gap. Preparation asks how to proceed. During a merge, verify all findings and proceed once blockers are resolved.
+9. **Converged** when a code review or recheck succeeded in the last round, no required fixes remain, all affected checks pass, and no edit followed. Then `document-pr` updates documentation, notes and description to the final state.
 
 **The number of findings does not matter.** New real findings are progress, even if a round finds as many as the one before, or more. Ask instead of continuing only when:
 
@@ -984,7 +984,7 @@ Findings of the last allowed round are still verified, fixed and checked. If cod
 
 `reviews.timeLimitMinutes` defaults to 240 minutes (four hours) of wall time across queueing, retries, reviews, fixes and checks. Overlapping time counts once. Waiting for you or for CI does not count. Each reviewer's timeout starts at dispatch and cannot extend the overall budget. Specialist jobs inherit the gstack timeout. For a requested security component use the security timeout even if depth also selected it.
 
-When time runs out, stop dispatch, [confirm readers have stopped](#scheduling-read-only-reviews), finish or undo the edit in progress, run the fast checks, commit, and list open findings and unfinished reviews. As with the round limit, offer to extend the time, publish or stop during preparation. During a merge, continue once blockers are resolved. The [no-review rule](#no-review-at-all) still applies. Nothing stays locked. A later run gets a new time limit.
+When time runs out, stop dispatch, [confirm readers have stopped](#scheduling-read-only-reviews), finish or undo the edit in progress, run the fast checks, commit, and list open findings and unfinished reviews. As with the round limit, offer to extend the time, publish or stop during preparation. During a merge, verify findings already returned and stop for any unresolved serious finding. Continue once blockers are resolved. The [no-review rule](#no-review-at-all) still applies. Nothing stays locked. A later run gets a new time limit.
 
 ### When a reviewer fails
 

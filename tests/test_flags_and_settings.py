@@ -27,8 +27,14 @@ class GeneratedFiles(unittest.TestCase):
                 self.assertIn("A prerequisite or stack parent is authorized only if", steps)
                 copilot = build.read(os.path.join(folder, "references/copilot.md")).decode()
                 self.assertIn("reviews.md#after-either-limit", copilot)
-                self.assertIn("Unreviewed fixes alone require no further permission to push or merge", reviews)
-                self.assertIn("Wait for CI and required approvals", reviews)
+                integration = build.read(os.path.join(folder, "references/integration.md")).decode()
+                self.assertIn("reviews.md#incomplete-merge-reviews", integration)
+                loop, incomplete = reviews.split("### Incomplete merge reviews")
+                self.assertIn("#incomplete-merge-reviews", loop.split("### Round limit")[0])
+                self.assertIn("#incomplete-merge-reviews", loop.split("### After either limit")[1])
+                self.assertIn("Verify all findings already returned", incomplete)
+                self.assertIn("Unreviewed fixes alone require no further permission to push or merge", incomplete)
+                self.assertIn("Wait for CI and required approvals", incomplete)
 
     def test_t3_handoff_in_each_installed_copy(self):
         # T3 tools are called by the agent. Check the instructions shipped to it.

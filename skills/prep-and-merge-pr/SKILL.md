@@ -104,7 +104,7 @@ Prepend the prepared PR number to `arguments.merge-pr` and run `prw args --skill
 - In step 4, continue the count of review rounds from part 1.
 - In step 5, `headCommit` for the list of changed files is the commit that part 1 published. If part 1 did not run, follow what `merge-pr.md` says about continuing an earlier run.
 
-Failures here are handled as described there: it fixes what this PR caused, reviews the fix, and tests again. Anything it cannot solve stops the run before the merge, with the PR left open. After the merge, a problem stops only tags, releases and what follows them.
+Fix failures caused by this PR, test again and review the fixes within the remaining limits. For [incomplete merge reviews](references/reviews.md#incomplete-merge-reviews), report the gap and continue once blockers are resolved. Leave the PR open if a blocker remains. After the merge, a problem stops only tags, releases and what follows them.
 
 ## Final report
 

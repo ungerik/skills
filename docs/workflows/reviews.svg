@@ -188,7 +188,7 @@
       <rect x="562" width="396" height="92" rx="12"/>
       <text x="578" y="27" class="condition">Code changed since review?</text>
       <text x="578" y="53">Review only the changes since that commit.</text>
-      <text x="578" y="75">If a recheck fails, report the gap and ask.</text>
+      <text x="578" y="75">Report gaps. Only preparation asks.</text>
     </g>
     <path d="M297 93V112" class="down"/>
   </g>
@@ -197,8 +197,8 @@
     <g>
       <rect class="end" x="78" width="438" height="92" rx="12"/>
       <text x="94" y="27" class="action final">Return to the calling skill</text>
-      <text x="94" y="53">Finish when no required fixes remain, checks</text>
-      <text x="94" y="75">pass and nothing changed after review.</text>
+      <text x="94" y="53">Require a successful review, passing checks,</text>
+      <text x="94" y="75">no open blockers and no later edits.</text>
     </g>
     <path d="M517 46H558" class="branch"/>
     <g class="ask">

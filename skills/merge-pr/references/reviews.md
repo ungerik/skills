@@ -129,7 +129,7 @@ The queue only contains them if they are turned on, with `--coderabbit`, `--grep
 4. **Fix** confirmed in-scope defects once with one writer, add regression tests and commit. List other findings. Respect [fix settings](#without-automatic-fixes). Documentation findings wait for the [documentation writer](documentation.md).
 5. **Claude Code** runs alone with `--fix` only if `claudeFix` was selected, once in the initial round. Use the resulting commit and remaining time. Omit `--candidate` for this writer because a pinned review is always read-only. Inspect each edit, keep, correct or undo it and commit.
 6. **Check** affected tests and commit any further intended changes.
-7. **Recheck** changed code with the same queue, `--recheck` and the next `--round`, limited to the delta since the last reviewed commit. Pass `--risk` for newly introduced risks. The initial `--adversarial` and `--security` requests do not repeat automatically. If rechecking failed, explain the gap and ask before declaring convergence. If out of rounds or time, follow [After either limit](#after-either-limit) instead.
+7. **Recheck** changed code with the same queue, `--recheck` and the next `--round`, limited to the delta since the last reviewed commit. Pass `--risk` for newly introduced risks. The initial `--adversarial` and `--security` requests do not repeat automatically. If out of rounds or time, follow [After either limit](#after-either-limit). If a recheck [fails](#when-a-reviewer-fails) even after permitted retries, `prep-pr` reports the gap and asks how to proceed. In `merge-pr`, follow [Incomplete merge reviews](#incomplete-merge-reviews).
 8. **Repeat from step 3 (verification)** for new findings.
 9. **Converged** when a code review or recheck succeeded in the last round, nothing that must be fixed remains open, all affected checks pass, and no edit followed.
 
@@ -158,9 +158,15 @@ Pass cumulative counted seconds as `--elapsed` on every queue call, including la
 Start no more reviewers and do not review the changes yourself instead. Report unreviewed changes, unfinished reviews and open findings to the user. Include them in the PR description when publishing or updating it and in the final report. Both parts of `prep-and-merge-pr` share the limits. Follow the rule for the part currently running.
 
 - **`prep-pr`** asks whether to extend the exhausted limit by the same amount, publish with the gaps listed, or stop. If the user extends the limit, restart only that counter (round 1 or zero elapsed seconds). Ask before pushing to an existing PR. Permission to publish leaves the conditions for entering the merge part unchanged.
-- **`merge-pr`** already has the user's decision to merge. If a required fix remains, resolve it within the user's instructions or ask only about that blocker. Run the affected checks and continue the merge workflow. Unreviewed fixes alone require no further permission to push or merge. Wait for CI and required approvals as usual.
+- **`merge-pr`** follows [Incomplete merge reviews](#incomplete-merge-reviews).
 
 A new run starts at round 1 with a fresh time limit.
+
+### Incomplete merge reviews
+
+Verify all findings already returned, even if time ran out. Resolve required fixes and run the affected checks. If a potentially serious finding cannot be verified, stop and explain the blocker. Ask only about decisions needed to resolve it.
+
+Report any review gaps in the PR and final report. Never describe an incomplete review as successful. Unreviewed fixes alone require no further permission to push or merge. Continue the merge workflow for the requested PR. Wait for CI and required approvals as usual.
 
 ### When a reviewer fails
 
