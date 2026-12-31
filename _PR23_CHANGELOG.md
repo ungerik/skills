@@ -1,5 +1,9 @@
-<!-- ship-request: {"bump": "patch", "reason": "Preserve the user's merge decision after fixes and waits"} -->
+<!-- ship-request: {"bump": "patch", "reason": "Keep merge authorization and avoid unnecessary version prompts"} -->
 ## Unreleased (ungerik/keep-merge-authorization)
+
+### Changed
+
+- Merge commands now choose routine patch and minor versions automatically and explain the choice. Set `mergePr.confirmVersion` to `true` to confirm routine increments. The skills still ask about first releases, automatic major increases, exact versions from PR notes and conflicting version sources.
 
 ### Fixed
 

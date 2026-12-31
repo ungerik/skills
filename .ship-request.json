@@ -5,7 +5,7 @@
     "targetRace": "merge",
     "method": "squash",
     "versionPerPr": true,
-    "confirmVersion": true,
+    "confirmVersion": false,
     "deleteBranch": "auto"
   }
 }

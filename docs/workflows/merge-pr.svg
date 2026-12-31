@@ -77,9 +77,9 @@
   <g transform="translate(0 336)">
     <g>
       <rect class="node" x="78" width="438" height="92" rx="12"/>
-      <text x="94" y="27" class="action">Agree on version and merge choices</text>
+      <text x="94" y="27" class="action">Calculate the version</text>
       <text x="94" y="53">Find or draft notes. Check tags and manifests.</text>
-      <text x="94" y="75">Agree on version, tag and release order.</text>
+      <text x="94" y="75">Report it and ask about open decisions.</text>
     </g>
     <path d="M517 46H558" class="branch"/>
     <g class="ask">
@@ -222,7 +222,7 @@
       <rect x="562" width="396" height="92" rx="12"/>
       <text x="578" y="27" class="condition">Target moved before tagging?</text>
       <text x="578" y="53">Rebase, retest and redo the release commit.</text>
-      <text x="578" y="75">Confirm a changed version. Ask if it repeats.</text>
+      <text x="578" y="75">Report the new version. Ask on conflicts.</text>
     </g>
     <path d="M297 93V112" class="down"/>
   </g>

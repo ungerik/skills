@@ -56,7 +56,7 @@
       "pr": ["PRs in merge order. Default: this branch's only open PR.",
              "Without PRs, --quick-release and --full-release use",
              "already merged changes and skip the current branch."],
-      "notes": ["It normally confirms the version. It asks about tag and release until the",
+      "notes": ["Routine versions are automatic. It asks about tag and release until the",
                 "repository's .ship-request.json decides them. If GitHub cannot prevent a merge",
                 "of another PR in the last seconds, it asks until any settings file decides.",
                 "Tagging before merge needs explicit approval and a merge commit."],

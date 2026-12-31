@@ -279,7 +279,7 @@ Flags of all four skills:
   (the same list as in prep-pr)
 
 Defaults are the built-in ones. Your settings can change them: see --config.
-It normally confirms the version. It asks about tag and release until the
+Routine versions are automatic. It asks about tag and release until the
 repository's .ship-request.json decides them. If GitHub cannot prevent a merge
 of another PR in the last seconds, it asks until any settings file decides.
 Tagging before merge needs explicit approval and a merge commit.
@@ -448,7 +448,7 @@ Every reviewer except CodeRabbit, Greptile and Copilot has these keys: `enabled`
 | `mergePr.message` | `"notes"` | Message of a squash commit. `"notes"`: the PR's title and number, its release notes, and other people who wrote commits. `"github"`: what the repository setting on GitHub produces. See [step 7](#7-merge). |
 | `mergePr.deferRelease` | `false` | Retain numbered notes for a later batch release. Overrides per-PR versioning. |
 | `mergePr.versionPerPr` | `true` | One version per PR. `prep-pr` reads it too. |
-| `mergePr.confirmVersion` | `true` | Confirm the actual number before using it. |
+| `mergePr.confirmVersion` | `false` | Set to `true` to confirm routine calculated versions. |
 | `mergePr.tag` | `"ask"` | `"ask"`, `"always"` or `"never"`. |
 | `mergePr.release` | `"ask"` | `"ask"`, `"always"` or `"never"`. |
 | `mergePr.deleteBranch` | `"auto"` | `"auto"`: what the repository setting on GitHub does. Or `"always"`, `"never"`. |
@@ -1339,14 +1339,13 @@ It also warns if code changed after the last review, other than through a rebase
 
 ### 2. Ask everything at once
 
-Ask about tag, release and `targetRace` if they are [still open](#when-the-skills-ask-about-settings), a missing version or changelog, and the version number in one batch, before changing anything. For example:
+Ask about tag, release and `targetRace` if they are [still open](#when-the-skills-ask-about-settings), a missing version or changelog, and any unresolved version questions in one batch. Report the version without asking when `confirm` is false and `questions` is empty.
 
-> **PR #123 "Serve Markdown documents" can be prepared for merging.** It adds a feature. No review has run on it.
+> **PR #123 "Serve Markdown documents" adds a feature, so I’ll use v1.3.0 after v1.2.3.** No review has run on it.
 >
-> 1. **Version:** it is v1.2.3 now. Use **v1.3.0** (recommended, because it adds a feature), v1.2.4, or another?
-> 2. **Tag v1.3.0 after merging?** Once · not this time · always, and save · never, and save
-> 3. **Publish a GitHub release?** The same choices.
-> 4. **GitHub cannot prevent another PR from landing just before this one.** Accept that risk and verify the result before tagging (recommended), or stop until GitHub can prevent it? For this time · always in this repository, and save · always in all my repositories, and save.
+> 1. **Tag v1.3.0 after merging?** Once · not this time · always, and save · never, and save
+> 2. **Publish a GitHub release?** The same choices.
+> 3. **GitHub cannot prevent another PR from landing just before this one.** Accept that risk and verify the result before tagging (recommended), or stop until GitHub can prevent it? For this time · always in this repository, and save · always in all my repositories, and save.
 >
 > Without a question: one squash commit with the title and release notes as its message, and GitHub deletes the branch.
 
@@ -1406,7 +1405,7 @@ Do not merge into the gap without this decision, and check the result afterwards
 **Steps:**
 
 1. Fetch again. Check the PR's commit, the target, CI, approvals, discussions, draft status and automatic merging.
-2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Confirm again if the version changed. Do this once for each time the target moves. If it keeps moving faster than CI, say so and ask.
+2. **If the target moved before tagging,** return to step 3: look at the interaction, rebase, run the affected checks, and create the release commit anew instead of adding a second one. Explain any changed number and apply the [version rules](#choosing-the-next-version). Do this once for each time the target moves. If it keeps moving faster than CI, say so and ask.
 3. If explicitly approved, [tag the tested PR commit](shared/references/ci.md#when-the-project-needs-a-tag-before-merge) after all checks pass, even with `--force`. Verify the build and any required publication. Recheck readiness and stop on any drift. Only a merge commit preserves this route.
 4. Merge with the method and the expected commit. For a squash, `mergePr.message` decides who writes the message:
    - **`"notes"` (default):** the title with the PR's number, this PR's release notes or a short summary if there are none, and a `Co-authored-by` line for each other person who wrote commits, with the address GitHub made for them if a commit has it. Never for models or harnesses. GitHub adds such lines only to its own message. This needs `gh`, also in T3 Code, because `pull_request_merge` cannot set a message. Do not ask: this question used to come at every merge, and the answer was always the same.
@@ -1476,7 +1475,7 @@ Without protection rules, GitHub requires nothing, so every check is optional an
 - **It works alone.** The build script copies the steps of both skills into its `references/` folder, so that they are written only once and neither skill has to be installed.
 - **How `prw` handles it.** `prw args --skill prep-and-merge-pr` splits the arguments into `arguments.prep-pr` and `arguments.merge-pr`, and each part calls `prw` with its own `--skill` name. `prw schedule` and `prw review` refuse `--skill prep-and-merge-pr`, because each part reviews different changes.
 - **Ignored preparation settings.** It ignores `prepPr.draft` and `prepPr.watch`. A new PR always opens as ready for review, and it waits for CI once, for the release commit in part 2, not for the commit that part 1 pushed.
-- **It asks early.** Together with step 1 of part 1, it asks the questions of step 2 of `merge-pr` that can be answered now (tag, release and `targetRace` if they are still open, release order, and version calculated from the current change unless going straight to part 2 with a prepared release). It also asks: if `prepPr.rebase` is false, whether part 2 may still rebase if the target moves or the PR is behind it (otherwise stop there); if the PR is a draft, whether to mark it ready before merging; and if the target is the branch of another open PR, whether to run only part 1 or stop because the parent PR must be merged first. A later question comes only if an answer no longer fits.
+- **It asks early.** Together with step 1 of part 1, it asks the questions of step 2 of `merge-pr` that can be answered now (tag, release and `targetRace` if they are still open, release order, and any required version decisions unless resuming a prepared release). It also asks: if `prepPr.rebase` is false, whether part 2 may still rebase if the target moves or the PR is behind it (otherwise stop there); if the PR is a draft, whether to mark it ready before merging; and if the target is the branch of another open PR, whether to run only part 1 or stop because the parent PR must be merged first. A later question comes only if an answer no longer fits.
 - **The condition between the parts.** It goes on to part 2 only if all of this is true: the PR is open on the expected commit (and if it is a draft, the user agreed to mark it ready, which happens only now); every check required by part 1 passed on the final state (even if a failure also exists on the target branch or the user agreed to publish anyway); at least one code review succeeded, no code changed after the last review, and no finding that must be fixed is open; no Copilot comment is unanswered and nobody requested changes or waits for an answer; `prw writers compare` shows nothing unexpected and no question is open. With `--quick`, what it skipped on purpose does not prevent the merge, and there is no later run to make up for it (say so before starting and in the final report).
 - **Otherwise the PR stays open,** and the report says what is in the way, what would fix it, and how to continue (repeat this skill after the fix, or run `/merge-pr <number>` to merge regardless). It does not offer to merge anyway.
 - **One run:** the round and time limits cover both parts, Copilot is requested at most once (in part 1), and there is one final report.
@@ -1515,7 +1514,7 @@ Never decide this silently. If the tag is held back after the merge because the 
 
 ### Choosing the next version
 
-`document-pr` suggests the step from the whole change, `prep-pr` stores it in the notes file, and `merge-pr` calculates the number from the latest target branch and confirms it.
+`document-pr` suggests the step from the whole change, `prep-pr` stores it in the notes file, and `merge-pr` calculates the number from the latest target branch. Report routine increments and continue without asking.
 
 | Type of change | `v1.2.3` or `1.2.3` | `1.2.3.4` | `v0.2.3` |
 | --- | --- | --- | --- |
@@ -1531,7 +1530,7 @@ Never decide this silently. If the tag is held back after the merge because the 
 - The tag can be named differently from the number in the version file: `v1.2.4` for `1.2.4` in `package.json`. It follows the existing tags.
 - **Pre-releases:** `v1.0.0-beta.5` is followed by `v1.0.0-beta.6`, whatever the change. Leaving the pre-release always needs an explicit version, for example `--version v1.0.0`.
 - Keep the repository's format, with or without `v`. Compare numbers, not text: `v1.10.0` is higher than `v1.9.0`.
-- If the suggested step is `major`, or the notes file contains an exact number, always ask, even with `mergePr.confirmVersion: false`. A number given with `--version` is not confirmed again then.
+- Confirm a first version, an automatic major increase or an exact number supplied by PR notes. A number given with `--version` needs no routine confirmation.
 - **Major versions in Go:** from `v2` on, Go requires the module path to end in `/v2`. If the new number and the paths in the `go.mod` files do not match, stop and explain.
 - Ask when the version file, tags and changelog disagree (with `mergePr.tag: "never"`, old tags may be lower), when the number is already taken, or when the format is unknown.
 
@@ -1800,7 +1799,7 @@ Use a fake clock and scripted workers for these cases. Record starts, exits, occ
 | --- | --- |
 | A PR opened by hand was never reviewed. | A clear warning before the merge and in the final report. No review of the whole PR, and no blocking. |
 | `merge-pr` resolves a conflict in login code by hand. | Only this resolution is reviewed, including the adversarial review. |
-| Two PRs ask for a patch on v1.2.3, and the first is merged while the second waits for CI. | The second changes from v1.2.4 to v1.2.5, asks again and waits for new checks. One changelog entry per PR. |
+| Two PRs ask for a patch on v1.2.3, and the first is merged while the second waits for CI. | The second reports the change from v1.2.4 to v1.2.5 and waits for new checks without asking if version sources agree. One changelog entry per PR. |
 | The target is unprotected, and `targetRace` is not saved. | A question before merging. |
 | `targetRace` is `"merge"`, and another change is merged in the last seconds. | The check in step 8 finds it. Stop further publication and report any existing tag or release. |
 | The target requires a merge queue. | The PR enters it with the explicit call and the expected commit, only after all answers and passed checks. `gh pr merge` is not used, and auto-merge is never on. |

@@ -76,14 +76,15 @@ Also warn if code changed after `lastReviewedCommit`, other than through a rebas
 
 ## 2. Ask everything at once
 
-For deferred merges ask only about merge decisions and the request to store in the notes. Skip version, release and tag questions and any Go tag planning. For other merges collect, before changing anything: `prw settings questions` ([references/settings.md](references/settings.md)), a missing version source or changelog, and the number from `prw version --github --pr <number>` ([references/versions.md](references/versions.md)). For Go repositories, also run `prw go tags --version <tag>`: its problems and questions belong here. If `skippedVersions` is nonempty and `confirm` is false with no open version questions, report the next free number and skip the version question. Ask the remaining questions in one batch, for example:
+For deferred merges ask only about merge decisions and the request to store in the notes. Skip version, release and tag questions and any Go tag planning. For other merges collect, before changing anything: `prw settings questions` ([references/settings.md](references/settings.md)), a missing version source or changelog, and the number from `prw version --github --pr <number>` ([references/versions.md](references/versions.md)). For Go repositories, also run `prw go tags --version <tag>`: its problems and questions belong here.
 
-> **PR #123 "Serve Markdown documents" can be prepared for merging.** It adds a feature. No review has run on it.
+**State the version and why it fits.** Ask about it only if `prw version` returns `confirm: true` or unresolved `questions`. If nothing needs a decision, continue immediately. Otherwise ask the outstanding questions together.
+
+> **PR #123 "Serve Markdown documents" adds a feature, so I’ll use v1.3.0 after v1.2.3.** No review has run on it.
 >
-> 1. **Version:** it is v1.2.3 now. Use **v1.3.0** (recommended, because it adds a feature), v1.2.4, or another?
-> 2. **Tag v1.3.0 after merging?** Once · not this time · always, and save · never, and save
-> 3. **Publish a GitHub release?** The same choices.
-> 4. **GitHub cannot prevent another PR from landing just before this one.** Accept that risk and verify the result before tagging (recommended), or stop until GitHub can prevent it? For this time · always in this repository, and save · always in all my repositories, and save.
+> 1. **Tag v1.3.0 after merging?** Once · not this time · always, and save · never, and save
+> 2. **Publish a GitHub release?** The same choices.
+> 3. **GitHub cannot prevent another PR from landing just before this one.** Accept that risk and verify the result before tagging (recommended), or stop until GitHub can prevent it? For this time · always in this repository, and save · always in all my repositories, and save.
 >
 > Without a question: one squash commit with the title and release notes as its message, and GitHub deletes the branch.
 

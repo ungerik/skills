@@ -3,7 +3,7 @@
 Two bug fixes start from `v1.2.3`. Both would become `v1.2.4` if you
 numbered them today. Whichever lands second needs a different number.
 The skills let each author describe their fix while the details are fresh
-and leave the final number to the person merging it.
+and calculate the number at merge time.
 
 ## One notes file per PR
 
@@ -58,10 +58,15 @@ otherwise the patch. A numbered pre-release advances its suffix, so
 `v1.3.0-beta.5` becomes `v1.3.0-beta.6`. Give an exact version to leave
 the pre-release series.
 
+By default the skill reports the number and continues. It asks about a
+first release, an automatic major increase, an exact number from PR notes
+or conflicting version sources. Set [`mergePr.confirmVersion`](settings.md#merging)
+to `true` to confirm routine increments too.
+
 The current version, root tags, changelog headings and recent merged PR
 titles can all reveal a number already in use. If the other fix lands first
 as `v1.2.4`, the next patch becomes `v1.2.5`. If that happens during CI before tagging,
-the skill replaces the stale release commit, confirms a changed number and
+the skill replaces the stale release commit, reports the new number and
 checks the updated branch again. An explicit request for a taken number
 fails. For a maintenance branch, you can request a free number higher than
 that branch's current version but below the newest release.

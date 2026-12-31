@@ -185,7 +185,7 @@ In Claude Code, Antigravity and Grok Build, start a skill with `/`. In Codex, us
 /prep-pr --sequential             run the same normal readers one at a time
 /prep-pr --quick                  publish as soon as possible, with only the essential checks
 /document-pr                      edit docs and notes locally and update an existing PR's title and description
-/merge-pr 123                     agree on any tag and release, merge and verify PR #123
+/merge-pr 123                     calculate the version, settle tag and release choices, merge and verify PR #123
 /merge-pr 123 --tag always --release never
 /prep-and-merge-pr                publish the current branch and merge it if nothing went wrong
 ```

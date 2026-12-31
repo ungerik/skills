@@ -16,6 +16,10 @@ Identify each PR by a positive number such as `123`, `#123`, or a GitHub PR URL
 for the repository you have open. A closed, unmerged PR stops the
 run. For a merged PR, `merge-pr` checks the result and resumes unfinished work.
 
+By default, merge commands report the [calculated version](release-notes.md#choosing-the-number)
+and proceed without asking for routine increments. To confirm them, set
+`mergePr.confirmVersion` to `true`.
+
 If a proposed version already appears in the PR changelog, the skills keep that
 entry and pick the next free number without asking. For example, a minor bump
 from `0.13.0` skips an existing `0.14.0` and proposes `0.15.0`. Preparation

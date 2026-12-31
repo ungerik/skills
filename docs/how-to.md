@@ -120,7 +120,7 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
    proceed. For a full review, run `/prep-pr` on the PR branch first.
 
 3. **The following command authorizes a merge and a tag.** Run it only when
-   you want both. Answer the version and repository questions. Choose
+   you want both. Answer any open questions. Choose
    one-run answers to leave the repository defaults alone.
 
    ```text
@@ -140,8 +140,8 @@ as a proposal. Run the skill in the PR's checkout to get those edits locally.
    /prep-and-merge-pr --dry-run
    ```
 
-2. **The following command authorizes a merge.** Answer the questions about
-   version, tag and release at the start, if your settings leave them open.
+2. **The following command authorizes a merge.** The skill reports the
+   calculated version and asks about any open tag or release decisions.
 
    ```text
    /prep-and-merge-pr

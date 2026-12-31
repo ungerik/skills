@@ -191,7 +191,7 @@
         "message": {"enum": ["notes", "github"], "default": "notes", "description": "Message of a squash commit. notes: title, number, release notes and co-authors. github: what the repository setting on GitHub produces."},
         "deferRelease": {"type": "boolean", "default": false, "description": "Keep numbered notes on merge for a later batch release. Overrides versionPerPr."},
         "versionPerPr": {"type": "boolean", "default": true, "description": "One version per PR. prep-pr reads it too."},
-        "confirmVersion": {"type": "boolean", "default": true, "description": "Confirm the number unless the PR changelog already contains the proposed version and the skill picks the next free one. Other required confirmations still apply."},
+        "confirmVersion": {"type": "boolean", "default": false, "description": "Ask before using a calculated version, except when skipping numbers in the PR changelog. First versions, automatic major bumps, exact versions from PR notes and conflicting sources still require confirmation."},
         "tag": {"enum": ["ask", "always", "never"], "default": "ask"},
         "release": {"enum": ["ask", "always", "never"], "default": "ask"},
         "deleteBranch": {"enum": ["auto", "always", "never"], "default": "auto", "description": "auto: what the repository setting on GitHub does."},

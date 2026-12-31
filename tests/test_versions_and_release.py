@@ -205,6 +205,27 @@ class Release(RepositoryTest):
         self.assertIn("format", self.prw_error("version", "--", "--version", "v1.4.0.1"))
         self.assertEqual(self.prw("version", "--", "--version", "1.4.0")["next"], "v1.4.0")  # in the style of the repository
 
+    def test_routine_versions_do_not_interrupt_preparation_or_merge(self):
+        self.start({"VERSION": "0.17.0\n", "CHANGELOG.md": "# Changelog\n\n## [0.17.0]\n"}, tag="0.17.0")
+        for kind, step, number in (("fix", "patch", "0.17.1"), ("feature", "minor", "0.18.0")):
+            self.prw("notes", "mark", "--pr", "7", "--bump", step)
+            for args in (("--change", kind), ("--pr", "7")):
+                with self.subTest(kind=kind, args=args):
+                    result = self.prw("version", "--skill", "merge-pr", *args)
+                    self.assertEqual((result["next"], result["questions"], result["confirm"]), (number, [], False))
+
+    def test_confirmation_is_opt_in_for_calculated_numbers(self):
+        self.start({".ship-request.json": '{"mergePr": {"confirmVersion": true}}'})
+        self.assertTrue(self.prw("version", "--change", "fix")["confirm"])
+        self.assertTrue(self.prw("version", "--pr", "7")["confirm"])
+        self.assertFalse(self.prw("version", "--", "--version", "v1.2.4")["confirm"])
+
+    def test_first_version_still_needs_a_decision(self):
+        self.publish_main({".ship-request.json": '{"project": {"versionSource": "tag"}}'})
+        answer = self.prw("version", "--change", "feature")
+        self.assertTrue(answer["questions"])
+        self.assertTrue(answer["confirm"])
+
     def test_minor_bump_skips_a_branch_entry_before_one_point_zero(self):
         self.start({"VERSION": "0.13.0\n", "CHANGELOG.md": "# Changelog\n\n## [0.13.0]\n"}, tag="0.13.0")
         self.write("VERSION", "0.14.0\n")
@@ -232,7 +253,7 @@ class Release(RepositoryTest):
         self.assertFalse(self.exists("_PR7_CHANGELOG.md"))
 
     def test_repeated_branch_collisions_keep_the_step_and_other_confirmations(self):
-        self.start()
+        self.start({".ship-request.json": '{"mergePr": {"confirmVersion": true}}'})
         self.assertTrue(self.prw("version", "--pr", "7")["confirm"])
         self.write("CHANGELOG.md", CHANGELOG + "\n## [v1.2.4]\n\n## [v1.2.5]\n\n## [v2.0.0]\n")
         self.commit("Record three numbers")
@@ -290,7 +311,7 @@ class Release(RepositoryTest):
 
     def test_the_step_of_a_pre_release_can_be_stored(self):
         self.start({"VERSION": "v2.0.0-beta.5\n", "CHANGELOG.md": "# Changelog\n"}, tag="v2.0.0-beta.5")
-        answer = self.prw("version", "--change", "breaking", "--", "--set", "mergePr.confirmVersion=false")
+        answer = self.prw("version", "--change", "breaking")
         self.assertEqual((answer["next"], answer["preRelease"], answer["confirm"]), ("v2.0.0-beta.6", True, False))
         self.prw("notes", "mark", "--pr", "7", "--bump", answer["step"])
         self.assertEqual(self.prw("version", "--pr", "7")["next"], "v2.0.0-beta.6")
@@ -353,8 +374,12 @@ class Release(RepositoryTest):
         self.assertEqual((previous["commit"], previous["onCurrentTarget"]), (first, False))
         self.git("reset", "--keep", previous["parent"])
         self.git("rebase", "origin/main")
+        pending = self.prw("version", "--change", "fix")
+        self.assertTrue(pending["questions"])
+        self.assertTrue(pending["confirm"])
+        self.git("tag", "v1.2.4", "main")
         proposal = self.prw("version", "--change", "fix")
-        self.assertEqual((proposal["next"], proposal["confirm"]), ("v1.2.5", True))
+        self.assertEqual((proposal["next"], proposal["questions"], proposal["confirm"]), ("v1.2.5", [], False))
         self.prw(*prepare, proposal["next"])
         second = self.commit("v1.2.5: Feature")
         self.assertEqual(self.read("CHANGELOG.md").count("Markdown files"), 1)
