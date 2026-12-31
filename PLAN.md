@@ -1459,7 +1459,8 @@ Tagging before merge requires all checks to pass even with `--force`. Otherwise,
 | | With `--force` |
 | --- | --- |
 | Optional CI checks, tests and reviews that have not finished | Not waited for. The report lists them. |
-| Checks, tests and reviews that have **failed** | Shown, and you are asked. |
+| Failed checks, tests or GitHub reviews | Shown, and you are asked. |
+| A local reviewer could not finish | The [usual review rules](#when-a-reviewer-fails) apply. |
 | Required checks and approvals, and other rules of the repository | Always waited for. GitHub would refuse the merge anyway. |
 | Merge queue | Still used if required, after all questions. `--force` never adds a PR to a queue on its own. |
 | Known problems, open questions, version confirmation, unexpected changes | As always. |

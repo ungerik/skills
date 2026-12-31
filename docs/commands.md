@@ -147,7 +147,7 @@ work done while waiting for prerequisites.
 | `--tag WHEN` | `ask` | Normally tag the verified merge. [Tagging before merge](release-notes.md#when-the-tag-starts-a-build) requires explicit approval and `--method merge`. Choose `ask`, `always` or `never`. |
 | `--release WHEN` | `ask` | Publish a GitHub release. Same choices as tagging. Requires a matching tag. |
 | `--delete-branch`, `--no-delete-branch` | GitHub repository policy | Request deletion or retention of the remote PR branch after merge. |
-| `--force` | Off | Skip waiting for unfinished optional checks and reviews. Report failures and ask about them. Required checks, approvals and queues still apply. |
+| `--force` | Off | Skip waiting for unfinished optional checks and reviews. Ask about failed checks or failed GitHub reviews. Local reviewer failures follow the [usual review rules](workflows.md#review-and-fix-loop). Required checks, approvals and queues still apply. |
 
 With no required checks, `--force` can skip waiting for all pending CI.
 If checks were still running, tagging and release wait for success or your

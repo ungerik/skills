@@ -223,7 +223,8 @@ An early tag requires all checks to pass even with `--force`. Otherwise `--force
 | | With `--force` |
 | --- | --- |
 | Optional checks and reviews that have not finished (`required` is false) | Do not wait. List them in the report. |
-| Checks and reviews that have **failed** | Show them and ask. |
+| Failed checks or failed GitHub reviews | Show them and ask. |
+| A local reviewer could not finish | Follow [When a reviewer fails](references/reviews.md#when-a-reviewer-fails) as usual. |
 | Required checks and approvals, and other rules of the repository | Always wait. GitHub would refuse the merge anyway. |
 | Merge queue | Still used if required, after all questions. |
 | Known problems, open questions, version confirmation, unexpected changes | As always. |
