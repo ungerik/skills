@@ -1,4 +1,4 @@
-prep-and-merge-pr 0.17.0 - prepare and publish the work on your branch as a pull request,
+prep-and-merge-pr 0.17.1 - prepare and publish the work on your branch as a pull request,
 and merge it in the same run if nothing went wrong.
 
 Usage:
