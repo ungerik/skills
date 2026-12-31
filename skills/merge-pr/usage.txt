@@ -1,4 +1,4 @@
-merge-pr 0.16.0 - prepare and merge pull requests in order, verify each merge,
+merge-pr 0.17.0 - prepare and merge pull requests in order, verify each merge,
 and optionally deploy or publish accumulated changes.
 
 Usage:
