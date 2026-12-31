@@ -21,7 +21,7 @@ SKILLS = {
     # so that prep-pr and merge-pr work without document-pr.
     "prep-pr": ["stacked.md", "checks.md", "ci.md", "copilot.md", "dependencies.md", "documentation.md", "installation.md", "recovery.md",
                 "reviews.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
-    "document-pr": ["batch.md", "dependencies.md", "documentation.md", "installation.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
+    "document-pr": ["batch.md", "stacked.md", "dependencies.md", "documentation.md", "installation.md", "settings.md", "situation.md", "t3-code.md", "versions.md"],
     "merge-pr": ["batch.md", "publication.md", "integration.md", "checks.md", "ci.md", "copilot.md", "dependencies.md", "documentation.md", "go-modules.md", "installation.md", "recovery.md",
                  "reviews.md", "settings.md", "situation.md", "stacked.md", "t3-code.md", "versions.md"],
 }

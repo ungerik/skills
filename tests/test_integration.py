@@ -86,6 +86,26 @@ class Coordination(RepositoryTest):
         self.fake_gh([[path, {"code": 1}]])
         self.assertFalse(self.prw(*args)["available"])
 
+    def test_stack_coverage_only_counts_the_child(self):
+        self.publish_main({})
+        main = self.git("rev-parse", "HEAD")
+        self.write("parent.py", "x = 0\n")
+        parent = self.commit()
+        self.write("child.py", "y = 1\n")
+        self.commit()
+        self.write_home("lcov.info", "SF:parent.py\nDA:1,0\nend_of_record\nSF:child.py\nDA:1,1\nend_of_record\n")
+        result = self.prw("coverage", "--base", "main", "--stack-range", f"{main}...{parent}",
+                          "--profile", os.path.join(self.home, "lcov.info"))
+        self.assertEqual((result["changedLines"], result["percent"]), (1, 100))
+
+    def test_cache_error_keeps_completed_check(self):
+        self.publish_main({".ship-request.json": '{"project":{"checks":[{"id":"test","run":["git","status"]}]}}'})
+        self.write(".git/ship-request", "unavailable")
+        result = self.prw("checks", "run", "test")
+        self.assertEqual(result["result"], "passed")
+        self.assertFalse(result["recorded"])
+        self.assertIn("cacheWarning", result)
+
     def test_dependency_changes_skip_checkout_hooks(self):
         self.publish_main({})
         self.write(".githooks/reference-transaction", "#!/bin/sh\ntouch hook-ran\n", executable=True)

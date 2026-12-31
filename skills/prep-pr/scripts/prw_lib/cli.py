@@ -125,11 +125,11 @@ def cmd_doctor(options):
     return doctor.text(_harness(options), parsed["overrides"], options.base, _loaded(options), parsed, check_updates=not options.skip_update_check)[0]
 
 
-def _comparison_base(options, loaded):
+def _comparison_base(options, loaded, head="HEAD"):
     """Policy always comes from --base. Only the comparison can use the pinned stack parent."""
     if options.stack_range is None:
         return loaded["target"]
-    return integration.stack_parent(loaded["root"] or repo_root(), loaded["target"], options.stack_range)
+    return integration.stack_parent(loaded["root"] or repo_root(), loaded["target"], options.stack_range, head)
 
 
 def cmd_situation(options):
@@ -187,7 +187,7 @@ def cmd_checks(options):
 def cmd_coverage(options):
     _, loaded = _context(options)
     project = loaded["values"]["project"]
-    return coverage.measure(loaded["root"], loaded["target"], options.profile, project["coverageMinimum"], project["coverageTarget"])
+    return coverage.measure(loaded["root"], _comparison_base(options, loaded), options.profile, project["coverageMinimum"], project["coverageTarget"])
 
 
 def cmd_version(options):
@@ -476,8 +476,15 @@ def cmd_document(options):
         raise Problem(f"With --{parsed['mode']}, nobody writes documentation.")
     rules = loaded["values"]["documentation"]
     level = "essential" if parsed["options"].get("quick") else rules["level"]
-    root, how = loaded["root"] or repo_root(), (_comparison_base(options, loaded), rules["models"], options.stage, level, read_text(options.brief), rules["timeoutMinutes"])
-    return documentation.propose(root, options.commit, *how) if options.commit is not None else documentation.write(root, *how)
+    root = loaded["root"] or repo_root()
+    commit = None
+    if options.commit is not None:
+        commit = resolve(root, options.commit)
+        if not commit:
+            raise Problem(f"The commit {options.commit} does not exist here.")
+    target = _comparison_base(options, loaded, commit or "HEAD")
+    how = (target, rules["models"], options.stage, level, read_text(options.brief), rules["timeoutMinutes"])
+    return documentation.propose(root, commit, *how) if commit else documentation.write(root, *how)
 
 
 def cmd_install(options):
@@ -520,7 +527,7 @@ def _parser():
         command.add_argument("--skill", choices=SKILLS, default="prep-pr", help="the skill that runs")
         command.add_argument("--base", help="target branch, such as the target of the existing PR")
         command.add_argument("--own-pr", action="store_true", help="the PR is in this repository and by the user")
-        if name in ("schedule", "review", "notes", "document", "situation"):
+        if name in ("schedule", "review", "notes", "document", "situation", "coverage"):
             command.add_argument("--stack-range", help="pinned ultimate-target SHA...parent SHA for a stacked child")
         command.set_defaults(function=function)
         return command

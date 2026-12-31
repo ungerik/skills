@@ -640,6 +640,14 @@ def _tail(result, count):
     return "\n".join(lines[-count:])
 
 
+def _record_result(root, record, answer):
+    """Report a completed check even if its disposable local cache cannot be updated."""
+    try:
+        answer["recorded"] = records.add(root, record)
+    except OSError as error:
+        answer.update(recorded=False, cacheWarning=str(error))
+
+
 def run_step(root, step, observed_by, retest=False, check_only=False, confirmed=False, force=False):
     """Run one step if it is needed, and store the result."""
     if not step["trusted"] and not confirmed:
@@ -656,7 +664,7 @@ def run_step(root, step, observed_by, retest=False, check_only=False, confirmed=
         if ((record.get("uncommittedChanges") or replayed) and record.get("observedBy") != "ci"
                 and git("status", "--porcelain", cwd=root).out == ""):
             # The same files are committed now. With a commit, later changes can be compared with this result.
-            records.add(root, {**record, "commit": git_out("rev-parse", "HEAD", cwd=root), "uncommittedChanges": False})
+            _record_result(root, {**record, "commit": git_out("rev-parse", "HEAD", cwd=root), "uncommittedChanges": False}, base)
         return {**base, "result": "passed" if decision["action"] == "reuse" else "failed", "ran": False,
                 "output": "" if decision["action"] == "reuse" else "Not repeated: known to fail with these files. Use --force to run it again."}
     folder, timeout = os.path.join(root, step["cwd"]), step["timeoutMinutes"] * 60
@@ -706,7 +714,7 @@ def run_step(root, step, observed_by, retest=False, check_only=False, confirmed=
         answer["recorded"] = False
         answer["note"] = "Not stored, because the command could contain a secret."
     else:
-        answer["recorded"] = records.add(root, record)
+        _record_result(root, record, answer)
     return answer
 
 

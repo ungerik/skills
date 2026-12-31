@@ -83,12 +83,12 @@ def _commit(root, value):
     return value
 
 
-def stack_parent(root, target, stack_range):
+def stack_parent(root, target, stack_range, head):
     trusted, _, parent = stack_range.partition("...")
     if not target or resolve(root, target) != _commit(root, trusted):
         raise Problem("The stack target changed. Fetch and check the stack again.")
     parent = _commit(root, parent)
-    if not git("merge-base", "--is-ancestor", parent, "HEAD", cwd=root, check=False).ok:
+    if not git("merge-base", "--is-ancestor", parent, head, cwd=root, check=False).ok:
         raise Problem("The child does not extend the pinned stack parent. Check the stack again.")
     return parent
 

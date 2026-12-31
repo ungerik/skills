@@ -37,6 +37,8 @@ Otherwise, `prw` stands for `python3 <this skill's folder>/scripts/prw.py`. It p
 
 For `--batch`, follow [batch notes](references/batch.md) and end before the single-PR steps below.
 
+For a stacked PR, identify the parent and ultimate target as in [stack membership](references/stacked.md) before reading settings or dependencies. Use the ultimate target for policy and `--stack-range <target-sha>...<parent-sha>` for the comparisons described there. Compare only the child with its pinned parent. When working from another checkout, inspect notes at the pinned commits and pass `--commit <child-sha>` to `prw document`. Never change stack membership or the PR base here.
+
 1. **Look.** Read [references/settings.md](references/settings.md) and [references/situation.md](references/situation.md). In T3 Code, also [references/t3-code.md](references/t3-code.md). Check with `prw dependencies` ([references/dependencies.md](references/dependencies.md)) only `updateNotice`, `git`, `gh` and `documentationWriters`: this skill uses no reviewers. Find the PR: the given one, else the PR of the current branch, else work without one. A URL must belong to the repository of this folder, which `prw args` checks.
    - The PR is already merged or closed: say so and stop.
    - The PR's branch is not checked out here: do not switch branches. Read the change with `git fetch origin refs/pull/<number>/head` and `git diff`, update title and description, and report changes to files as proposals, or name the folder in which to run this skill. If another model writes in step 3, call `prw document` with `--commit <commit of the PR>`, because it would otherwise describe and edit the branch that is checked out.
