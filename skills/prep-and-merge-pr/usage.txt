@@ -44,7 +44,7 @@ Flags:
   --[no-]greptile                Also run a Greptile review, which can cost credits.
                                  Default: off.
   --copilot                      Request a GitHub Copilot review. Default: off.
-  --review-rounds <count>        Review rounds before asking how to go on. 0: no limit.
+  --review-rounds <count>        Maximum review rounds per run. 0: no limit.
                                  Default: 10.
   --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
   --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.

@@ -181,8 +181,10 @@ the opening summary against GitHub before confirming further work.
   a review. One possible cause is that the calling agent runs inside a sandbox
   of its own, which keeps Codex's sandbox from starting (seen on macOS). Run
   the review again outside that sandbox.
-- **The agent stopped at the review round limit.** Continue, publish or merge
-  with the open points listed, or stop. For another limit, use
+- **The review round limit was reached.** During preparation, choose whether
+  to continue reviews, publish with open points listed or stop. During a merge,
+  the agent reports unreviewed fixes and proceeds once blockers are resolved.
+  To change the limit, use
   `--review-rounds COUNT` or save [`reviews.maxRounds`](settings.md#reviewers).
   Zero removes it.
 - **A documentation writer was skipped.** Run `/prep-pr --doctor` to see

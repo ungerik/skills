@@ -80,7 +80,7 @@
         ["push tags and publish a GitHub release, if you agree or your settings say so"],
         ["save your answers in .ship-request.json"]
       ],
-      "limits": ["It asks about everything that is still open before it merges."]
+      "limits": ["Each requested merge is authorized. It asks only about open decisions."]
     },
     "prep-and-merge-pr": {
       "combines": ["prep-pr", "merge-pr"],
@@ -196,7 +196,7 @@
      "help": ["Request a GitHub Copilot review. Default: {default}."]},
     {"name": "review-rounds", "skills": ["prep-pr", "merge-pr"], "type": "integer", "value": "<count>",
      "sets": {"reviews.maxRounds": "$value"}, "default": 10,
-     "help": ["Review rounds before asking how to go on. 0: no limit.", "Default: {default}."]},
+     "help": ["Maximum review rounds per run. 0: no limit.", "Default: {default}."]},
     {"name": "review-time", "skills": ["prep-pr", "merge-pr"], "type": "integer", "value": "<minutes>",
      "sets": {"reviews.timeLimitMinutes": "$value"}, "default": 240,
      "help": ["Time for reviews and fixes. 0: no limit. Default: {default}."]},

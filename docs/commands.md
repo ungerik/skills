@@ -115,7 +115,7 @@ during the merge run, such as manual conflict resolutions and CI fixes.
 | `--security` | Off | Enable the configured security reviews. For merge fixes, Claude’s whole-branch review is reported as unavailable. The gstack specialist can review the patch. |
 | `--adversarial REVIEWER` | Risky changes only | Request a review looking for failure cases. Choose `auto`, `codex` or `claude`. |
 | `--copilot` | Off | Request a GitHub Copilot review. Existing feedback gets handled even without this flag. |
-| `--review-rounds COUNT` | 10 | Review rounds before asking how to go on. The first review counts as one, and so does each review of the fixes. Zero removes the limit. |
+| `--review-rounds COUNT` | 10 | Maximum review rounds per run. The first review counts as one, and so does each review of the fixes. Zero removes the limit. |
 | `--review-time MINUTES` | 240 | Whole minutes for review, fixes and rechecks, excluding waits for people or CI. Zero removes the overall limit. |
 | `--coverage-min PERCENT` | 60 | Offer more tests below this percentage of changed code. Zero disables the offer. |
 | `--coverage-target PERCENT` | 75 | List gaps below this percentage. Both coverage flags take integers from 0 to 100. The effective target is at least the minimum. |
@@ -128,6 +128,12 @@ publishing. All three skills can reply to and resolve Copilot-only threads.
 They draft replies for discussions involving other people and ask before posting.
 
 ## merge-pr
+
+Calling `/merge-pr` authorizes each requested merge. For example,
+`/merge-pr 123 124 --after 120` waits for 120, then merges 123 and 124
+in order without asking again. It reports any fixes left unreviewed at
+the [review limits](workflows.md#review-and-fix-loop) and checks that
+each PR is ready to merge.
 
 | Flag | Built-in default | Effect |
 | --- | --- | --- |

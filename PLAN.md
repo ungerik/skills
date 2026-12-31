@@ -22,7 +22,7 @@ Implemented in this repository: [how to install and use the skills](README.md)
 - **One change, one branch, one PR.** Each skill works alone and can start in a fresh session. A PR opened by hand is a valid input for `merge-pr`.
 - **Your rules win.** User and repository instructions (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `CONTRIBUTING.md`) override the defaults here. For example, if they require asking before a commit on `main`, the skills ask.
 - **No attribution.** Never add model or harness names to commits, PR titles and descriptions, tags or releases. Comments on GitHub follow your own rules for comments if you have any, for example an installed `leaving-pr-comments` skill.
-- **No gates of our own.** No workflow locks, no receipts, no waiting for a previous harness to hand over. The [round limit](#round-limit) and the [time limit](#time-limit) only lead to a question, and `0` turns each off. The one exception is the condition between the two parts of `prep-and-merge-pr`: it stops before merging unless preparation finished cleanly, leaving `/merge-pr` as the separate step without that gate.
+- **No gates of our own.** No workflow locks, no receipts, no waiting for a previous harness to hand over. The [round limit](#round-limit) and the [time limit](#time-limit) prompt a choice during preparation. During a merge, report gaps and continue once blockers are resolved. `0` turns each limit off. The one exception is the condition between the two parts of `prep-and-merge-pr`: it stops before merging unless preparation finished cleanly, leaving `/merge-pr` as the separate step without that gate.
 - **No required state.** The skills work out where they are from Git, GitHub and your answers. The only file they keep for themselves is a [disposable record of check results](#the-record-of-results). Deleting it costs time, never correctness.
 - **Read back uncertain writes.** After a timeout or unclear answer from GitHub, look at the result before trying again. A retry never creates a second PR, version, changelog entry, comment or tag.
 - **One version per PR** by default in a versioned repository, documentation changes included. The number is assigned when merging, so two open PRs never claim the same one.
@@ -164,7 +164,7 @@ Flags:
   --[no-]greptile                Also run a Greptile review, which can cost credits.
                                  Default: off.
   --copilot                      Request a GitHub Copilot review. Default: off.
-  --review-rounds <count>        Review rounds before asking how to go on. 0: no limit.
+  --review-rounds <count>        Maximum review rounds per run. 0: no limit.
                                  Default: 10.
   --review-time <minutes>        Time for reviews and fixes. 0: no limit. Default: 240.
   --coverage-min <percent>       Offer more tests below this. 0: off. Default: 60.
@@ -304,7 +304,7 @@ A normal run can:
   - merge the PR, and delete its branch on GitHub
   - push tags and publish a GitHub release, if you agree or your settings say so
   - save your answers in .ship-request.json
-It asks about everything that is still open before it merges.
+Each requested merge is authorized. It asks only about open decisions.
 ```
 
 `/prep-and-merge-pr --help` prints:
@@ -408,8 +408,8 @@ A JSON Schema, `ship-request.schema.json`, describes every key, type, allowed va
 | `reviews.autoFix` | `true` | Fix verified findings without asking. |
 | `reviews.execution` | `"auto"` | `"auto"` runs independent readers concurrently wherever supported. `"parallel"` explicitly requests concurrency and reports any fallback even without verbose output. `"sequential"` runs one at a time. |
 | `reviews.maxParallel` | `4` | Positive integer. One ceiling across all providers and nested readers. See [scheduling](#scheduling-read-only-reviews). |
-| `reviews.maxRounds` | `10` | Review rounds before asking how to go on. See [round limit](#round-limit). `0`: no limit. |
-| `reviews.timeLimitMinutes` | `240` | Time for reviewing and fixing before asking how to go on. `0`: no limit. |
+| `reviews.maxRounds` | `10` | Maximum review rounds per run. See [round limit](#round-limit). `0`: no limit. |
+| `reviews.timeLimitMinutes` | `240` | Time limit for reviews and fixes in minutes. `0`: no limit. |
 | `reviews.onMissing` | `"continue"` | If a reviewer is missing: `"continue"` and say so, `"ask"` or `"stop"`. |
 | `reviews.gstackReview` | see below | gstack's review. |
 | `reviews.standards` | see below | Matt Pocock's review of the repository's conventions. |
@@ -973,19 +973,18 @@ Only the parent authorizes writes, one at a time. This includes generation, form
 - a fixed finding comes back, or a fix undoes an earlier one
 - a round ends without any fix, dismissal or new evidence, although findings are still open
 - reviewers contradict each other, or the intention is unclear
-- the round limit or the time limit is reached
 
 ### Round limit
 
 `reviews.maxRounds` defaults to 10 rounds per run. The first review is round 1, and each recheck of fixes is one more. Refills and retries of failed reviewers belong to the same round. The agent passes the number to `prw schedule --round`, which is required with `--recheck` and in `merge-pr` and starts nothing beyond the limit.
 
-Findings of the last allowed round are still verified, fixed and checked. If code changed after that review, findings that must be fixed are open, or the review failed, list the unreviewed changes with the open findings and offer to continue for the same number of rounds again, publish (or merge) with both listed in the PR, or stop. A later run starts at round 1.
+Findings of the last allowed round are still verified, fixed and checked. If code changed after that review, findings that must be fixed are open, or the review failed, list the unreviewed changes and open findings. During preparation, offer to extend the limit, publish with gaps listed or stop. During a merge, continue once blockers are resolved without asking again whether to merge. A later run starts at round 1.
 
 ### Time limit
 
 `reviews.timeLimitMinutes` defaults to 240 minutes (four hours) of wall time across queueing, retries, reviews, fixes and checks. Overlapping time counts once. Waiting for you or for CI does not count. Each reviewer's timeout starts at dispatch and cannot extend the overall budget. Specialist jobs inherit the gstack timeout. For a requested security component use the security timeout even if depth also selected it.
 
-When time runs out, stop dispatch, [confirm readers have stopped](#scheduling-read-only-reviews), finish or undo the edit in progress, run the fast checks, commit, and list open findings and unfinished reviews. Then offer to continue for the same time again, publish with open points listed, or stop. The [no-review rule](#no-review-at-all) still applies. Nothing stays locked. A later run gets a new time limit.
+When time runs out, stop dispatch, [confirm readers have stopped](#scheduling-read-only-reviews), finish or undo the edit in progress, run the fast checks, commit, and list open findings and unfinished reviews. As with the round limit, offer to extend the time, publish or stop during preparation. During a merge, continue once blockers are resolved. The [no-review rule](#no-review-at-all) still applies. Nothing stays locked. A later run gets a new time limit.
 
 ### When a reviewer fails
 
@@ -1309,6 +1308,8 @@ If a check fails or a required one cannot run, say so and ask whether to publish
 
 ## merge-pr, step by step
 
+Calling `merge-pr` authorizes each requested merge. That decision stands through fixes, review limits, waits for prerequisites or CI and resumes unless you change it. A prerequisite or stack parent needs its own merge request. Required checks, approvals and separate decisions about tags and releases still apply.
+
 For several PRs, use [ordered calls](shared/references/integration.md) to plan and prepare the chain, then apply the single-PR steps below to each PR in order. With `--defer-release` retain the numbered notes and version request through verification. `--quick-release` and `--full-release` defer each listed feature, then run [deployment or publication](shared/references/publication.md) once. Without PR numbers these two modes use the target directly.
 
 ### 1. Find the PR and read its state
@@ -1345,7 +1346,7 @@ Ask about tag, release and `targetRace` if they are [still open](#when-the-skill
 > 1. **Version:** it is v1.2.3 now. Use **v1.3.0** (recommended, because it adds a feature), v1.2.4, or another?
 > 2. **Tag v1.3.0 after merging?** Once · not this time · always, and save · never, and save
 > 3. **Publish a GitHub release?** The same choices.
-> 4. **GitHub cannot stop another PR from being merged in the last seconds before this one.** Merge anyway and check the result before tagging (recommended), or do not merge? For this time · always in this repository, and save · always in all my repositories, and save.
+> 4. **GitHub cannot prevent another PR from landing just before this one.** Accept that risk and verify the result before tagging (recommended), or stop until GitHub can prevent it? For this time · always in this repository, and save · always in all my repositories, and save.
 >
 > Without a question: one squash commit with the title and release notes as its message, and GitHub deletes the branch.
 
@@ -1724,8 +1725,9 @@ Each case is tested in a throwaway repository with a simulated GitHub and simula
 | Four rounds find three new real bugs each, and all are fixed. | The loop continues without asking until the [round limit](#round-limit). The constant number is not a reason to stop. |
 | A round finds more new bugs than the one before. | The loop continues. |
 | A fix brings back an earlier finding. | The loop stops and asks. |
-| The last allowed round finds a bug. | It is fixed and checked. No reviewer starts, and a question names the unreviewed fix. |
-| The time limit is reached during a fix. | The edit is finished or undone, checks run, the state is committed, and a question follows. No half edits. |
+| The last allowed round finds a bug during preparation. | It is fixed and checked. No reviewer starts, and a question names the unreviewed fix. |
+| During `merge-pr`, the user says "fix the issues" after the last review round. | Fix and test, report the unreviewed changes, and merge once all requirements are met. No extra review or merge confirmation. |
+| The time limit is reached during a fix. | The edit is finished or undone, checks run and the state is committed. Only preparation asks how to proceed solely because time ran out. |
 | Findings with `--no-fix`, although `reviews.claudeCodeReview.fix` is `true`, also with `--quick`. | If selected, `/code-review` runs without `--fix`. Nothing is edited. A choice is offered. |
 
 ### Parallel review simulations

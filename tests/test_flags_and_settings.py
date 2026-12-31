@@ -15,6 +15,21 @@ SKILLS = ("prep-pr", "document-pr", "merge-pr", "prep-and-merge-pr")
 
 
 class GeneratedFiles(unittest.TestCase):
+    def test_merge_authorization_survives_review_limits(self):
+        # Both entry points ship their own instructions for the merge phase.
+        for skill, entry in (("merge-pr", "SKILL.md"), ("prep-and-merge-pr", "references/merge-pr.md")):
+            with self.subTest(skill=skill):
+                folder = os.path.join(ROOT, "skills", skill)
+                steps = build.read(os.path.join(folder, entry)).decode()
+                reviews = build.read(os.path.join(folder, "references/reviews.md")).decode()
+                self.assertIn("Do not ask again whether to merge", steps)
+                self.assertIn('"fix the issues"', steps)
+                self.assertIn("A prerequisite or stack parent is authorized only if", steps)
+                copilot = build.read(os.path.join(folder, "references/copilot.md")).decode()
+                self.assertIn("reviews.md#after-either-limit", copilot)
+                self.assertIn("Unreviewed fixes alone require no further permission to push or merge", reviews)
+                self.assertIn("Wait for CI and required approvals", reviews)
+
     def test_t3_handoff_in_each_installed_copy(self):
         # T3 tools are called by the agent. Check the instructions shipped to it.
         for skill in SKILLS:

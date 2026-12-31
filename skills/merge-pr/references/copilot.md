@@ -31,7 +31,7 @@ For each entry of `openThreads`, and each point in a summary:
 
    | Result | Action |
    | --- | --- |
-   | Real, in scope | Fix it, test it, commit and push. If no [review round](reviews.md#round-limit) is left for the fix, ask before pushing. |
+   | Real, in scope | Fix it, test it, commit and push. If out of review rounds or time, follow [After either limit](reviews.md#after-either-limit) before pushing. |
    | Already fixed | Find the commit that fixed it. |
    | Wrong, or intended | Write down the reason with evidence. |
    | Repeated | Refer to the earlier answer, after checking that it still holds. |
